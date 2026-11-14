@@ -37,6 +37,20 @@ import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature"
 import { applyCardSignature } from "./shared/cardSignatureSettings";
 import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme } from "./shared/codexThemeSettings";
 import { LicenseGate } from "./shared/licensing";
+import { directionColor } from "./shared/bandEngine";
+import { buildCycleModel, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
+import { renderShareBars, renderTableRows, renderWeekdayPanels, panelLabel, CycleMark, CyclePalette, CycleView } from "./cycleRenderers";
+
+/** Live state of the Cycle render (#1139): its marks, their lazily built identities and the inks used to
+ *  show selection. Empty whenever the Table path drew last. */
+interface CycleState {
+    marks: CycleMark[];
+    identities: Map<CycleMark, ISelectionId[]>;
+    identitiesOf: (mark: CycleMark) => ISelectionId[];
+    ring: string;
+    pointRing: string;
+    hc: boolean;
+}
 
 /** Index of the last OBSERVED (non-gap) reading, or -1 when the series is
  *  all gaps (NEXUS cycle-12 §1 — a gap is not a zero). */
@@ -170,6 +184,7 @@ export class Visual implements IVisual {
     private cancelDrag: (() => void) | null = null;
     private disposed = false;
     private renderEvents = new AbortController();
+    private cycleState: CycleState | null = null;
 
 
     constructor(options: VisualConstructorOptions) {
@@ -188,7 +203,7 @@ export class Visual implements IVisual {
         this.host = options.host;
         this.eventService = options.host.eventService;
         this.selectionManager = options.host.createSelectionManager();
-        this.selectionManager.registerOnSelectCallback(ids => this.applySelection(ids));
+        this.selectionManager.registerOnSelectCallback(ids => { this.applySelection(ids); this.applyCycleSelection(ids); });
         this.tooltipService = options.host.tooltipService;
         this.localizationManager = options.host.createLocalizationManager();
 
@@ -221,7 +236,7 @@ export class Visual implements IVisual {
         this.target.addEventListener("contextmenu", this.contextMenuHandler);
         this.backgroundClickHandler = (e: MouseEvent) => {
             if (this.disposed || !this.interactionsAllowed() || (e.target as Element)?.closest("table")) return;
-            this.selectionManager.clear().then(() => this.applySelection([]));
+            this.selectionManager.clear().then(() => { this.applySelection([]); this.applyCycleSelection([]); });
         };
         this.target.addEventListener("click", this.backgroundClickHandler);
     }
@@ -278,6 +293,22 @@ export class Visual implements IVisual {
             // Clear previous content
             while (this.container.firstChild) {
                 this.container.removeChild(this.container.firstChild);
+            }
+
+            // Cycle plot (#1139): dispatched ahead of every Table prerequisite, so the three-role Cycle input
+            // (no Measure / Text Column) is not refused by the Table guard below. Absent or unknown mode is
+            // Table; nothing from here down changes for Table.
+            this.cycleState = null;
+            const cycleCard = this.formattingSettings.cycleSettings;
+            const cycleSettings = resolveCycleSettings({
+                mode: cycleCard.mode.value?.value, style: cycleCard.style.value?.value,
+                panelOrder: cycleCard.panelOrder.value?.value, bucketAggregation: cycleCard.bucketAggregation.value?.value,
+                showMean: cycleCard.showMean.value
+            });
+            if (cycleSettings.mode === "cycle") {
+                this.renderCycle(dataView, cycleSettings);
+                this.eventService.renderingFinished(options);
+                return;
             }
 
             if (!dataView || !dataView.categorical || !dataView.categorical.categories || !dataView.categorical.values) {
@@ -1832,6 +1863,391 @@ export class Visual implements IVisual {
         return svg;
     }
 
+    // ─── Cycle plot (#1139) ─────────────────────────────────────────
+
+    /** Localised string with {n} arguments; a missing key (the host echoes it back) uses the fallback. */
+    private cycleText(key: string, fallback: string, ...args: string[]): string {
+        const s = this.localizationManager.getDisplayName(key);
+        const base = s && s !== key ? s : fallback;
+        return base.replace(/\{(\d+)\}/g, (m, n: string) => args[Number(n)] ?? m);
+    }
+
+    private cycleDiagnosticText(d: CycleDiagnostic, count: number | undefined, num: (n: number) => string): string {
+        const c = num(count ?? 0);
+        switch (d) {
+            case "missingRow": return this.cycleText("Cycle_Diag_MissingRow", "Cycle plot needs a Row Category: the recurring position, such as weekday or month of year");
+            case "multipleRow": return this.cycleText("Cycle_Diag_MultipleRow", "Cycle plot takes one Row Category field; {0} are bound", c);
+            case "missingBucket": return this.cycleText("Cycle_Diag_MissingBucket", "Cycle plot needs a Sparkline Category: the successive periods inside each panel, such as month start dates");
+            case "multipleBucket": return this.cycleText("Cycle_Diag_MultipleBucket", "Cycle plot takes one Sparkline Category field; {0} are bound", c);
+            case "missingValue": return this.cycleText("Cycle_Diag_MissingValue", "Cycle plot needs a Sparkline Value or a Measure");
+            case "multipleValue": return this.cycleText("Cycle_Diag_MultipleValue", "Cycle plot takes one Sparkline Value field; {0} are bound", c);
+            case "noRows": return this.cycleText("Cycle_Diag_NoRows", "No rows to plot");
+            case "overRows": return this.cycleText("Cycle_Diag_OverRows", "Cycle plot handles up to {0} rows; this result has {1}. Filter the report to fewer rows", num(CYCLE_LIMITS.maxRawRows), c);
+            case "overPanels": return this.cycleText("Cycle_Diag_OverPanels", "Cycle plot draws up to {0} panels; Row Category has {1} values. Filter it or bind a coarser field", num(CYCLE_LIMITS.maxPanels), c);
+            case "overPoints": return this.cycleText("Cycle_Diag_OverPoints", "Cycle plot draws up to {0} points; this result has {1}. Filter the report or bind coarser periods", num(CYCLE_LIMITS.maxPoints), c);
+            case "overflow": return this.cycleText("Cycle_Diag_Overflow", "A bucket total is too large to represent. Use Mean of observations or a smaller unit");
+            default: return this.cycleText("Cycle_Diag_NoObservations", "No numeric readings to plot: every value is blank or not a number");
+        }
+    }
+
+    private cycleShareText(model: CycleModel): string {
+        switch (model.shares.state) {
+            case "needsSum": return this.cycleText("Cycle_Share_NeedsSum", "Share-of-month bars need Sum aggregation: shares of a mean do not add up. Set Duplicate bucket aggregation to Sum");
+            case "negative": return this.cycleText("Cycle_Share_Negative", "Share-of-month bars need non-negative values: a share of a total with negative parts is not defined");
+            case "capped": return this.cycleText("Cycle_Share_Capped", "Data limit reached; completeness not verified, so shares of the period total are not shown");
+            case "partial": return this.cycleText("Cycle_Share_Partial", "Partial data: the host reduced this result, so shares of the period total are not shown");
+            default: return this.cycleText("Cycle_Share_NoPeriods", "No complete period to share: every period is missing a {0} value or totals zero", model.roles.row.displayName);
+        }
+    }
+
+    private renderCycle(dataView: DataView | undefined, settings: CycleSettings): void {
+        const locale = this.host?.locale || undefined;
+        const num = (n: number) => n.toLocaleString(locale);
+        const categorical = dataView?.categorical;
+        const categories = categorical?.categories ?? [];
+        const values = categorical?.values ?? [];
+        const toColumn = (c: powerbi.DataViewCategoryColumn | powerbi.DataViewValueColumn): CycleColumn =>
+            ({ roles: c.source.roles, values: c.values, displayName: c.source.displayName, format: c.source.format });
+        const result = buildCycleModel(
+            { categories: categories.map(toColumn), values: values.map(toColumn), segment: !!dataView?.metadata?.segment },
+            settings, raw => this.categoryLabel(raw as powerbi.PrimitiveValue));
+        if (result.ok === false) {
+            this.renderEmpty(this.cycleDiagnosticText(result.diagnostic, result.count, num));
+            return;
+        }
+        const model = result.model;
+        // Period buckets that are all month starts (or all year starts) read as "Jan 2026" (or "2026") in
+        // the host locale rather than as a full date.
+        if (model.chronological) {
+            const dates = model.buckets.map(b => b.raw as Date);
+            const monthStarts = dates.every(d => d.getDate() === 1);
+            if (monthStarts) {
+                const opts: Intl.DateTimeFormatOptions = dates.every(d => d.getMonth() === 0)
+                    ? { year: "numeric" } : { month: "short", year: "numeric" };
+                for (const b of model.buckets) {
+                    try { b.label = (b.raw as Date).toLocaleDateString(locale, opts); }
+                    catch { b.label = (b.raw as Date).toLocaleDateString(undefined, opts); }
+                }
+                model.lastBucketLabel = model.buckets[model.buckets.length - 1].label;
+            }
+        }
+        if (settings.style === "shareOfMonthBars" && model.shares.state !== "ok") {
+            this.renderEmpty(this.cycleShareText(model));
+            return;
+        }
+        const rowColumn = categories[model.roles.rowIndex];
+        const bucketColumn = categories[model.roles.bucketIndex];
+
+        // Surface and theme: the same ladder as the Table (Background over the report background, then the
+        // Codex mode), so a Cycle card sits on the surface its Table would.
+        const background = this.formattingSettings.background;
+        const bgHex = background.backgroundColor.value?.value ?? "#ffffff";
+        const bgTransparency = background.transparency.value ?? 100;
+        const behind = (this.host.colorPalette as any)?.background?.value ?? "#ffffff";
+        let surface = this.isHighContrast ? this.hcBackground : compositeOver(bgHex, bgTransparency, behind);
+        const codex = resolveCodexTheme(this.formattingSettings.codexTheme, {
+            hcActive: this.isHighContrast, autoTheme: surfaceTone(surface),
+            autoBgHex: bgHex, autoTransparencyPct: bgTransparency, behindHex: behind,
+        });
+        if (codex.mode !== "auto") {
+            surface = codex.surfaceHex;
+            this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
+        }
+        const theme = codex.theme;
+        const tok = surfaceTokens(theme);
+        const hc = this.isHighContrast;
+        const fg = this.hcForeground;
+        const palette: CyclePalette = hc
+            ? { hc, surface, text: fg, muted: fg, mean: fg, track: surface, up: fg, down: fg }
+            : {
+                hc, surface, text: readableInk(tok.text, surface), muted: readableInk(tok.muted, surface),
+                mean: readableInk(tok.muted, surface), track: tok.track,
+                // judged against both row fills (the striped track and the surface) so it reads on either
+                up: readableInk(readableInk(directionColor(1, theme), surface), tok.track),
+                down: readableInk(readableInk(directionColor(-1, theme), surface), tok.track)
+            };
+
+        // Observation colour per panel: a per-category fx / instance colour, else a user-set Sparkline
+        // Color, else the accent. Resolved once per panel; high contrast takes the host foreground.
+        const spk = this.formattingSettings.sparklineCardSettings;
+        const colorHelper = new ColorHelper(this.host.colorPalette,
+            { objectName: "sparklineSettings", propertyName: "sparklineColor" }, spk.sparklineColor.value.value);
+        const constantSet = dataView?.metadata?.objects?.sparklineSettings?.sparklineColor !== undefined;
+        const accent = readableInk(accentToken(theme), surface);
+        const lines = model.panels.map(panel => {
+            if (hc) return fg;
+            const objects = rowColumn.objects?.[panel.firstSeen];
+            if (objects?.sparklineSettings?.sparklineColor !== undefined) {
+                return colorHelper.getColorForMeasure(objects, "sparklineColor") ?? accent;
+            }
+            return constantSet ? spk.sparklineColor.value.value : accent;
+        });
+
+        const valueFormat = model.roles.value.format;
+        const view: CycleView = {
+            font: bounded(this.formattingSettings.tableCardSettings.fontSize.value, 12, 8, 72),
+            palette,
+            lineFor: i => lines[i],
+            fmt: v => formatModelNumber(v, valueFormat, locale),
+            pct: v => formatModelNumber(v, "0.0%", locale),
+            t: (key, fallback, ...args) => this.cycleText(key, fallback, ...args),
+            rowName: model.roles.row.displayName,
+        };
+
+        const root = document.createElement("div");
+        root.className = "st-cycle-root";
+        root.style.color = palette.text;
+        this.container.appendChild(root);
+        const titleFmt = this.formattingSettings.titleSettings;
+        if (titleFmt?.showTitle?.value && titleFmt?.titleText?.value) {
+            const titleEl = document.createElement("div");
+            titleEl.className = "st-cycle-title";
+            titleEl.textContent = String(titleFmt.titleText.value);
+            titleEl.style.fontFamily = titleFmt.titleFontFamily?.value || "Segoe UI, sans-serif";
+            titleEl.style.fontSize = `${titleFmt.titleFontSize?.value ?? 14}px`;
+            titleEl.style.fontWeight = this.weightFor(titleFmt.titleBold?.value, "400");
+            titleEl.style.fontStyle = titleFmt.titleItalic?.value ? "italic" : "normal";
+            titleEl.style.textDecoration = titleFmt.titleUnderline?.value ? "underline" : "none";
+            titleEl.style.textAlign = textAlignFor(titleFmt.titleAlign?.value as string);
+            titleEl.style.color = hc ? fg : adaptiveInk(titleFmt.titleColor?.value?.value || "#1a1a2e", "#1a1a2e", surface, codex);
+            root.appendChild(titleEl);
+        }
+        const body = document.createElement("div");
+        body.className = "st-cycle-body st-cycle-" + settings.style;
+        root.appendChild(body);
+
+        const notices: string[] = [];
+        if (model.roles.seriesSource === "lastMeasure") {
+            notices.push(this.cycleText("Cycle_Notice_LastMeasure", "Plotting {0}, the last Measure; bind Sparkline Value to choose", model.roles.value.displayName));
+        }
+        if (model.completeness === "unverified") notices.push(this.cycleText("Cycle_Notice_Capped", "Data limit reached ({0} rows); completeness not verified", num(CYCLE_LIMITS.maxRawRows)));
+        if (model.completeness === "partial") notices.push(this.cycleText("Cycle_Notice_Partial", "Partial data: the host returned a reduced result"));
+        if (model.excluded > 0) notices.push(this.cycleText("Cycle_Notice_Excluded", "{0} blank or non-numeric readings left out", num(model.excluded)));
+        if (settings.style === "shareOfMonthBars" && model.shares.validPeriods < model.buckets.length) {
+            notices.push(this.cycleText("Cycle_Notice_Periods", "{0} of {1} periods not shared: a category is missing there or the total is zero",
+                num(model.buckets.length - model.shares.validPeriods), num(model.buckets.length)));
+        }
+        if (notices.length) {
+            const notice = document.createElement("div");
+            notice.className = "st-cycle-notice";
+            notice.setAttribute("role", "status");
+            notice.textContent = notices.join(" · ");
+            notice.title = notice.textContent;
+            notice.style.color = palette.text;
+            notice.style.fontSize = `${Math.max(11, Math.round(view.font * 0.92 * 10) / 10)}px`;
+            notice.style.borderTopColor = hc ? fg : tok.track;
+            root.appendChild(notice);
+        }
+
+        const marks = settings.style === "tableRows" ? renderTableRows(body, model, view)
+            : settings.style === "shareOfMonthBars" ? renderShareBars(body, model, view)
+                : renderWeekdayPanels(body, model, view);
+
+        const identities = new Map<CycleMark, ISelectionId[]>();
+        const identitiesOf = (mark: CycleMark): ISelectionId[] => {
+            let ids = identities.get(mark);
+            if (ids) return ids;
+            const panel = model.panels[mark.panel];
+            const rows = mark.kind === "panel" ? panel.rows : panel.cells[mark.bucket].sources;
+            const seen = new Set<string>();
+            ids = [];
+            for (const r of rows) {
+                const builder = this.host.createSelectionIdBuilder().withCategory(rowColumn, r);
+                if (mark.kind === "point") builder.withCategory(bucketColumn, r);
+                const id = builder.createSelectionId();
+                const key = id.getKey();
+                if (!seen.has(key)) { seen.add(key); ids.push(id); }
+            }
+            identities.set(mark, ids);
+            return ids;
+        };
+        const selectedInk = (this.host.colorPalette as any)?.foregroundSelected?.value ?? fg;
+        this.cycleState = {
+            marks, identities, identitiesOf, hc,
+            ring: hc ? selectedInk : accent,
+            pointRing: hc ? selectedInk : palette.text,
+        };
+        this.wireCycle(model, view, settings, marks, identitiesOf);
+
+        applyCardSignature(this.cornerSignature, this.formattingSettings.cardSignature, {
+            autoHex: neonColorFor(accentToken(theme), codex),
+            flareHex: flareHexFor(codex),
+            hcActive: hc,
+            hcColor: fg,
+            mirror: true,
+            glowMix: hc ? 0 : (codex.neon ? codex.glow : (theme === "dark" ? 55 : 0)),
+            muted: false
+        });
+        this.container.style.boxSizing = "border-box";
+        applyBorder(this.container, this.formattingSettings.visualBorder, {
+            hcActive: hc,
+            hcColor: fg,
+            palette: this.host.colorPalette,
+            metadataObjects: dataView?.metadata?.objects,
+        });
+        this.applyCycleSelection();
+    }
+
+    /** Tooltips, selection (Ctrl/Meta adds), keyboard (roving focus) and context menu for every Cycle mark.
+     *  Every listener rides this render's AbortController, so a re-render, a mode switch or destroy drops
+     *  them all. */
+    private wireCycle(model: CycleModel, view: CycleView, settings: CycleSettings, marks: CycleMark[], identitiesOf: (m: CycleMark) => ISelectionId[]): void {
+        const signal = this.renderEvents.signal;
+        const on = <K extends keyof HTMLElementEventMap>(el: Element, type: K, fn: (e: HTMLElementEventMap[K]) => void) =>
+            el.addEventListener(type, fn as EventListener, { signal });
+        const allowed = this.interactionsAllowed();
+        const panels = marks.filter(m => m.kind === "panel");
+        const pointsOf = (i: number) => marks.filter(m => m.kind === "point" && m.panel === i);
+        const horizontal = settings.style !== "tableRows";
+        const aggregation = settings.bucketAggregation === "mean"
+            ? this.cycleText("Cycle_Tip_Mean", "Mean of observations") : this.cycleText("Cycle_Tip_Sum", "Sum");
+        const bucketName = model.roles.bucket.displayName;
+        const valueName = model.roles.value.displayName;
+        const lastLabel = model.lastBucketLabel ?? "";
+        const share = settings.style === "shareOfMonthBars";
+
+        const tooltipFor = (m: CycleMark): VisualTooltipDataItem[] => {
+            const panel = model.panels[m.panel];
+            const items: VisualTooltipDataItem[] = [{ displayName: view.rowName, value: panelLabel(panel, view) }];
+            if (m.kind === "panel") {
+                if (share) {
+                    const ms = model.shares.meanShare[m.panel];
+                    items.push({ displayName: this.cycleText("Cycle_Tip_MeanShare", "Mean share of period total"), value: ms === null ? "—" : view.pct(ms) });
+                    const ls = model.shares.shares[m.panel][model.buckets.length - 1];
+                    items.push({ displayName: lastLabel, value: ls === null ? "—" : view.pct(ls) });
+                } else {
+                    items.push({ displayName: this.cycleText("Cycle_Tip_PanelMean", "Panel mean"), value: panel.mean === null ? "—" : view.fmt(panel.mean) });
+                    items.push({ displayName: lastLabel, value: panel.latest === null ? "—" : view.fmt(panel.latest) });
+                }
+                items.push({ displayName: this.cycleText("Cycle_Tip_Observed", "Periods observed"), value: this.cycleText("Cycle_Tip_OfN", "{0} of {1}", String(panel.observed), String(model.buckets.length)) });
+                items.push({ displayName: this.cycleText("Cycle_Tip_Aggregation", "Duplicate bucket aggregation"), value: aggregation });
+                return items;
+            }
+            const cell = panel.cells[m.bucket];
+            items.push({ displayName: bucketName, value: model.buckets[m.bucket].label });
+            items.push({ displayName: valueName, value: cell.value === null ? "—" : view.fmt(cell.value) });
+            items.push({ displayName: this.cycleText("Cycle_Tip_Aggregation", "Duplicate bucket aggregation"),
+                value: this.cycleText("Cycle_Tip_AggOf", "{0} of {1} readings", aggregation, String(cell.count)) });
+            if (share) {
+                const sh = model.shares.shares[m.panel][m.bucket];
+                const total = model.shares.totals[m.bucket];
+                items.push({ displayName: this.cycleText("Cycle_Tip_Share", "Share of visible period total"), value: sh === null ? "—" : view.pct(sh) });
+                items.push({ displayName: this.cycleText("Cycle_Tip_Numerator", "Numerator"), value: cell.value === null ? "—" : view.fmt(cell.value) });
+                items.push({ displayName: this.cycleText("Cycle_Tip_Denominator", "Denominator: {0} total", model.buckets[m.bucket].label), value: total === null ? "—" : view.fmt(total) });
+                const ms = model.shares.meanShare[m.panel];
+                if (settings.showMean) items.push({ displayName: this.cycleText("Cycle_Tip_MeanShare", "Mean share of period total"), value: ms === null ? "—" : view.pct(ms) });
+            } else if (settings.showMean) {
+                items.push({ displayName: this.cycleText("Cycle_Tip_PanelMean", "Panel mean"), value: panel.mean === null ? "—" : view.fmt(panel.mean) });
+            }
+            return items;
+        };
+
+        const select = (m: CycleMark, multi: boolean) => {
+            if (!allowed) return;
+            const ids = identitiesOf(m);
+            if (!ids.length) return;
+            this.selectionManager.select(ids, multi).then(sel => this.applyCycleSelection(sel));
+        };
+        const menu = (m: CycleMark, x: number, y: number) => {
+            const ids = identitiesOf(m);
+            // one identity when the mark resolves to one; otherwise the empty identity (stated limit)
+            this.selectionManager.showContextMenu(ids.length === 1 ? ids[0] : {} as ISelectionId, { x, y });
+        };
+        const focus = (m: CycleMark | undefined) => {
+            if (!m) return;
+            for (const other of marks) other.el.setAttribute("tabindex", "-1");
+            m.el.setAttribute("tabindex", "0");
+            (m.el as HTMLElement).focus();
+        };
+
+        for (const m of marks) {
+            const el = m.el;
+            (el as HTMLElement).style.cursor = allowed ? "pointer" : "default";
+            if (!allowed) el.setAttribute("tabindex", "-1");
+            on(el, "mousemove", (e: MouseEvent) => {
+                if (m.kind === "panel" && (e.target as Element) !== el && (e.target as Element).closest?.(".st-cycle-point")) return;
+                this.tooltipService.show({ coordinates: [e.clientX, e.clientY], isTouchEvent: false, dataItems: tooltipFor(m), identities: identitiesOf(m) });
+                if (m.kind === "point") e.stopPropagation();
+            });
+            on(el, "mouseleave", () => this.tooltipService.hide({ isTouchEvent: false, immediately: false }));
+            on(el, "click", (e: MouseEvent) => {
+                e.stopPropagation();
+                select(m, e.ctrlKey || e.metaKey);
+            });
+            on(el, "contextmenu", (e: MouseEvent) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (this.disposed || !allowed) return;
+                menu(m, e.clientX, e.clientY);
+            });
+            on(el, "keydown", (e: KeyboardEvent) => {
+                if (!allowed) return;
+                const panelIndex = panels.findIndex(p => p.panel === m.panel);
+                const nextPanel = horizontal ? "ArrowRight" : "ArrowDown";
+                const prevPanel = horizontal ? "ArrowLeft" : "ArrowUp";
+                const enter = horizontal ? "ArrowDown" : "ArrowRight";
+                let handled = true;
+                if (e.key === "Enter" || e.key === " ") select(m, e.ctrlKey || e.metaKey);
+                else if (e.key === "Escape") {
+                    this.selectionManager.clear().then(() => this.applyCycleSelection([]));
+                    if (m.kind === "point") focus(panels[panelIndex]);
+                } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+                    const box = el.getBoundingClientRect();
+                    menu(m, box.x, box.y);
+                } else if (m.kind === "panel") {
+                    if (e.key === nextPanel) focus(panels[Math.min(panels.length - 1, panelIndex + 1)]);
+                    else if (e.key === prevPanel) focus(panels[Math.max(0, panelIndex - 1)]);
+                    else if (e.key === "Home") focus(panels[0]);
+                    else if (e.key === "End") focus(panels[panels.length - 1]);
+                    else if (e.key === enter) focus(pointsOf(m.panel)[0]);
+                    else handled = false;
+                } else {
+                    const pts = pointsOf(m.panel);
+                    const at = pts.indexOf(m);
+                    if (e.key === "ArrowRight") focus(pts[Math.min(pts.length - 1, at + 1)]);
+                    else if (e.key === "ArrowLeft") focus(pts[Math.max(0, at - 1)]);
+                    else if (e.key === "Home") focus(pts[0]);
+                    else if (e.key === "End") focus(pts[pts.length - 1]);
+                    else if (e.key === "ArrowUp" || (!horizontal && e.key === "ArrowDown")) focus(panels[panelIndex]);
+                    else handled = false;
+                }
+                if (handled) { e.preventDefault(); e.stopPropagation(); }
+            });
+        }
+    }
+
+    /** Selection state of the Cycle marks: a mark is selected when one of its identities is in the host's
+     *  selection. Panels show a ring and, outside high contrast, panels with nothing selected dim. */
+    private applyCycleSelection(ids: powerbi.extensibility.ISelectionId[] = this.selectionManager.getSelectionIds()): void {
+        const state = this.cycleState;
+        if (this.disposed || !state) return;
+        const any = ids.length > 0;
+        const picked = new Map<CycleMark, boolean>();
+        const touched = new Set<number>();
+        for (const m of state.marks) {
+            const sel = any && state.identitiesOf(m).some(own =>
+                ids.some(id => own.equals(id as ISelectionId) || (id as ISelectionId).includes?.(own)));
+            picked.set(m, sel);
+            if (sel) touched.add(m.panel);
+        }
+        for (const m of state.marks) {
+            const sel = picked.get(m) === true;
+            m.el.setAttribute("aria-pressed", String(sel));
+            if (m.kind === "panel") {
+                const el = m.el as HTMLElement;
+                el.style.outline = sel ? `2px solid ${state.ring}` : "";
+                el.style.outlineOffset = "-2px";
+                el.style.opacity = !state.hc && any && !touched.has(m.panel) ? "0.45" : "";
+            } else if (sel) {
+                m.el.setAttribute("stroke", state.pointRing);
+                m.el.setAttribute("stroke-width", "2");
+            } else {
+                m.el.removeAttribute("stroke");
+                m.el.removeAttribute("stroke-width");
+            }
+        }
+    }
+
     private listen<K extends keyof HTMLElementEventMap>(
         element: HTMLElement, type: K, listener: (event: HTMLElementEventMap[K]) => void
     ): void {
@@ -1873,6 +2289,7 @@ export class Visual implements IVisual {
         }
         this.target.removeEventListener("click", this.backgroundClickHandler);
         this.selectionRows = [];
+        this.cycleState = null;
         this.tooltipService.hide({ isTouchEvent: false, immediately: true });
         this.cornerSignature?.destroy();
         this.cornerSignature = null;
