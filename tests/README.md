@@ -31,5 +31,20 @@ each change a non-zero number of cases, and a renamed pane slice must make the p
 | `normalize.js` | stable DOM serialisation |
 | `make_manifest.py` | writes `baselines/manifest.json` |
 | `schema_check.cjs` | `capabilities.json` vs main: roles and mappings unchanged, objects additive |
+| `cycle_fixtures.py` | Cycle plot fixtures (kept apart from the legacy `fixtures.json`) |
+| `cycle_render.py`, `overlap_check.py` | contact sheets per style x fixture x theme x viewport; text overlap / overflow / bad geometry check |
+| `cycle_pure.cjs` | transpiles `src/cycle.ts` to `$ST_OUT/pure` and evaluates JSON calls from stdin |
+| `cycle_reference.py` | independent reference: exact fractions, own typed keys, UTF-16 text order |
+| `cycle_tests.py` | the 34 named Cycle cases (B01-B20, L21-L24, S25-S34; listed in `docs/test_plan.md`) |
+| `cycle_mutations.sh` | 13 one-line defects; each must make its guarding cases fail; tree restored and checked |
+
+## Cycle plot cases
+
+```
+node tests/build.cjs && python3 tests/cycle_tests.py      # CYCLE CASES: 34/34 passed
+bash tests/cycle_mutations.sh                             # MUTATIONS: 13 run, 0 not seen by their cases
+```
+
+Expected values come from `cycle_reference.py` or hard-coded literals, never from the production module.
 
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.

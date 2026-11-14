@@ -100,3 +100,50 @@
 - [ ] A cyan corner-bracket card signature (mirrored top-left/bottom-right) appears on the visual and survives every re-render (attached to the persistent host element, not the per-update-cleared table container)
 - [ ] Corner brackets mute to the neutral grey on the empty/no-fields state
 - [ ] tnum (tabular-nums) is already applied to measure cells (pre-existing, unaffected by this plan)
+
+## 17. Cycle plot (#1139): Weekday panels, Table rows, Share-of-month bars
+
+Automated: `node tests/build.cjs && python3 tests/cycle_tests.py` runs the 34 named cases below against the
+real bundle and the real `src/cycle.ts`; expected numbers come from `tests/cycle_reference.py` (exact
+fractions) or hard-coded literals. `bash tests/cycle_mutations.sh` shows the cases failing under deliberate
+one-line defects. The legacy Table control is `bash tests/control.sh` (see tests/README.md).
+
+- [ ] B01 old report without cycleSettings renders Table identical to the legacy baseline
+- [ ] B02 mode table / bogus keep the Table; Cycle -> Table switch leaves no Cycle node or listener
+- [ ] B03 capabilities/card parity: +1 object; Cycle slices hidden in Table, five in Cycle; reset covers them
+- [ ] B04 Category + Bucket + Sparkline Value, no Measure/Text Column: Cycle draws all styles; Table keeps its guard
+- [ ] B05 missing / multiple singular roles and field removal give the stated diagnostics
+- [ ] B06 typed keys: 1 vs "1" vs null vs "" stay apart; equal dates are one bucket
+- [ ] B07 date buckets chronological, text buckets as delivered; panel order model/asc/desc in UTF-16 order, blank last
+- [ ] B08 headline Mon x Jan/Jan/Feb 0.1/0.3/0.9: Sum [0.4,0.9] mean 0.65; Mean [0.2,0.9] mean 0.55 (literals)
+- [ ] B09 1180.2.4 battery: blank/text/numeric-text/NaN/Inf excluded, never zero; overflow is a diagnostic
+- [ ] B10 missing buckets and a panel with no readings stay gaps / no mean; leading and trailing zeros count
+- [ ] B11 one shared y-domain: the same value sits at the same height in every A panel and B row; edge domains finite
+- [ ] B12 tooltips: model formats, panel mean, duplicate provenance (Sum / Mean of n readings), percent format
+- [ ] B13 panel selects every member row id; a point selects its composite (row x month) id, the right month
+- [ ] B14 reordered and duplicate raw rows keep their own source ids, with a Text Column grouping; nothing fabricated
+- [ ] B15 Ctrl/Meta multi, arrows/Home/End/Enter/Escape, focus ring, context menu on panel/point, background clears
+- [ ] B16 high contrast uses host colours only; fx and constant sparkline colours reach their panels
+- [ ] B17 narrow / short / long labels / large font: no overlap, no horizontal overflow, aligned panel heights
+- [ ] B18 caps: 30,000 rows ok (unverified) / 30,001 refused; 52 / 53 panels; 20,000 / 20,001 points; partial
+- [ ] B19 empty / restored data, repeated mode switches and destroy: one root, no stale nodes, balanced events
+- [ ] B20 cert snapshot: capabilities top level unchanged, highlights false, privileges empty; preflight clean
+- [ ] L21 old and new plan ids, Active and Warning, all draw Cycle
+- [ ] L22 definitive no-plan blocks Cycle; missing / rejected / unavailable / unsupported fail open
+- [ ] L23 suite key: an invalid key never unblocks or blocks; removing it changes nothing (valid-signature path not run)
+- [ ] L24 pending licence check across style/mode switches and destroy: last settings win, nothing after destroy
+- [ ] S25 style / order / aggregation defaults, invalid saved values fall back without rewriting, round trip
+- [ ] S26 A: latest figures, panel means, axis extent labels and point count against the reference
+- [ ] S27 B: Average, latest and latest minus Average per row, blank final bucket leaves both blank
+- [ ] S28 B: panel order asc/desc and resize keep rows and identities; panel vs point identity
+- [ ] S29 C: per-period shares sum to 1 with duplicate Sum and equal the reference; bars and tooltips agree
+- [ ] S30 C: missing cells, zero totals, negative values, Mean setting and overflow totals
+- [ ] S31 C: filtered subset uses the visible period total; scroll/size never changes it; capped and partial refuse
+- [ ] S32 every renderer: HC, keyboard select, tooltip, one terminal rendering event
+- [ ] S33 A/B parity of members, means and ids across order changes; C mean of shares, not share of means
+- [ ] S34 style-capability coverage: enum = renderers = test plan; every Cycle string shipped (sample/guide are G6/G7)
+
+Manual, Power BI Desktop (G7, not automated here): real selection propagation and cross-filtering with
+two grouping fields plus a Text Column, model Sort by Column, date hierarchy vs raw dates, slicers/RLS
+changing C's denominator, bookmarks and style persistence, Format pane reset, export to PDF/PowerPoint,
+upgrade of an unchanged shipped .pbix, and a signed suite key granting access.
