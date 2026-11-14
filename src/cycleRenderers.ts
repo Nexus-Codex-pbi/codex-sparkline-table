@@ -4,22 +4,29 @@
  * Cycle plot renderers (#1139): A Weekday panels, B Table rows, C Share-of-month bars.
  *
  * Each renderer draws ONE resolved CycleModel (src/cycle.ts) into a body element that is already in the
- * document, and returns the interactive marks (panels and points) so visual.ts wires selection, tooltips,
- * keyboard and context menu once for all three. Nothing here computes a statistic: every number drawn
- * comes from the model. DOM is built with createElement / createElementNS and textContent only.
+ * document, and returns the interactive marks (panel controls and points) so visual.ts wires selection,
+ * tooltips, keyboard and context menu once for all three. Nothing here computes a statistic: every number
+ * drawn comes from the model. DOM is built with createElement / createElementNS and textContent only.
+ *
+ * Structure (accessibility): every panel (A, C) and row (B) is a labelled, non-interactive role="group".
+ * Inside it sit ONE panel-selection control (role="button": A/C the label + figure chrome, B the row
+ * label) and the point controls (role="button" SVG marks). No control is nested inside another. Above
+ * CYCLE_LIMITS.maxPointNodes observations no point control is built: lines and bars still draw every point.
  *
  * Responsive behaviour (stated, not left to overflow):
- *  - A and C: panels sit side by side; when they do not fit at their minimum width (font-scaled) they wrap
- *    into rows of equal height, every row with its own copy of the one shared axis. Below the minimum
- *    panel height the plot scrolls vertically (the width is re-measured with the scrollbar in place); it
- *    never scrolls horizontally.
- *  - B: one row per panel; number columns take their measured width and are never truncated; the label
- *    column truncates with an ellipsis (full label in title and aria-label); below 28 font-widths each row
- *    stacks (label + numbers, spark underneath). Rows past the minimum height scroll under a sticky header.
- *  - Long labels: ellipsis + full text in title / aria-label. Large fonts scale every minimum above.
+ *  - A and C: panels sit side by side in balanced rows (7 panels that need two rows lay out 4 + 3); the
+ *    PLOT area holds the minimum (width from the bucket count, height 3.4 font-sizes, both at least 40px),
+ *    the chrome is added on top. Long panel labels wrap to two lines and every panel's chrome grows to
+ *    match. Below the minimum the plot scrolls vertically, never horizontally.
+ *  - B: one row per panel; rows share the body height (no fixed cap), and the spark fills what the row has
+ *    left. Number columns take their measured width and are never truncated. When the side-by-side layout
+ *    does not fit, each row stacks: label, then the three figures (in columns when they fit, else one
+ *    captioned line each), then the spark. Rows past the body height scroll under a "Rows n-m of N" cue.
+ *  - Key lines wrap to two lines; if the full key needs more, the period span drops first; the line /
+ *    dashed / figure / scale wording is never dropped.
  */
 
-import { CycleModel, CyclePanel, scaleTo } from "./cycle";
+import { axisTicks, CYCLE_LIMITS, CycleModel, CyclePanel, scaleTo, shareTop } from "./cycle";
 
 export interface CyclePalette {
     hc: boolean;
@@ -37,21 +44,33 @@ export interface CycleView {
     palette: CyclePalette;
     /** the observation colour of panel i (host foreground in high contrast) */
     lineFor: (panel: number) => string;
+    /** model number in the series format, negative sign as U+2212 */
     fmt: (v: number) => string;
+    /** a share as 0.0%, negative sign as U+2212 */
     pct: (v: number) => string;
+    /** a difference of two percentages, unsigned, as percentage points ("4.5 pts") */
+    pts: (v: number) => string;
+    /** the series is formatted as a percentage (B's difference reads in points) */
+    percent: boolean;
     t: (key: string, fallback: string, ...args: string[]) => string;
     rowName: string;
+    /** listener on this render's AbortController */
+    on: (el: Element, type: string, fn: (e: Event) => void) => void;
 }
 
 export interface CycleMark {
+    /** the focusable control (panel/row selection control, or a point) */
     el: HTMLElement | SVGElement;
     kind: "panel" | "point";
     panel: number;
     bucket: number;
+    /** panels: the labelled group the pointer acts on and the selection ring sits on */
+    surface?: HTMLElement;
 }
 
 const NS = "http://www.w3.org/2000/svg";
 const DASH = "—";
+const MINUS = "−";
 const GAP = 4;
 
 function div(className: string, parent?: HTMLElement): HTMLDivElement {
@@ -89,6 +108,11 @@ export function micro(v: CycleView): number {
     return Math.max(11, Math.round(v.font * 0.92 * 10) / 10);
 }
 
+/** Whether point controls are built: at most CYCLE_LIMITS.maxPointNodes observations (stated in a notice). */
+export function interactivePoints(model: CycleModel): boolean {
+    return model.observedPoints <= CYCLE_LIMITS.maxPointNodes;
+}
+
 /** Line path through observed buckets; a gap breaks the line, an isolated observation becomes a dot. */
 function drawSeries(g: SVGGElement, values: (number | null)[], xOf: (j: number) => number, yOf: (v: number) => number, color: string, width: number): void {
     let d = "";
@@ -104,12 +128,18 @@ function drawSeries(g: SVGGElement, values: (number | null)[], xOf: (j: number) 
     if (d) svg("path", { d, fill: "none", stroke: color, "stroke-width": width, "stroke-linejoin": "round", "stroke-linecap": "round", class: "st-cycle-line" }, g);
 }
 
-function legend(parent: HTMLElement, text: string, v: CycleView): HTMLDivElement {
+/** A key line: the first candidate that fits in two lines, else the last candidate on as many lines as it
+ *  needs (so its wording is never cut). The full text rides in the title. */
+function legend(parent: HTMLElement, candidates: string[], v: CycleView): HTMLDivElement {
     const el = div("st-cycle-legend", parent);
-    el.textContent = text;
-    el.title = text;
     el.style.color = v.palette.muted;
     el.style.fontSize = `${micro(v)}px`;
+    el.title = candidates[0];
+    const lineH = micro(v) * 1.3;
+    for (let k = 0; k < candidates.length; k++) {
+        el.textContent = candidates[k];
+        if (k === candidates.length - 1 || el.scrollHeight <= lineH * 2 + 1.5) break;
+    }
     return el;
 }
 
@@ -118,31 +148,42 @@ function bucketSpan(model: CycleModel): [string, string] {
     return [b.length ? b[0].label : "", b.length ? b[b.length - 1].label : ""];
 }
 
-interface PanelGrid { cols: number; rows: number; panelW: number; panelH: number; svgH: number }
+interface PanelGrid { cols: number; rows: number; panelW: number; panelH: number; svgH: number; labelLines: number }
 
-function chromeH(v: CycleView): number {
-    return Math.ceil(v.font * 1.35) + Math.ceil(micro(v) * 1.35) + 6;
+function chromeH(v: CycleView, labelLines: number): number {
+    return labelLines * Math.ceil(v.font * 1.35) + Math.ceil(micro(v) * 1.35) + 6;
 }
 
-function gridFor(n: number, buckets: number, gridW: number, height: number, v: CycleView): PanelGrid {
+function gridFor(n: number, buckets: number, gridW: number, height: number, v: CycleView, labelLines: number): PanelGrid {
     const f = v.font;
-    const minW = Math.max(40, f * 3.6, Math.min(buckets, 24) * 4 + 14);
-    const minH = Math.max(72, f * 6);
-    const usable = Math.max(minW, gridW);
-    const cols = Math.max(1, Math.min(n, Math.floor((usable + GAP) / (minW + GAP))));
-    const rows = Math.ceil(n / cols);
+    // the minimum belongs to the PLOT; the chrome (label lines + figure) is added on top of it
+    const minPlotW = Math.max(40, f * 3.6, Math.min(buckets, 24) * 4 + 14);
+    const minPlotH = Math.ceil(Math.max(40, f * 3.4));
+    const usable = Math.max(minPlotW, gridW);
+    const fit = Math.max(1, Math.min(n, Math.floor((usable + GAP) / (minPlotW + GAP))));
+    const rows = Math.ceil(n / fit);
+    // balanced: the fewest columns that still need only `rows` rows (7 panels in two rows: 4 + 3)
+    const cols = Math.ceil(n / rows);
     const panelW = Math.floor(((usable - GAP * (cols - 1)) / cols) * 10) / 10;
-    const panelH = Math.floor(Math.max(minH, (height - GAP * (rows - 1)) / rows));
-    return { cols, rows, panelW, panelH, svgH: Math.max(24, panelH - chromeH(v)) };
+    const chrome = chromeH(v, labelLines);
+    const panelH = Math.floor(Math.max(minPlotH + chrome, (height - GAP * (rows - 1)) / rows));
+    return { cols, rows, panelW, panelH, svgH: panelH - chrome, labelLines };
 }
 
-/** Lay the plot out: measure, and if the panel rows overflow the height, turn the vertical scrollbar on
- *  and re-measure the width with it in place so the last column never wraps under the scrollbar. */
-function layoutPlot(plot: HTMLElement, n: number, buckets: number, axisW: number, v: CycleView): PanelGrid {
-    let g = gridFor(n, buckets, plot.clientWidth - axisW, plot.clientHeight, v);
+/** Lay the plot out: label lines from the measured labels, then if the panel rows overflow the height turn
+ *  the vertical scrollbar on and re-measure the width with it in place. */
+function layoutPlot(plot: HTMLElement, labels: string[], buckets: number, axisW: number, v: CycleView): PanelGrid {
+    const labelFont = `600 ${v.font}px "Segoe UI", sans-serif`;
+    const widest = Math.max(0, ...labels.map(t => textWidth(t, labelFont)));
+    const measure = () => {
+        let g = gridFor(labels.length, buckets, plot.clientWidth - axisW, plot.clientHeight, v, 1);
+        if (widest > g.panelW - 6) g = gridFor(labels.length, buckets, plot.clientWidth - axisW, plot.clientHeight, v, 2);
+        return g;
+    };
+    let g = measure();
     if (g.rows * g.panelH + GAP * (g.rows - 1) > plot.clientHeight + 0.5) {
         plot.style.overflowY = "scroll";
-        g = gridFor(n, buckets, plot.clientWidth - axisW, plot.clientHeight, v);
+        g = measure();
     }
     return g;
 }
@@ -165,29 +206,37 @@ function axis(plot: HTMLElement, labels: Array<[string, number]>, width: number,
     }
 }
 
-interface PanelBox { el: HTMLDivElement; g: SVGGElement; w: number; h: number }
+interface PanelBox { el: HTMLDivElement; control: HTMLDivElement; g: SVGGElement; w: number; h: number }
 
+/** One panel: a labelled group holding the selection control (label + figure, drawn under the plot) and
+ *  the plot. The control comes first in the DOM so it precedes its points in focus and mark order. */
 function panelBox(grid: HTMLElement, i: number, g: PanelGrid, v: CycleView, label: string, figure: string, aria: string): PanelBox {
     const el = div("st-cycle-panel", grid);
     el.style.width = `${g.panelW}px`;
     el.style.height = `${g.panelH}px`;
-    el.setAttribute("role", "button");
-    el.setAttribute("aria-pressed", "false");
-    el.setAttribute("aria-label", aria);
-    el.tabIndex = i === 0 ? 0 : -1;
-    const plot = svg("svg", { width: r1(g.panelW), height: r1(g.svgH), class: "st-cycle-svg" }, el);
-    // not aria-hidden: the point marks inside are focusable (aria-hidden-focus)
-    const gg = svg("g", {}, plot);
-    const lab = div("st-cycle-panel-label", el);
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", label);
+    const control = div("st-cycle-panel-select", el);
+    control.setAttribute("role", "button");
+    control.setAttribute("aria-pressed", "false");
+    control.setAttribute("aria-label", aria);
+    control.tabIndex = i === 0 ? 0 : -1;
+    const lab = div("st-cycle-panel-label", control);
     lab.textContent = label;
     lab.title = label;
     lab.style.fontSize = `${v.font}px`;
     lab.style.color = v.palette.text;
-    const fig = div("st-cycle-panel-figure", el);
+    lab.style.height = `${g.labelLines * Math.ceil(v.font * 1.35)}px`;
+    if (g.labelLines > 1) lab.classList.add("st-cycle-panel-label-wrap");
+    const fig = div("st-cycle-panel-figure", control);
     fig.textContent = figure;
+    fig.title = figure;
     fig.style.fontSize = `${micro(v)}px`;
     fig.style.color = v.palette.muted;
-    return { el, g: gg, w: g.panelW, h: g.svgH };
+    const plot = svg("svg", { width: r1(g.panelW), height: r1(g.svgH), class: "st-cycle-svg" }, el);
+    // not aria-hidden: the point marks inside are focusable (aria-hidden-focus)
+    const gg = svg("g", {}, plot);
+    return { el, control, g: gg, w: g.panelW, h: g.svgH };
 }
 
 function track(b: PanelBox, i: number, v: CycleView): void {
@@ -219,37 +268,44 @@ function mountGrid(plot: HTMLElement, grid: HTMLElement, v: CycleView): void {
     plot.appendChild(grid);
 }
 
+/** A/B: axis labels on round values inside the data extent (src/cycle.ts axisTicks). */
+function quantityAxis(model: CycleModel, v: CycleView, svgH: number): { texts: string[]; at: (yOf: (n: number) => number) => Array<[string, number]> } {
+    const ticks = axisTicks(model.extent[0], model.extent[1]);
+    const texts = ticks.map(t => v.fmt(t));
+    return { texts, at: yOf => ticks.map((t, k) => [texts[k], yOf(t)] as [string, number]).filter(([, y]) => y >= -1 && y <= svgH + 1) };
+}
+
 // ─── A: Weekday panels ─────────────────────────────────────────────
 
 export function renderWeekdayPanels(body: HTMLElement, model: CycleModel, v: CycleView): CycleMark[] {
     const marks: CycleMark[] = [];
     const p = v.palette;
     const [first, last] = bucketSpan(model);
+    const scale = v.t("Cycle_Key_Scale", "Shared scale · data range, not anchored to zero");
     legend(body, model.settings.showMean
-        ? v.t("Cycle_LegendA", "Line: {0} to {1} · dashed: panel mean · figure: {1}", first, last)
-        : v.t("Cycle_LegendANoMean", "Line: {0} to {1} · figure: {1}", first, last), v);
+        ? [v.t("Cycle_LegendA", "Line: {0} to {1} · dashed: panel mean · figure: {1}", first, last) + " · " + scale,
+            v.t("Cycle_LegendAShort", "Line · dashed: panel mean · figure: {0}", last) + " · " + scale]
+        : [v.t("Cycle_LegendANoMean", "Line: {0} to {1} · figure: {1}", first, last) + " · " + scale,
+            v.t("Cycle_LegendANoMeanShort", "Line · figure: {0}", last) + " · " + scale], v);
     const { plot, grid } = plotGrid(body);
     const microFont = `${micro(v)}px "Segoe UI", sans-serif`;
     const [lo, hi] = model.domain;
-    const [emin, emax] = model.extent;
-    const axisTexts = emin === emax ? [v.fmt(emax)] : [v.fmt(emax), v.fmt(emin)];
-    if (lo < 0 && hi > 0) axisTexts.push(v.fmt(0));
-    const axisW = Math.ceil(Math.max(...axisTexts.map(t => textWidth(t, microFont)))) + 8;
-    const g = layoutPlot(plot, model.panels.length, model.buckets.length, axisW, v);
+    const quantity = quantityAxis(model, v, 0);
+    const axisW = Math.ceil(Math.max(...quantity.texts.map(t => textWidth(t, microFont)))) + 8;
+    const labels = model.panels.map(panel => panelLabel(panel, v));
+    const g = layoutPlot(plot, labels, model.buckets.length, axisW, v);
     const yOf = (val: number) => scaleTo(val, model.domain, g.svgH - 3, 3);
-    const labels: Array<[string, number]> = [[axisTexts[0], yOf(emax)]];
-    if (emin !== emax) labels.push([axisTexts[1], yOf(emin)]);
-    if (lo < 0 && hi > 0) labels.push([v.fmt(0), yOf(0)]);
-    axis(plot, labels, axisW, g, v);
+    axis(plot, quantityAxis(model, v, g.svgH).at(yOf), axisW, g, v);
     mountGrid(plot, grid, v);
     const nb = model.buckets.length;
+    const interactive = interactivePoints(model);
     model.panels.forEach((panel, i) => {
         const line = v.lineFor(i);
         const latest = panel.latest === null ? DASH : v.fmt(panel.latest);
-        const label = panelLabel(panel, v);
+        const label = labels[i];
         const aria = v.t("Cycle_PanelAria", "{0}: mean {1}, {2} {3}", label, panel.mean === null ? DASH : v.fmt(panel.mean), last, latest);
         const b = panelBox(grid, i, g, v, label, latest, aria);
-        marks.push({ el: b.el, kind: "panel", panel: i, bucket: -1 });
+        marks.push({ el: b.control, kind: "panel", panel: i, bucket: -1, surface: b.el });
         track(b, i, v);
         const pad = 7;
         const xOf = (j: number) => nb === 1 ? b.w / 2 : pad + j * (b.w - 2 * pad) / (nb - 1);
@@ -258,6 +314,7 @@ export function renderWeekdayPanels(body: HTMLElement, model: CycleModel, v: Cyc
         const values = panel.cells.map(c => c.value);
         drawSeries(b.g, values, xOf, yOf, line, 1.8);
         if (panel.latest !== null) svg("circle", { cx: r1(xOf(nb - 1)), cy: r1(yOf(panel.latest)), r: 3.2, fill: line, stroke: p.surface, "stroke-width": 1.5, class: "st-cycle-latest" }, b.g);
+        if (!interactive) return;
         const hitR = Math.max(5, Math.min(10, (b.w - 2 * pad) / Math.max(1, nb - 1) / 2));
         values.forEach((val, j) => {
             if (val === null) return;
@@ -274,49 +331,61 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
     const marks: CycleMark[] = [];
     const p = v.palette;
     const s = model.shares;
+    const nb = model.buckets.length;
     const [first, last] = bucketSpan(model);
+    // the figure period: the latest period whose shares exist (the last one unless it has a gap)
+    const fb = s.figureBucket >= 0 ? s.figureBucket : nb - 1;
+    const figLabel = model.buckets[fb].label;
     legend(body, model.settings.showMean
-        ? v.t("Cycle_LegendC", "Bars: share of each period's visible total, {0} to {1}, {1} solid · dashed: mean share · figure: {1}", first, last)
-        : v.t("Cycle_LegendCNoMean", "Bars: share of each period's visible total, {0} to {1}, {1} solid · figure: {1}", first, last), v);
+        ? [v.t("Cycle_LegendC", "Bars: share of each period's visible total, {0} to {1}, {2} solid · dashed: mean share · figure: {2}", first, last, figLabel),
+            v.t("Cycle_LegendCShort", "Bars: share of period total, {0} solid · dashed: mean share · figure: {0}", figLabel)]
+        : [v.t("Cycle_LegendCNoMean", "Bars: share of each period's visible total, {0} to {1}, {2} solid · figure: {2}", first, last, figLabel),
+            v.t("Cycle_LegendCNoMeanShort", "Bars: share of period total, {0} solid · figure: {0}", figLabel)], v);
     const { plot, grid } = plotGrid(body);
     const microFont = `${micro(v)}px "Segoe UI", sans-serif`;
-    const hi = s.domain[1];
-    const axisTexts = [v.pct(hi), v.pct(0)];
+    // zero-based percent scale, its top rounded up to a round step
+    const top = shareTop(s.domain[1]);
+    const domain: [number, number] = [0, top];
+    const axisTexts = [v.pct(top), v.pct(0)];
     const axisW = Math.ceil(Math.max(...axisTexts.map(t => textWidth(t, microFont)))) + 8;
-    const g = layoutPlot(plot, model.panels.length, model.buckets.length, axisW, v);
-    const yOf = (val: number) => scaleTo(val, s.domain, g.svgH - 4, 6);
-    axis(plot, [[axisTexts[0], yOf(hi)], [axisTexts[1], yOf(0)]], axisW, g, v);
+    const labels = model.panels.map(panel => panelLabel(panel, v));
+    const g = layoutPlot(plot, labels, nb, axisW, v);
+    const yOf = (val: number) => scaleTo(val, domain, g.svgH - 4, 6);
+    axis(plot, [[axisTexts[0], yOf(top)], [axisTexts[1], yOf(0)]], axisW, g, v);
     mountGrid(plot, grid, v);
-    const nb = model.buckets.length;
+    const interactive = interactivePoints(model);
+    const short = model.buckets[fb].shortLabel || figLabel;
     model.panels.forEach((panel, i) => {
         const line = v.lineFor(i);
         const shares = s.shares[i];
-        const lastShare = shares[nb - 1];
-        const figure = lastShare === null ? DASH : v.pct(lastShare);
-        const label = panelLabel(panel, v);
+        const figShare = shares[fb];
+        const figure = figShare === null ? DASH : fb === nb - 1 ? v.pct(figShare) : v.t("Cycle_FigureAt", "{0} · {1}", v.pct(figShare), short);
+        const label = labels[i];
         const meanShare = s.meanShare[i];
-        const aria = v.t("Cycle_PanelAriaShare", "{0}: mean share {1}, {2} {3}", label, meanShare === null ? DASH : v.pct(meanShare), last, figure);
+        const aria = v.t("Cycle_PanelAriaShare", "{0}: mean share {1}, {2} {3}", label, meanShare === null ? DASH : v.pct(meanShare), figLabel, figShare === null ? DASH : v.pct(figShare));
         const b = panelBox(grid, i, g, v, label, figure, aria);
-        marks.push({ el: b.el, kind: "panel", panel: i, bucket: -1 });
+        marks.push({ el: b.control, kind: "panel", panel: i, bucket: -1, surface: b.el });
         track(b, i, v);
         const pad = 5;
         const slot = (b.w - 2 * pad) / nb;
         const bw = Math.max(2, Math.min(14, slot * 0.62));
         const base = yOf(0);
+        const stubH = Math.max(6, Math.min(14, (base - yOf(top)) * 0.25));
         svg("line", { x1: 2, x2: r1(b.w - 2), y1: r1(base), y2: r1(base), stroke: p.muted, "stroke-width": 1, class: "st-cycle-baseline" }, b.g);
         shares.forEach((sh, j) => {
             const cx = pad + slot * (j + 0.5);
             if (sh === null) {
-                // a suppressed share is marked, never drawn as 0%: a short dotted tick above the baseline
-                svg("line", { x1: r1(cx - bw / 2), x2: r1(cx + bw / 2), y1: r1(base - 2.5), y2: r1(base - 2.5), stroke: p.muted, "stroke-width": 1, "stroke-dasharray": "1 1.5", class: "st-cycle-suppressed" }, b.g);
+                // a suppressed share is marked, never drawn as 0%: a dashed outline stub standing on the baseline
+                svg("rect", { x: r1(cx - bw / 2), y: r1(base - stubH), width: r1(bw), height: r1(stubH), rx: 1, fill: "none", stroke: p.muted, "stroke-width": 1, "stroke-dasharray": "2 2", class: "st-cycle-suppressed" }, b.g);
                 return;
             }
             const y = yOf(sh);
-            const isLast = j === nb - 1;
-            const attrs: Record<string, string | number> = { x: r1(cx - bw / 2), y: r1(y), width: r1(bw), height: r1(Math.max(0, base - y)), rx: 1, class: isLast ? "st-cycle-bar st-cycle-bar-last" : "st-cycle-bar" };
-            if (p.hc) Object.assign(attrs, isLast ? { fill: line } : { fill: p.surface, stroke: line, "stroke-width": 1 });
-            else Object.assign(attrs, isLast ? { fill: line } : { fill: p.muted, "fill-opacity": 0.45 });
+            const isFigure = j === fb;
+            const attrs: Record<string, string | number> = { x: r1(cx - bw / 2), y: r1(y), width: r1(bw), height: r1(Math.max(0, base - y)), rx: 1, class: isFigure ? "st-cycle-bar st-cycle-bar-figure" : "st-cycle-bar" };
+            if (p.hc) Object.assign(attrs, isFigure ? { fill: line } : { fill: p.surface, stroke: line, "stroke-width": 1 });
+            else Object.assign(attrs, isFigure ? { fill: line } : { fill: p.muted, "fill-opacity": 0.45 });
             svg("rect", attrs, b.g);
+            if (!interactive) return;
             const hit = svg("rect", { x: r1(cx - slot / 2), y: 0, width: r1(slot), height: r1(b.h), fill: "transparent", class: "st-cycle-point", tabindex: -1, role: "button", "aria-pressed": "false", "aria-label": pointLabel(model, v, panel, j, v.pct(sh)) }, b.g);
             marks.push({ el: hit, kind: "point", panel: i, bucket: j });
         });
@@ -332,80 +401,117 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
     const p = v.palette;
     const f = v.font;
     const nb = model.buckets.length;
+    const n = model.panels.length;
     const [first, last] = bucketSpan(model);
     const fontCss = (weight: number, size: number) => `${weight} ${size}px "Segoe UI", sans-serif`;
     const avgText = model.panels.map(pn => pn.mean === null ? DASH : v.fmt(pn.mean));
     const latestText = model.panels.map(pn => pn.latest === null ? DASH : v.fmt(pn.latest));
-    const diffText = model.panels.map(pn => pn.latestMinusMean === null ? DASH
-        : (pn.latestMinusMean > 0 ? "+" : pn.latestMinusMean < 0 ? "−" : "") + v.fmt(Math.abs(pn.latestMinusMean)));
+    const diffText = model.panels.map(pn => {
+        const d = pn.latestMinusMean;
+        if (d === null) return DASH;
+        const sign = d > 0 ? "+" : d < 0 ? MINUS : "";
+        // a difference of two percentages is in percentage points, not a percent of anything
+        return sign + (v.percent ? v.pts(Math.abs(d)) : v.fmt(Math.abs(d)));
+    });
     const heads = [v.t("Cycle_HeadAverage", "Average"), last, v.t("Cycle_HeadDiff", "{0} − Average", last)];
     // a number column is as wide as its widest value or the widest single WORD of its header (headers wrap)
+    const headFont = fontCss(600, micro(v));
     const colW = [avgText, latestText, diffText].map((texts, k) => Math.ceil(Math.max(
-        ...heads[k].split(/\s+/).map(word => textWidth(word, fontCss(600, micro(v)))),
+        ...heads[k].split(/\s+/).map(word => textWidth(word, headFont) * 1.12),
         ...texts.map(t => textWidth(t, fontCss(k === 1 ? 600 : 400, f))))) + 12);
+    const inner = body.clientWidth - 16;
     // side by side only when label (5 font-widths) + spark (8) + the three number columns + gaps fit
-    const stacked = body.clientWidth < 16 + 40 + f * 13 + colW.reduce((a, b) => a + b, 0);
+    const stacked = inner < 40 + f * 13 + colW.reduce((a, b) => a + b, 0);
+    // stacked figures sit in three columns when they fit, else one captioned line each
+    const list = stacked && inner < colW.reduce((a, b) => a + b, 0) + 20;
     const template = stacked
-        ? `minmax(0, 1fr) ${colW.map(w => `${w}px`).join(" ")}`
+        ? `repeat(3, minmax(0, 1fr))`
         : `minmax(${Math.round(f * 4)}px, 1.1fr) minmax(${Math.round(f * 4)}px, 2fr) ${colW.map(w => `${w}px`).join(" ")}`;
 
     const table = div("st-cycle-rows", body);
     table.setAttribute("role", "group");
     table.setAttribute("aria-label", v.rowName);
-    const head = div("st-cycle-rows-head", table);
-    head.style.gridTemplateColumns = template;
-    head.style.color = p.muted;
-    head.style.fontSize = `${micro(v)}px`;
-    head.style.backgroundColor = p.surface;
-    head.style.borderBottomColor = p.hc ? p.text : p.track;
-    const headCells = stacked ? [v.rowName, ...heads] : [v.rowName, v.t("Cycle_HeadSpan", "{0} to {1}", first, last), ...heads];
-    headCells.forEach((text, k) => {
-        const c = div("st-cycle-rows-hcell" + (k >= headCells.length - 3 ? " st-cycle-num" : ""), head);
-        c.textContent = text;
-        c.title = text;
-    });
+    if (!list) {
+        const head = div("st-cycle-rows-head", table);
+        head.style.gridTemplateColumns = stacked ? `repeat(3, minmax(0, 1fr))` : template;
+        head.style.color = p.muted;
+        head.style.fontSize = `${micro(v)}px`;
+        head.style.backgroundColor = p.surface;
+        head.style.borderBottomColor = p.hc ? p.text : p.track;
+        const headCells = stacked ? heads : [v.rowName, v.t("Cycle_HeadSpan", "{0} to {1}", first, last), ...heads];
+        headCells.forEach((text, k) => {
+            const c = div("st-cycle-rows-hcell" + (k >= headCells.length - 3 ? " st-cycle-num" : ""), head);
+            c.textContent = text;
+            c.title = text;
+        });
+    }
     const rowsEl = div("st-cycle-rows-body", table);
+    const cue = div("st-cycle-rows-cue", table);
+    cue.style.color = p.muted;
+    cue.style.fontSize = `${micro(v)}px`;
+    cue.setAttribute("aria-hidden", "true");
+    const scale = v.t("Cycle_Key_Scale", "Shared scale · data range, not anchored to zero");
+    const lo0 = v.fmt(model.extent[0]), hi0 = v.fmt(model.extent[1]);
     const footer = legend(body, model.settings.showMean
-        ? v.t("Cycle_LegendB", "Every row on one scale, {0} to {1} · dashed: the row's average", v.fmt(model.extent[0]), v.fmt(model.extent[1]))
-        : v.t("Cycle_LegendBNoMean", "Every row on one scale, {0} to {1}", v.fmt(model.extent[0]), v.fmt(model.extent[1])), v);
+        ? [v.t("Cycle_LegendB", "Every row on one scale, {0} to {1} · dashed: the row's average", lo0, hi0) + " · " + scale,
+            v.t("Cycle_LegendBShort", "Dashed: the row's average") + " · " + scale]
+        : [v.t("Cycle_LegendBNoMean", "Every row on one scale, {0} to {1}", lo0, hi0) + " · " + scale,
+            v.t("Cycle_LegendBNoMeanShort", "One scale for every row") + " · " + scale], v);
     footer.classList.add("st-cycle-legend-foot");
 
+    const lineH = Math.ceil(f * 1.35);
+    const minSpark = Math.max(24, f * 2);
+    const minH = stacked ? 8 + lineH + 2 + (list ? 3 * lineH : lineH) + 2 + minSpark : Math.max(f * 2.3, 30);
+    // the cue only when the rows cannot all fit; measured before the rows share out the height
+    cue.style.display = n * minH > rowsEl.clientHeight + 0.5 ? "" : "none";
     const available = rowsEl.clientHeight;
-    const minH = stacked ? Math.max(f * 4.4, 46) : Math.max(f * 2.3, 26);
-    const maxH = f * 6;
-    const rowH = Math.floor(Math.max(minH, Math.min(maxH, available / Math.max(1, model.panels.length))));
+    const rowH = Math.floor(Math.max(minH, available / Math.max(1, n)));
     const [lo, hi] = model.domain;
+    const interactive = interactivePoints(model);
     model.panels.forEach((panel, i) => {
         const line = v.lineFor(i);
         const label = panelLabel(panel, v);
         const row = div("st-cycle-row" + (stacked ? " st-cycle-row-stacked" : ""), rowsEl);
-        row.style.gridTemplateColumns = template;
+        if (!stacked) row.style.gridTemplateColumns = template;
         row.style.height = `${rowH}px`;
-        row.setAttribute("role", "button");
-        row.setAttribute("aria-pressed", "false");
-        row.tabIndex = i === 0 ? 0 : -1;
-        row.setAttribute("aria-label", v.t("Cycle_RowAria", "{0}: average {1}, {2} {3}, difference {4}", label, avgText[i], last, latestText[i], diffText[i]));
+        row.setAttribute("role", "group");
+        row.setAttribute("aria-label", label);
         if (p.hc) row.style.borderBottomColor = p.text;
         else if (i % 2 === 0) row.style.backgroundColor = p.track;
-        marks.push({ el: row, kind: "panel", panel: i, bucket: -1 });
         const lab = div("st-cycle-row-label", row);
         lab.textContent = label;
         lab.title = label;
         lab.style.fontSize = `${f}px`;
         lab.style.color = p.text;
-        const sparkCell = div("st-cycle-row-spark", row);
+        lab.setAttribute("role", "button");
+        lab.setAttribute("aria-pressed", "false");
+        lab.tabIndex = i === 0 ? 0 : -1;
+        lab.setAttribute("aria-label", v.t("Cycle_RowAria", "{0}: average {1}, {2} {3}, difference {4}", label, avgText[i], last, latestText[i], diffText[i]));
+        marks.push({ el: lab, kind: "panel", panel: i, bucket: -1, surface: row });
+        const stats = stacked ? div("st-cycle-row-stats" + (list ? " st-cycle-row-stats-list" : ""), row) : row;
+        if (stacked && !list) stats.style.gridTemplateColumns = template;
+        const sparkCell = div("st-cycle-row-spark", stacked ? undefined : row);
         const cells = [avgText[i], latestText[i], diffText[i]].map((text, k) => {
-            const c = div("st-cycle-num st-cycle-row-value" + (k === 1 ? " st-cycle-row-latest" : ""), row);
+            const host = list ? div("st-cycle-row-stat", stats) : stats;
+            if (list) {
+                const cap = div("st-cycle-row-caption", host);
+                cap.textContent = heads[k];
+                cap.title = heads[k];
+                cap.style.color = p.muted;
+                cap.style.fontSize = `${micro(v)}px`;
+            }
+            const c = div("st-cycle-num st-cycle-row-value" + (k === 1 ? " st-cycle-row-latest" : ""), host);
             c.textContent = text;
             c.style.fontSize = `${f}px`;
             c.style.color = k === 0 ? p.muted : p.text;
             return c;
         });
+        if (stacked) row.appendChild(sparkCell);
         const d = panel.latestMinusMean;
         if (d !== null && d !== 0 && !p.hc) cells[2].style.color = d > 0 ? p.up : p.down;
-        // the spark is measured after layout so it fills its real cell
+        // the spark is measured after layout so it fills what the row has left
         const sw = Math.max(20, sparkCell.clientWidth);
-        const sh = Math.max(12, sparkCell.clientHeight || (stacked ? rowH * 0.45 : rowH - 6));
+        const sh = Math.max(12, sparkCell.clientHeight - 2);
         const sp = svg("svg", { width: r1(sw), height: r1(sh), class: "st-cycle-svg" }, sparkCell);
         // not aria-hidden: the point marks inside are focusable (aria-hidden-focus)
         const gg = svg("g", {}, sp);
@@ -417,6 +523,7 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
         const values = panel.cells.map(c => c.value);
         drawSeries(gg, values, xOf, yOf, line, 1.6);
         if (panel.latest !== null) svg("circle", { cx: r1(xOf(nb - 1)), cy: r1(yOf(panel.latest)), r: 2.8, fill: line, stroke: p.surface, "stroke-width": 1.2, class: "st-cycle-latest" }, gg);
+        if (!interactive) return;
         const hitR = Math.max(4, Math.min(9, (sw - 2 * pad) / Math.max(1, nb - 1) / 2));
         values.forEach((val, j) => {
             if (val === null) return;
@@ -424,5 +531,16 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
             marks.push({ el: c, kind: "point", panel: i, bucket: j });
         });
     });
+    // "Rows n-m of N" while the rows scroll: the rows fully in view
+    if (cue.style.display !== "none") {
+        const update = () => {
+            const top = rowsEl.scrollTop, h = rowsEl.clientHeight;
+            const a = Math.min(n, Math.floor(top / rowH + 0.01) + 1);
+            const b = Math.max(a, Math.min(n, Math.floor((top + h + 1) / rowH)));
+            cue.textContent = v.t("Cycle_RowsCue", "Rows {0}–{1} of {2}", String(a), String(b), String(n));
+        };
+        update();
+        v.on(rowsEl, "scroll", update);
+    }
     return marks;
 }

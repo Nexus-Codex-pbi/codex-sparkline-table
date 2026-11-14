@@ -175,12 +175,12 @@
 
     .st-cycle-title { padding: 0 0 4px; flex: none; }
     .st-cycle-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    // key lines wrap (the renderer picks the variant that fits two lines); never an ellipsis
     .st-cycle-legend {
         flex: none;
         padding: 0 0 6px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        white-space: normal;
+        overflow-wrap: anywhere;
         line-height: 1.3;
     }
     .st-cycle-legend-foot { padding: 6px 0 0; }
@@ -189,10 +189,16 @@
         margin-top: 6px;
         padding-top: 5px;
         border-top: 1px solid transparent;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
         line-height: 1.3;
+    }
+    // one block per notice, wrapping to at most two lines; the full text is in its title
+    .st-cycle-notice-item {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 
     .st-cycle-plot {
@@ -227,15 +233,31 @@
         border-radius: 6px;
         outline-offset: -2px;
     }
-    .st-cycle-svg { display: block; overflow: visible; }
+    .st-cycle-svg { display: block; overflow: visible; order: 1; flex: none; }
+    // the panel's selection control: label + figure, first in the DOM, drawn under the plot
+    .st-cycle-panel-select {
+        order: 2;
+        flex: none;
+        padding-top: 3px;
+        border-radius: 4px;
+        outline-offset: 1px;
+        &:focus { outline: none; }
+        &:focus-visible { outline: 2px solid currentColor; }
+    }
     .st-cycle-panel-label {
-        margin-top: 3px;
         font-weight: 600;
         text-align: center;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
         line-height: 1.35;
+    }
+    .st-cycle-panel-label-wrap {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
     .st-cycle-panel-figure {
         text-align: center;
@@ -263,7 +285,8 @@
         padding: 2px 8px 5px;
         border-bottom: 1px solid transparent;
         font-weight: 600;
-        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
     }
     .st-cycle-rows-hcell { overflow: hidden; text-overflow: ellipsis; line-height: 1.25; min-width: 0; }
     .st-cycle-rows-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; }
@@ -276,21 +299,29 @@
         border-radius: 4px;
         border-bottom: 1px solid transparent;
     }
+    // stacked: label, then the figures, then the spark filling what is left of the row
     .st-cycle-row-stacked {
-        grid-template-rows: auto minmax(0, 1fr);
-        row-gap: 2px;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
         padding: 4px 8px;
-        .st-cycle-row-spark { grid-row: 2; grid-column: 1 / -1; }
+        .st-cycle-row-label { flex: none; }
+        .st-cycle-row-spark { flex: 1 1 auto; min-height: 0; height: auto; }
     }
-    .st-cycle-row-label { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .st-cycle-row-stats { flex: none; display: grid; column-gap: 10px; }
+    .st-cycle-row-stats-list { display: flex; flex-direction: column; }
+    .st-cycle-row-stat { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+    .st-cycle-row-caption { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .st-cycle-rows-cue { flex: none; padding: 3px 8px 0; text-align: right; line-height: 1.3; }
+    .st-cycle-row-label { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; border-radius: 3px; outline-offset: 1px; }
+    .st-cycle-row-label[role=button]:focus { outline: none; }
     .st-cycle-row-spark { min-width: 0; height: 100%; display: flex; align-items: center; }
     .st-cycle-num { text-align: right; white-space: nowrap; }
     .st-cycle-row-latest { font-weight: 600; }
     .st-cycle-rows-head .st-cycle-num { white-space: normal; }
 
-    .st-cycle-panel:focus-visible,
-    .st-cycle-row:focus-visible {
+    .st-cycle-row-label[role=button]:focus-visible {
         outline: 2px solid currentColor;
-        outline-offset: -2px;
     }
 }

@@ -38,8 +38,8 @@ import { applyCardSignature } from "./shared/cardSignatureSettings";
 import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme } from "./shared/codexThemeSettings";
 import { LicenseGate } from "./shared/licensing";
 import { directionColor } from "./shared/bandEngine";
-import { buildCycleModel, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
-import { renderShareBars, renderTableRows, renderWeekdayPanels, panelLabel, CycleMark, CyclePalette, CycleView } from "./cycleRenderers";
+import { buildCycleModel, isPercentFormat, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
+import { interactivePoints, renderShareBars, renderTableRows, renderWeekdayPanels, panelLabel, CycleMark, CyclePalette, CycleView } from "./cycleRenderers";
 
 /** Live state of the Cycle render (#1139): its marks, their lazily built identities and the inks used to
  *  show selection. Empty whenever the Table path drew last. */
@@ -185,6 +185,9 @@ export class Visual implements IVisual {
     private disposed = false;
     private renderEvents = new AbortController();
     private cycleState: CycleState | null = null;
+    /** the mode the last update drew ("cycle" / "table"), so a transient update with no DataView keeps a
+     *  Cycle report's empty state Cycle-styled; undefined until the first draw (first load stays main) */
+    private lastDrawnMode: "cycle" | "table" | undefined = undefined;
 
 
     constructor(options: VisualConstructorOptions) {
@@ -306,10 +309,19 @@ export class Visual implements IVisual {
                 showMean: cycleCard.showMean.value
             });
             if (cycleSettings.mode === "cycle") {
-                this.renderCycle(dataView, cycleSettings);
+                this.lastDrawnMode = "cycle";
+                this.renderCycle(dataView, cycleSettings, options);
                 this.eventService.renderingFinished(options);
                 return;
             }
+            // A transient update with no DataView carries no saved objects, so it reads as Table: after a
+            // Cycle draw it keeps a Cycle-worded empty state instead of the Table's field prompt.
+            if (!dataView && this.lastDrawnMode === "cycle") {
+                this.renderEmpty(this.cycleText("Cycle_Empty_NoData", "No data in this update. The Cycle plot redraws when the report sends data again."));
+                this.eventService.renderingFinished(options);
+                return;
+            }
+            this.lastDrawnMode = "table";
 
             if (!dataView || !dataView.categorical || !dataView.categorical.categories || !dataView.categorical.values) {
                 this.renderEmpty(this.localizationManager.getDisplayName("Visual_Empty_DropFields") || "Drop a Row Category, Sparkline Category, and Measures");
@@ -1893,14 +1905,17 @@ export class Visual implements IVisual {
     private cycleShareText(model: CycleModel): string {
         switch (model.shares.state) {
             case "needsSum": return this.cycleText("Cycle_Share_NeedsSum", "Share-of-month bars need Sum aggregation: shares of a mean do not add up. Set Duplicate bucket aggregation to Sum");
-            case "negative": return this.cycleText("Cycle_Share_Negative", "Share-of-month bars need non-negative values: a share of a total with negative parts is not defined");
+            case "nonAdditive": return this.cycleText("Cycle_Share_Percent", "Share-of-month bars need an additive measure; this measure is a percentage. Switch Style to Weekday panels or Table rows.");
+            case "nonFinite": return this.cycleText("Cycle_Share_NonFinite", "Share-of-month bars need finite readings: {0} readings are infinite or not a number. Filter them out, or switch Style to Weekday panels or Table rows.", (model.rawNonFinite).toLocaleString(this.host?.locale || undefined));
+            case "overflow": return this.cycleText("Cycle_Share_Overflow", "Period totals are too large to represent, so shares cannot be computed. Use a smaller unit, or switch Style to Weekday panels or Table rows.");
+            case "negative": return this.cycleText("Cycle_Share_Negative", "Share-of-month bars need non-negative values: a share of a total with negative parts is not defined. Switch Style to Weekday panels or Table rows, or filter out negative values.");
             case "capped": return this.cycleText("Cycle_Share_Capped", "Data limit reached; completeness not verified, so shares of the period total are not shown");
             case "partial": return this.cycleText("Cycle_Share_Partial", "Partial data: the host reduced this result, so shares of the period total are not shown");
             default: return this.cycleText("Cycle_Share_NoPeriods", "No complete period to share: every period is missing a {0} value or totals zero", model.roles.row.displayName);
         }
     }
 
-    private renderCycle(dataView: DataView | undefined, settings: CycleSettings): void {
+    private renderCycle(dataView: DataView | undefined, settings: CycleSettings, options?: VisualUpdateOptions): void {
         const locale = this.host?.locale || undefined;
         const num = (n: number) => n.toLocaleString(locale);
         const categorical = dataView?.categorical;
@@ -1922,11 +1937,15 @@ export class Visual implements IVisual {
             const dates = model.buckets.map(b => b.raw as Date);
             const monthStarts = dates.every(d => d.getDate() === 1);
             if (monthStarts) {
-                const opts: Intl.DateTimeFormatOptions = dates.every(d => d.getMonth() === 0)
-                    ? { year: "numeric" } : { month: "short", year: "numeric" };
+                const years = dates.every(d => d.getMonth() === 0);
+                const opts: Intl.DateTimeFormatOptions = years ? { year: "numeric" } : { month: "short", year: "numeric" };
+                const shortOpts: Intl.DateTimeFormatOptions = years ? { year: "numeric" } : { month: "short" };
+                const fmtDate = (d: Date, o: Intl.DateTimeFormatOptions) => {
+                    try { return d.toLocaleDateString(locale, o); } catch { return d.toLocaleDateString(undefined, o); }
+                };
                 for (const b of model.buckets) {
-                    try { b.label = (b.raw as Date).toLocaleDateString(locale, opts); }
-                    catch { b.label = (b.raw as Date).toLocaleDateString(undefined, opts); }
+                    b.label = fmtDate(b.raw as Date, opts);
+                    b.shortLabel = fmtDate(b.raw as Date, shortOpts);
                 }
                 model.lastBucketLabel = model.buckets[model.buckets.length - 1].label;
             }
@@ -1984,14 +2003,25 @@ export class Visual implements IVisual {
         });
 
         const valueFormat = model.roles.value.format;
+        // the typographic minus (U+2212) for a negative sign: the first "-" before the first digit
+        const minus = (text: string) => {
+            const at = text.indexOf("-"), digit = text.search(/\d/);
+            return at >= 0 && (digit < 0 || at < digit) ? text.slice(0, at) + "\u2212" + text.slice(at + 1) : text;
+        };
+        const percent = isPercentFormat(valueFormat);
+        const ptsDecimals = Math.max(1, ((valueFormat ?? "").match(/\.(0+)/) || ["", ""])[1].length);
+        const signal = this.renderEvents.signal;
         const view: CycleView = {
             font: bounded(this.formattingSettings.tableCardSettings.fontSize.value, 12, 8, 72),
             palette,
             lineFor: i => lines[i],
-            fmt: v => formatModelNumber(v, valueFormat, locale),
-            pct: v => formatModelNumber(v, "0.0%", locale),
+            fmt: v => minus(formatModelNumber(v, valueFormat, locale)),
+            pct: v => minus(formatModelNumber(v, "0.0%", locale)),
+            pts: v => this.cycleText("Cycle_Pts", "{0} pts", formatModelNumber(v * 100, "0." + "0".repeat(ptsDecimals), locale)),
+            percent,
             t: (key, fallback, ...args) => this.cycleText(key, fallback, ...args),
             rowName: model.roles.row.displayName,
+            on: (el, type, fn) => el.addEventListener(type, fn, { signal }),
         };
 
         const root = document.createElement("div");
@@ -2004,7 +2034,8 @@ export class Visual implements IVisual {
             titleEl.className = "st-cycle-title";
             titleEl.textContent = String(titleFmt.titleText.value);
             titleEl.style.fontFamily = titleFmt.titleFontFamily?.value || "Segoe UI, sans-serif";
-            titleEl.style.fontSize = `${titleFmt.titleFontSize?.value ?? 14}px`;
+            // the effective Cycle title size is clamped to 8..40 px so a saved size cannot crowd out the plot
+            titleEl.style.fontSize = `${bounded(titleFmt.titleFontSize?.value, 14, 8, 40)}px`;
             titleEl.style.fontWeight = this.weightFor(titleFmt.titleBold?.value, "400");
             titleEl.style.fontStyle = titleFmt.titleItalic?.value ? "italic" : "normal";
             titleEl.style.textDecoration = titleFmt.titleUnderline?.value ? "underline" : "none";
@@ -2017,25 +2048,46 @@ export class Visual implements IVisual {
         root.appendChild(body);
 
         const notices: string[] = [];
-        if (model.roles.seriesSource === "lastMeasure") {
-            notices.push(this.cycleText("Cycle_Notice_LastMeasure", "Plotting {0}, the last Measure; bind Sparkline Value to choose", model.roles.value.displayName));
+        // an authoring hint: only while the report is edited (VisualUpdateOptions.viewMode Edit = 1,
+        // InFocusEdit = 2); absent or View (0) means a reader, who cannot rebind fields
+        const editing = options?.viewMode === 1 || options?.viewMode === 2;
+        if (model.roles.seriesSource === "lastMeasure" && editing) {
+            notices.push(this.cycleText("Cycle_Notice_LastMeasure", "Showing {0} (last measure). Add a field to Sparkline Value to choose.", model.roles.value.displayName));
         }
         if (model.completeness === "unverified") notices.push(this.cycleText("Cycle_Notice_Capped", "Data limit reached ({0} rows); completeness not verified", num(CYCLE_LIMITS.maxRawRows)));
         if (model.completeness === "partial") notices.push(this.cycleText("Cycle_Notice_Partial", "Partial data: the host returned a reduced result"));
         if (model.excluded > 0) notices.push(this.cycleText("Cycle_Notice_Excluded", "{0} blank or non-numeric readings left out", num(model.excluded)));
         if (settings.style === "shareOfMonthBars" && model.shares.validPeriods < model.buckets.length) {
-            notices.push(this.cycleText("Cycle_Notice_Periods", "{0} of {1} periods not shared: a category is missing there or the total is zero",
-                num(model.buckets.length - model.shares.validPeriods), num(model.buckets.length)));
+            // the affected periods by name, at most three, then "+n more"
+            const named = (reasons: string[]) => {
+                const labels = model.buckets.filter((_, j) => reasons.indexOf(model.shares.periodReason[j]) >= 0).map(b => b.label);
+                const shown = labels.slice(0, 3).join(", ");
+                return labels.length > 3 ? shown + " " + this.cycleText("Cycle_ListMore", "+{0} more", num(labels.length - 3)) : shown;
+            };
+            const missing = named(["incomplete", "zero"]);
+            if (missing) notices.push(this.cycleText("Cycle_Notice_NotShared", "Not shared: {0} (a category is missing there or the total is zero)", missing));
+            const tooLarge = named(["overflow"]);
+            if (tooLarge) notices.push(this.cycleText("Cycle_Notice_TooLarge", "Total too large to represent: {0}", tooLarge));
+        }
+        if (!interactivePoints(model)) {
+            notices.push(this.cycleText("Cycle_Notice_PointCap", "{0} points drawn; individual points are selectable up to {1}. Select a panel or row instead.",
+                num(model.observedPoints), num(CYCLE_LIMITS.maxPointNodes)));
         }
         if (notices.length) {
+            // one block per notice, each wrapping to at most two lines (full text in its title)
             const notice = document.createElement("div");
             notice.className = "st-cycle-notice";
             notice.setAttribute("role", "status");
-            notice.textContent = notices.join(" · ");
-            notice.title = notice.textContent;
             notice.style.color = palette.text;
             notice.style.fontSize = `${Math.max(11, Math.round(view.font * 0.92 * 10) / 10)}px`;
             notice.style.borderTopColor = hc ? fg : tok.track;
+            for (const text of notices) {
+                const item = document.createElement("div");
+                item.className = "st-cycle-notice-item";
+                item.textContent = text;
+                item.title = text;
+                notice.appendChild(item);
+            }
             root.appendChild(notice);
         }
 
@@ -2160,26 +2212,49 @@ export class Visual implements IVisual {
             (m.el as HTMLElement).focus();
         };
 
+        // Escape is consumed only when it dismisses something local: a focus tooltip first, then a selection.
+        // With nothing to dismiss it propagates to the host (exit focus mode, close the pane, ...).
+        let tipFor: CycleMark | null = null;
+        const hideTip = () => {
+            if (!tipFor) return;
+            tipFor = null;
+            this.tooltipService.hide({ isTouchEvent: false, immediately: true });
+        };
+        const showTipAt = (m: CycleMark) => {
+            const box = m.el.getBoundingClientRect();
+            this.tooltipService.show({ coordinates: [box.x + box.width / 2, box.y + box.height / 2], isTouchEvent: false, dataItems: tooltipFor(m), identities: identitiesOf(m) });
+            tipFor = m;
+        };
+
         for (const m of marks) {
             const el = m.el;
-            (el as HTMLElement).style.cursor = allowed ? "pointer" : "default";
+            // pointer events act on the panel's whole group surface; keyboard and focus on its control
+            const pointer: Element = m.surface ?? el;
+            (pointer as HTMLElement).style.cursor = allowed ? "pointer" : "default";
             if (!allowed) el.setAttribute("tabindex", "-1");
-            on(el, "mousemove", (e: MouseEvent) => {
-                if (m.kind === "panel" && (e.target as Element) !== el && (e.target as Element).closest?.(".st-cycle-point")) return;
+            on(pointer, "mousemove", (e: MouseEvent) => {
+                if (m.kind === "panel" && (e.target as Element).closest?.(".st-cycle-point")) return;
                 this.tooltipService.show({ coordinates: [e.clientX, e.clientY], isTouchEvent: false, dataItems: tooltipFor(m), identities: identitiesOf(m) });
                 if (m.kind === "point") e.stopPropagation();
             });
-            on(el, "mouseleave", () => this.tooltipService.hide({ isTouchEvent: false, immediately: false }));
-            on(el, "click", (e: MouseEvent) => {
+            on(pointer, "mouseleave", () => this.tooltipService.hide({ isTouchEvent: false, immediately: false }));
+            on(pointer, "click", (e: MouseEvent) => {
+                if (m.kind === "panel" && (e.target as Element).closest?.(".st-cycle-point")) return;
                 e.stopPropagation();
                 select(m, e.ctrlKey || e.metaKey);
             });
-            on(el, "contextmenu", (e: MouseEvent) => {
+            on(pointer, "contextmenu", (e: MouseEvent) => {
+                if (m.kind === "panel" && (e.target as Element).closest?.(".st-cycle-point")) return;
                 e.preventDefault();
                 e.stopPropagation();
                 if (this.disposed || !allowed) return;
                 menu(m, e.clientX, e.clientY);
             });
+            if (m.kind === "point") {
+                // a keyboard user reaches a point's numbers the way a pointer does: focus shows, blur hides
+                on(el, "focus", () => { if (allowed) showTipAt(m); });
+                on(el, "blur", () => { if (tipFor === m) hideTip(); });
+            }
             on(el, "keydown", (e: KeyboardEvent) => {
                 if (!allowed) return;
                 const panelIndex = panels.findIndex(p => p.panel === m.panel);
@@ -2189,8 +2264,11 @@ export class Visual implements IVisual {
                 let handled = true;
                 if (e.key === "Enter" || e.key === " ") select(m, e.ctrlKey || e.metaKey);
                 else if (e.key === "Escape") {
-                    this.selectionManager.clear().then(() => this.applyCycleSelection([]));
-                    if (m.kind === "point") focus(panels[panelIndex]);
+                    if (tipFor) hideTip();
+                    else if (this.selectionManager.getSelectionIds().length > 0) {
+                        this.selectionManager.clear().then(() => this.applyCycleSelection([]));
+                        if (m.kind === "point") focus(panels[panelIndex]);
+                    } else handled = false;
                 } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
                     const box = el.getBoundingClientRect();
                     menu(m, box.x, box.y);
@@ -2234,7 +2312,8 @@ export class Visual implements IVisual {
             const sel = picked.get(m) === true;
             m.el.setAttribute("aria-pressed", String(sel));
             if (m.kind === "panel") {
-                const el = m.el as HTMLElement;
+                // the ring and the dimming sit on the panel's group; aria-pressed on its control
+                const el = (m.surface ?? m.el) as HTMLElement;
                 el.style.outline = sel ? `2px solid ${state.ring}` : "";
                 el.style.outlineOffset = "-2px";
                 el.style.opacity = !state.hc && any && !touched.has(m.panel) ? "0.45" : "";
