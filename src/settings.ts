@@ -396,7 +396,83 @@ class SortCardSettings extends FormattingSettingsCard {
     ];
 }
 
+// Cycle plot (#1139). Mode is the only slice shown in Table mode; the four Cycle-only slices appear once
+// Mode is "Cycle plot" and keep their saved values while hidden. A saved value outside the enumeration
+// (populate() yields undefined for it) is DISPLAYED as the default and never written back.
+const CYCLE_MODE_ITEMS = [
+    { displayName: "Table", value: "table" },
+    { displayName: "Cycle plot", value: "cycle" }
+];
+const CYCLE_STYLE_ITEMS = [
+    { displayName: "Weekday panels", value: "weekdayPanels" },
+    { displayName: "Table rows", value: "tableRows" },
+    { displayName: "Share-of-month bars", value: "shareOfMonthBars" }
+];
+const CYCLE_ORDER_ITEMS = [
+    { displayName: "Model order", value: "model" },
+    { displayName: "Category ascending", value: "ascending" },
+    { displayName: "Category descending", value: "descending" }
+];
+const CYCLE_AGGREGATION_ITEMS = [
+    { displayName: "Sum", value: "sum" },
+    { displayName: "Mean of observations", value: "mean" }
+];
+
+class CycleCardSettings extends FormattingSettingsCard {
+    mode = new formattingSettings.ItemDropdown({
+        name: "mode",
+        displayName: "Mode",
+        items: CYCLE_MODE_ITEMS,
+        value: CYCLE_MODE_ITEMS[0]
+    });
+
+    style = new formattingSettings.ItemDropdown({
+        name: "style",
+        displayName: "Style",
+        items: CYCLE_STYLE_ITEMS,
+        value: CYCLE_STYLE_ITEMS[0]
+    });
+
+    panelOrder = new formattingSettings.ItemDropdown({
+        name: "panelOrder",
+        displayName: "Panel order",
+        items: CYCLE_ORDER_ITEMS,
+        value: CYCLE_ORDER_ITEMS[0]
+    });
+
+    bucketAggregation = new formattingSettings.ItemDropdown({
+        name: "bucketAggregation",
+        displayName: "Duplicate bucket aggregation",
+        items: CYCLE_AGGREGATION_ITEMS,
+        value: CYCLE_AGGREGATION_ITEMS[0]
+    });
+
+    showMean = new formattingSettings.ToggleSwitch({
+        name: "showMean",
+        displayName: "Show panel mean",
+        value: true
+    });
+
+    name: string = "cycleSettings";
+    displayName: string = "Cycle";
+    slices: Array<FormattingSettingsSlice> = [
+        this.mode, this.style, this.panelOrder, this.bucketAggregation, this.showMean
+    ];
+
+    /** Pane-only: fill an unrecognised saved enum with its default for display, and show the Cycle-only
+     *  slices only in Cycle mode. Rendering reads the saved values through resolveCycleSettings. */
+    reveal(): void {
+        if (!this.mode.value) this.mode.value = CYCLE_MODE_ITEMS[0];
+        if (!this.style.value) this.style.value = CYCLE_STYLE_ITEMS[0];
+        if (!this.panelOrder.value) this.panelOrder.value = CYCLE_ORDER_ITEMS[0];
+        if (!this.bucketAggregation.value) this.bucketAggregation.value = CYCLE_AGGREGATION_ITEMS[0];
+        const cycle = this.mode.value.value === "cycle";
+        for (const slice of [this.style, this.panelOrder, this.bucketAggregation, this.showMean]) slice.visible = cycle;
+    }
+}
+
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
+    cycleSettings = new CycleCardSettings();
     cardSignature = new CardSignatureSettings();
     titleSettings = new TitleSettings();
     tableCardSettings = new TableCardSettings();
@@ -430,7 +506,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     // width tweaking was the worst offender; widths now auto-distribute). The
     // card + its properties stay declared elsewhere for saved-report safety.
     licence = new LicenceSettings();
-    cards = [this.titleSettings, this.tableCardSettings, this.sparklineCardSettings, this.sortCardSettings, this.background,
+    cards = [this.titleSettings, this.cycleSettings, this.tableCardSettings, this.sparklineCardSettings, this.sortCardSettings, this.background,
         this.codexTheme, this.cardSignature, this.visualBorder,
         this.licence
     ];

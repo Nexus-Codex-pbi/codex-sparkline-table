@@ -698,6 +698,53 @@
           }
         }
       }
+    },
+    "cycleSettings": {
+      "displayName": "Cycle",
+      "properties": {
+        "mode": {
+          "displayName": "Mode",
+          "type": {
+            "enumeration": [
+              { "value": "table", "displayName": "Table" },
+              { "value": "cycle", "displayName": "Cycle plot" }
+            ]
+          }
+        },
+        "panelOrder": {
+          "displayName": "Panel order",
+          "type": {
+            "enumeration": [
+              { "value": "model", "displayName": "Model order" },
+              { "value": "ascending", "displayName": "Category ascending" },
+              { "value": "descending", "displayName": "Category descending" }
+            ]
+          }
+        },
+        "style": {
+          "displayName": "Style",
+          "type": {
+            "enumeration": [
+              { "value": "weekdayPanels", "displayName": "Weekday panels" },
+              { "value": "tableRows", "displayName": "Table rows" },
+              { "value": "shareOfMonthBars", "displayName": "Share-of-month bars" }
+            ]
+          }
+        },
+        "bucketAggregation": {
+          "displayName": "Duplicate bucket aggregation",
+          "type": {
+            "enumeration": [
+              { "value": "sum", "displayName": "Sum" },
+              { "value": "mean", "displayName": "Mean of observations" }
+            ]
+          }
+        },
+        "showMean": {
+          "displayName": "Show panel mean",
+          "type": { "bool": true }
+        }
+      }
     }
   },
   "dataViewMappings": [

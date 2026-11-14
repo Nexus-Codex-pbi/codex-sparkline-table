@@ -1,4 +1,4 @@
-// P2: capabilities.json against main. Roles count, mappings deep-equal, objects +2 exactly, every
+// P2: capabilities.json against main. Roles count, mappings deep-equal, objects +1 exactly (cycleSettings), every
 // pre-existing object deep-equal, every non-objects top-level key deep-equal; then ajv against the
 // installed API schema. Usage: node tests/schema_check.cjs [baseRef=main]
 const { execSync } = require('child_process');
@@ -23,4 +23,4 @@ const schema = require(path.join(repo, 'node_modules', 'powerbi-visuals-api', 's
 const valid = ajv.validate(schema, after);
 console.log(`ajv valid ${valid}; errors ${JSON.stringify(ajv.errors)}`);
 process.exitCode = (after.dataRoles.length === before.dataRoles.length && same(before.dataViewMappings, after.dataViewMappings)
-    && removed.length === 0 && changed.length === 0 && topChanged.length === 0 && valid) ? 0 : 1;
+    && added.length === 1 && added[0] === 'cycleSettings' && removed.length === 0 && changed.length === 0 && topChanged.length === 0 && valid) ? 0 : 1;

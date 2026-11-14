@@ -1886,6 +1886,7 @@ export class Visual implements IVisual {
 
     public getFormattingModel(): powerbi.visuals.FormattingModel {
         this.formattingSettings.codexTheme.reveal();
+        this.formattingSettings.cycleSettings.reveal();
         return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
     }
 }
