@@ -1,0 +1,7213 @@
+{
+ "single": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170
+   }
+  ]
+ },
+ "multi": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "units",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Units",
+    "format": "#,0"
+   },
+   {
+    "key": "margin",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Margin",
+    "format": "0.0%"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000,
+    "units": 40,
+    "margin": 0.08
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142,
+    "units": 43,
+    "margin": 0.084
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318,
+    "units": 46,
+    "margin": 0.088
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438,
+    "units": 49,
+    "margin": 0.092
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502,
+    "units": 52,
+    "margin": 0.096
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690,
+    "units": 55,
+    "margin": 0.1
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370,
+    "units": 47,
+    "margin": 0.09
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262,
+    "units": 50,
+    "margin": 0.094
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188,
+    "units": 53,
+    "margin": 0.098
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058,
+    "units": 56,
+    "margin": 0.102
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872,
+    "units": 59,
+    "margin": 0.106
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810,
+    "units": 62,
+    "margin": 0.11
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740,
+    "units": 54,
+    "margin": 0.1
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882,
+    "units": 57,
+    "margin": 0.104
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058,
+    "units": 60,
+    "margin": 0.108
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178,
+    "units": 63,
+    "margin": 0.112
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242,
+    "units": 66,
+    "margin": 0.116
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430,
+    "units": 69,
+    "margin": 0.12
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110,
+    "units": 61,
+    "margin": 0.11
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002,
+    "units": 64,
+    "margin": 0.114
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928,
+    "units": 67,
+    "margin": 0.118
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798,
+    "units": 70,
+    "margin": 0.122
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612,
+    "units": 73,
+    "margin": 0.126
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550,
+    "units": 76,
+    "margin": 0.13
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480,
+    "units": 68,
+    "margin": 0.12
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622,
+    "units": 71,
+    "margin": 0.124
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798,
+    "units": 74,
+    "margin": 0.128
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918,
+    "units": 77,
+    "margin": 0.132
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982,
+    "units": 80,
+    "margin": 0.136
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170,
+    "units": 83,
+    "margin": 0.14
+   }
+  ]
+ },
+ "text-group": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "owner",
+    "roles": [
+     "textColumns"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Owner"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000,
+    "owner": "Ana"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142,
+    "owner": "Ana"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318,
+    "owner": "Ana"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438,
+    "owner": "Ana"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502,
+    "owner": "Ana"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690,
+    "owner": "Ana"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370,
+    "owner": "Ben"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262,
+    "owner": "Ben"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188,
+    "owner": "Ben"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058,
+    "owner": "Ben"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872,
+    "owner": "Ben"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810,
+    "owner": "Ben"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740,
+    "owner": "Cy"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882,
+    "owner": "Cy"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058,
+    "owner": "Cy"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178,
+    "owner": "Cy"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242,
+    "owner": "Cy"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430,
+    "owner": "Cy"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110,
+    "owner": "Dee"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002,
+    "owner": "Dee"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928,
+    "owner": "Dee"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798,
+    "owner": "Dee"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612,
+    "owner": "Dee"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550,
+    "owner": "Dee"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480,
+    "owner": "Eli"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622,
+    "owner": "Eli"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798,
+    "owner": "Eli"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918,
+    "owner": "Eli"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982,
+    "owner": "Eli"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170,
+    "owner": "Eli"
+   }
+  ]
+ },
+ "text-value": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "status",
+    "roles": [
+     "textColumns"
+    ],
+    "place": "value",
+    "type": "text",
+    "name": "Status"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000,
+    "status": "On track"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142,
+    "status": "Watch"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318,
+    "status": "At risk"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438,
+    "status": "On track"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502,
+    "status": "Watch"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690,
+    "status": "On track"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370,
+    "status": "Watch"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262,
+    "status": "At risk"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188,
+    "status": "On track"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058,
+    "status": "Watch"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872,
+    "status": "On track"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810,
+    "status": "Watch"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740,
+    "status": "At risk"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882,
+    "status": "On track"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058,
+    "status": "Watch"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178,
+    "status": "On track"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242,
+    "status": "Watch"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430,
+    "status": "At risk"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110,
+    "status": "On track"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002,
+    "status": "Watch"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928,
+    "status": "On track"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798,
+    "status": "Watch"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612,
+    "status": "At risk"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550,
+    "status": "On track"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480,
+    "status": "Watch"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622,
+    "status": "On track"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798,
+    "status": "Watch"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918,
+    "status": "At risk"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982,
+    "status": "On track"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170,
+    "status": "Watch"
+   }
+  ]
+ },
+ "explicit-spark": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000,
+    "trend": 100
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142,
+    "trend": 127
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318,
+    "trend": 157
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438,
+    "trend": 182
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502,
+    "trend": 202
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690,
+    "trend": 234
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370,
+    "trend": 137
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262,
+    "trend": 139
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188,
+    "trend": 144
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058,
+    "trend": 144
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872,
+    "trend": 139
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810,
+    "trend": 146
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740,
+    "trend": 174
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882,
+    "trend": 201
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058,
+    "trend": 231
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178,
+    "trend": 256
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242,
+    "trend": 276
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430,
+    "trend": 308
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110,
+    "trend": 211
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002,
+    "trend": 213
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928,
+    "trend": 218
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798,
+    "trend": 218
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612,
+    "trend": 213
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550,
+    "trend": 220
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480,
+    "trend": 248
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622,
+    "trend": 275
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798,
+    "trend": 305
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918,
+    "trend": 330
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982,
+    "trend": 350
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170,
+    "trend": 382
+   }
+  ]
+ },
+ "text-and-spark": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "status",
+    "roles": [
+     "textColumns"
+    ],
+    "place": "value",
+    "type": "text",
+    "name": "Status"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "trend": 100,
+    "status": "On track"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "trend": 127,
+    "status": "Watch"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "trend": 157,
+    "status": "At risk"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "trend": 182,
+    "status": "On track"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "trend": 202,
+    "status": "Watch"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "trend": 234,
+    "status": "On track"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "trend": 137,
+    "status": "Watch"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "trend": 139,
+    "status": "At risk"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "trend": 144,
+    "status": "On track"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "trend": 144,
+    "status": "Watch"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "trend": 139,
+    "status": "On track"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "trend": 146,
+    "status": "Watch"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "trend": 174,
+    "status": "At risk"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "trend": 201,
+    "status": "On track"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "trend": 231,
+    "status": "Watch"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "trend": 256,
+    "status": "On track"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "trend": 276,
+    "status": "Watch"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "trend": 308,
+    "status": "At risk"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "trend": 211,
+    "status": "On track"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "trend": 213,
+    "status": "Watch"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "trend": 218,
+    "status": "On track"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "trend": 218,
+    "status": "Watch"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "trend": 213,
+    "status": "At risk"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "trend": 220,
+    "status": "On track"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "trend": 248,
+    "status": "Watch"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "trend": 275,
+    "status": "On track"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "trend": 305,
+    "status": "Watch"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "trend": 330,
+    "status": "At risk"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "trend": 350,
+    "status": "On track"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "trend": 382,
+    "status": "Watch"
+   }
+  ]
+ },
+ "percent": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "margin",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Margin",
+    "format": "0.0%"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "margin": 0.08
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "margin": 0.084
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "margin": 0.088
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "margin": 0.092
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "margin": 0.096
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "margin": 0.1
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "margin": 0.09
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "margin": 0.094
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "margin": 0.098
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "margin": 0.102
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "margin": 0.106
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "margin": 0.11
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "margin": 0.1
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "margin": 0.104
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "margin": 0.108
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "margin": 0.112
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "margin": 0.116
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "margin": 0.12
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "margin": 0.11
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "margin": 0.114
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "margin": 0.118
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "margin": 0.122
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "margin": 0.126
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "margin": 0.13
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "margin": 0.12
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "margin": 0.124
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "margin": 0.128
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "margin": 0.132
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "margin": 0.136
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "margin": 0.14
+   }
+  ]
+ },
+ "text-buckets": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "mon",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "mon": "Jan",
+    "sales": 1000
+   },
+   {
+    "region": "North",
+    "mon": "Feb",
+    "sales": 1142
+   },
+   {
+    "region": "North",
+    "mon": "Mar",
+    "sales": 1318
+   },
+   {
+    "region": "North",
+    "mon": "Apr",
+    "sales": 1438
+   },
+   {
+    "region": "North",
+    "mon": "May",
+    "sales": 1502
+   },
+   {
+    "region": "North",
+    "mon": "Jun",
+    "sales": 1690
+   },
+   {
+    "region": "South",
+    "mon": "Jan",
+    "sales": 1370
+   },
+   {
+    "region": "South",
+    "mon": "Feb",
+    "sales": 1262
+   },
+   {
+    "region": "South",
+    "mon": "Mar",
+    "sales": 1188
+   },
+   {
+    "region": "South",
+    "mon": "Apr",
+    "sales": 1058
+   },
+   {
+    "region": "South",
+    "mon": "May",
+    "sales": 872
+   },
+   {
+    "region": "South",
+    "mon": "Jun",
+    "sales": 810
+   },
+   {
+    "region": "East",
+    "mon": "Jan",
+    "sales": 1740
+   },
+   {
+    "region": "East",
+    "mon": "Feb",
+    "sales": 1882
+   },
+   {
+    "region": "East",
+    "mon": "Mar",
+    "sales": 2058
+   },
+   {
+    "region": "East",
+    "mon": "Apr",
+    "sales": 2178
+   },
+   {
+    "region": "East",
+    "mon": "May",
+    "sales": 2242
+   },
+   {
+    "region": "East",
+    "mon": "Jun",
+    "sales": 2430
+   },
+   {
+    "region": "West",
+    "mon": "Jan",
+    "sales": 2110
+   },
+   {
+    "region": "West",
+    "mon": "Feb",
+    "sales": 2002
+   },
+   {
+    "region": "West",
+    "mon": "Mar",
+    "sales": 1928
+   },
+   {
+    "region": "West",
+    "mon": "Apr",
+    "sales": 1798
+   },
+   {
+    "region": "West",
+    "mon": "May",
+    "sales": 1612
+   },
+   {
+    "region": "West",
+    "mon": "Jun",
+    "sales": 1550
+   },
+   {
+    "region": "Central",
+    "mon": "Jan",
+    "sales": 2480
+   },
+   {
+    "region": "Central",
+    "mon": "Feb",
+    "sales": 2622
+   },
+   {
+    "region": "Central",
+    "mon": "Mar",
+    "sales": 2798
+   },
+   {
+    "region": "Central",
+    "mon": "Apr",
+    "sales": 2918
+   },
+   {
+    "region": "Central",
+    "mon": "May",
+    "sales": 2982
+   },
+   {
+    "region": "Central",
+    "mon": "Jun",
+    "sales": 3170
+   }
+  ]
+ },
+ "dup-buckets": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "mon",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Month"
+   },
+   {
+    "key": "owner",
+    "roles": [
+     "textColumns"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Owner"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "margin",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Margin",
+    "format": "0.0%"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "mon": "Jan",
+    "owner": "Ana",
+    "sales": 100,
+    "margin": 0.1,
+    "trend": 100
+   },
+   {
+    "region": "North",
+    "mon": "Jan",
+    "owner": "Ben",
+    "sales": 300,
+    "margin": 0.3,
+    "trend": 300
+   },
+   {
+    "region": "North",
+    "mon": "Feb",
+    "owner": "Ana",
+    "sales": 900,
+    "margin": 0.9,
+    "trend": 900
+   },
+   {
+    "region": "South",
+    "mon": "Jan",
+    "owner": "Ana",
+    "sales": 101,
+    "margin": 0.1,
+    "trend": 101
+   },
+   {
+    "region": "South",
+    "mon": "Jan",
+    "owner": "Ben",
+    "sales": 301,
+    "margin": 0.3,
+    "trend": 301
+   },
+   {
+    "region": "South",
+    "mon": "Feb",
+    "owner": "Ana",
+    "sales": 901,
+    "margin": 0.9,
+    "trend": 901
+   },
+   {
+    "region": "East",
+    "mon": "Jan",
+    "owner": "Ana",
+    "sales": 102,
+    "margin": 0.1,
+    "trend": 102
+   },
+   {
+    "region": "East",
+    "mon": "Jan",
+    "owner": "Ben",
+    "sales": 302,
+    "margin": 0.3,
+    "trend": 302
+   },
+   {
+    "region": "East",
+    "mon": "Feb",
+    "owner": "Ana",
+    "sales": 902,
+    "margin": 0.9,
+    "trend": 902
+   }
+  ]
+ },
+ "widths-sort": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "units",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Units",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000,
+    "units": 40
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142,
+    "units": 43
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318,
+    "units": 46
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438,
+    "units": 49
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502,
+    "units": 52
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690,
+    "units": 55
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370,
+    "units": 47
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262,
+    "units": 50
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188,
+    "units": 53
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058,
+    "units": 56
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872,
+    "units": 59
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810,
+    "units": 62
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740,
+    "units": 54
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882,
+    "units": 57
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058,
+    "units": 60
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178,
+    "units": 63
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242,
+    "units": 66
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430,
+    "units": 69
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110,
+    "units": 61
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002,
+    "units": 64
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928,
+    "units": 67
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798,
+    "units": 70
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612,
+    "units": 73
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550,
+    "units": 76
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480,
+    "units": 68
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622,
+    "units": 71
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798,
+    "units": 74
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918,
+    "units": 77
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982,
+    "units": 80
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170,
+    "units": 83
+   }
+  ],
+  "objects": {
+   "columnResize": {
+    "widths": "[22, 38, 14, 14, 12]",
+    "insetLeft": 6,
+    "insetRight": 24
+   },
+   "sortSettings": {
+    "sortColumn": 1,
+    "sortDirection": "desc"
+   }
+  }
+ },
+ "fx-colours": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170
+   }
+  ],
+  "categoryObjects": {
+   "region": {
+    "0": {
+     "sparklineSettings": {
+      "sparklineColor": {
+       "solid": {
+        "color": "#d9480f"
+       }
+      }
+     }
+    },
+    "12": {
+     "tableSettings": {
+      "measureTextColor": {
+       "solid": {
+        "color": "#2f9e44"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "battery": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": null,
+    "trend": null
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": "@@undef",
+    "trend": "@@NaN"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": "",
+    "trend": 1000000000000.0
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": "bad",
+    "trend": "bad"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": "123",
+    "trend": 0
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": "@@NaN",
+    "trend": "@@undef"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": "@@Inf",
+    "trend": "@@undef"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": "@@-Inf",
+    "trend": "@@Inf"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 0,
+    "trend": "@@true"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": -5,
+    "trend": "123"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 1000000000000.0,
+    "trend": -5
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": "@@true",
+    "trend": ""
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": null,
+    "trend": ""
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": "@@undef",
+    "trend": "@@-Inf"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": "",
+    "trend": null
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": "bad",
+    "trend": "@@NaN"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": "123",
+    "trend": 1000000000000.0
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": "@@NaN",
+    "trend": "bad"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": "@@Inf",
+    "trend": "bad"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": "@@-Inf",
+    "trend": 0
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 0,
+    "trend": "@@undef"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": -5,
+    "trend": "@@Inf"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1000000000000.0,
+    "trend": "@@true"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": "@@true",
+    "trend": "123"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": null,
+    "trend": "123"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": "@@undef",
+    "trend": -5
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": "",
+    "trend": ""
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": "bad",
+    "trend": "@@-Inf"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": "123",
+    "trend": null
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": "@@NaN",
+    "trend": "@@NaN"
+   }
+  ]
+ },
+ "extreme": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1e+308,
+    "trend": 1e+308
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": "@@MAX",
+    "trend": "@@MAX"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": -1e+308,
+    "trend": -1e+308
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1e-300,
+    "trend": 1e-300
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": "@@-MAX",
+    "trend": "@@-MAX"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 0,
+    "trend": 0
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": "@@MAX",
+    "trend": -1e+308
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": -1e+308,
+    "trend": 1e-300
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1e-300,
+    "trend": "@@-MAX"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": "@@-MAX",
+    "trend": 0
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 0,
+    "trend": 1e+308
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 1e+308,
+    "trend": "@@MAX"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": -1e+308,
+    "trend": "@@-MAX"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1e-300,
+    "trend": 0
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": "@@-MAX",
+    "trend": 1e+308
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 0,
+    "trend": "@@MAX"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 1e+308,
+    "trend": -1e+308
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": "@@MAX",
+    "trend": 1e-300
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 1e-300,
+    "trend": 1e+308
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": "@@-MAX",
+    "trend": "@@MAX"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 0,
+    "trend": -1e+308
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1e+308,
+    "trend": 1e-300
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": "@@MAX",
+    "trend": "@@-MAX"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": -1e+308,
+    "trend": 0
+   }
+  ]
+ },
+ "explicit-settings": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "units",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Units",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000,
+    "units": 40
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142,
+    "units": 43
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318,
+    "units": 46
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438,
+    "units": 49
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502,
+    "units": 52
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690,
+    "units": 55
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370,
+    "units": 47
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262,
+    "units": 50
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188,
+    "units": 53
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058,
+    "units": 56
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872,
+    "units": 59
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810,
+    "units": 62
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740,
+    "units": 54
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882,
+    "units": 57
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058,
+    "units": 60
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178,
+    "units": 63
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242,
+    "units": 66
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430,
+    "units": 69
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110,
+    "units": 61
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002,
+    "units": 64
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928,
+    "units": 67
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798,
+    "units": 70
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612,
+    "units": 73
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550,
+    "units": 76
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480,
+    "units": 68
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622,
+    "units": 71
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798,
+    "units": 74
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918,
+    "units": 77
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982,
+    "units": 80
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170,
+    "units": 83
+   }
+  ],
+  "objects": {
+   "tableSettings": {
+    "fontSize": 14,
+    "rowHeight": 40,
+    "headerAlign": "center",
+    "displayUnits": "thousands",
+    "decimalPlaces": "1",
+    "rowColor": {
+     "solid": {
+      "color": "#f1f3ff"
+     }
+    },
+    "sidePadding": 8
+   },
+   "sparklineSettings": {
+    "sparklineType": "line",
+    "showDot": false,
+    "lineWidth": 2.5
+   },
+   "titleSettings": {
+    "showTitle": true,
+    "titleText": "Regional sales by month"
+   },
+   "visualBorder": {
+    "show": true,
+    "width": 2,
+    "radius": 8
+   }
+  }
+ },
+ "codex-dark": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000,
+    "trend": 100
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142,
+    "trend": 127
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318,
+    "trend": 157
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438,
+    "trend": 182
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502,
+    "trend": 202
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690,
+    "trend": 234
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370,
+    "trend": 137
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262,
+    "trend": 139
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188,
+    "trend": 144
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058,
+    "trend": 144
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872,
+    "trend": 139
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810,
+    "trend": 146
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740,
+    "trend": 174
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882,
+    "trend": 201
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058,
+    "trend": 231
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178,
+    "trend": 256
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242,
+    "trend": 276
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430,
+    "trend": 308
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110,
+    "trend": 211
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002,
+    "trend": 213
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928,
+    "trend": 218
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798,
+    "trend": 218
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612,
+    "trend": 213
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550,
+    "trend": 220
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480,
+    "trend": 248
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622,
+    "trend": 275
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798,
+    "trend": 305
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918,
+    "trend": 330
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982,
+    "trend": 350
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170,
+    "trend": 382
+   }
+  ],
+  "objects": {
+   "codexTheme": {
+    "mode": "dark"
+   }
+  }
+ },
+ "cycle-shape": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "trend": 100
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "trend": 127
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "trend": 157
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "trend": 182
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "trend": 202
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "trend": 234
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "trend": 137
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "trend": 139
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "trend": 144
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "trend": 144
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "trend": 139
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "trend": 146
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "trend": 174
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "trend": 201
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "trend": 231
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "trend": 256
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "trend": 276
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "trend": 308
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "trend": 211
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "trend": 213
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "trend": 218
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "trend": 218
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "trend": 213
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "trend": 220
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "trend": 248
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "trend": 275
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "trend": 305
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "trend": 330
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "trend": 350
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "trend": 382
+   }
+  ]
+ },
+ "no-bucket": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "sales": 1000
+   },
+   {
+    "region": "North",
+    "sales": 1142
+   },
+   {
+    "region": "North",
+    "sales": 1318
+   },
+   {
+    "region": "North",
+    "sales": 1438
+   },
+   {
+    "region": "North",
+    "sales": 1502
+   },
+   {
+    "region": "North",
+    "sales": 1690
+   },
+   {
+    "region": "South",
+    "sales": 1370
+   },
+   {
+    "region": "South",
+    "sales": 1262
+   },
+   {
+    "region": "South",
+    "sales": 1188
+   },
+   {
+    "region": "South",
+    "sales": 1058
+   },
+   {
+    "region": "South",
+    "sales": 872
+   },
+   {
+    "region": "South",
+    "sales": 810
+   },
+   {
+    "region": "East",
+    "sales": 1740
+   },
+   {
+    "region": "East",
+    "sales": 1882
+   },
+   {
+    "region": "East",
+    "sales": 2058
+   },
+   {
+    "region": "East",
+    "sales": 2178
+   },
+   {
+    "region": "East",
+    "sales": 2242
+   },
+   {
+    "region": "East",
+    "sales": 2430
+   },
+   {
+    "region": "West",
+    "sales": 2110
+   },
+   {
+    "region": "West",
+    "sales": 2002
+   },
+   {
+    "region": "West",
+    "sales": 1928
+   },
+   {
+    "region": "West",
+    "sales": 1798
+   },
+   {
+    "region": "West",
+    "sales": 1612
+   },
+   {
+    "region": "West",
+    "sales": 1550
+   },
+   {
+    "region": "Central",
+    "sales": 2480
+   },
+   {
+    "region": "Central",
+    "sales": 2622
+   },
+   {
+    "region": "Central",
+    "sales": 2798
+   },
+   {
+    "region": "Central",
+    "sales": 2918
+   },
+   {
+    "region": "Central",
+    "sales": 2982
+   },
+   {
+    "region": "Central",
+    "sales": 3170
+   }
+  ]
+ },
+ "no-data-view": {
+  "columns": [],
+  "rows": [],
+  "noDataView": true
+ },
+ "empty-rows": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   }
+  ],
+  "rows": []
+ },
+ "dup-rowcat": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "segment",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Segment"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000,
+    "trend": 100,
+    "segment": "Trade"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142,
+    "trend": 127,
+    "segment": "Retail"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318,
+    "trend": 157,
+    "segment": "Trade"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438,
+    "trend": 182,
+    "segment": "Retail"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502,
+    "trend": 202,
+    "segment": "Trade"
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690,
+    "trend": 234,
+    "segment": "Retail"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370,
+    "trend": 137,
+    "segment": "Trade"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262,
+    "trend": 139,
+    "segment": "Retail"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188,
+    "trend": 144,
+    "segment": "Trade"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058,
+    "trend": 144,
+    "segment": "Retail"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872,
+    "trend": 139,
+    "segment": "Trade"
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810,
+    "trend": 146,
+    "segment": "Retail"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740,
+    "trend": 174,
+    "segment": "Trade"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882,
+    "trend": 201,
+    "segment": "Retail"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058,
+    "trend": 231,
+    "segment": "Trade"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178,
+    "trend": 256,
+    "segment": "Retail"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242,
+    "trend": 276,
+    "segment": "Trade"
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430,
+    "trend": 308,
+    "segment": "Retail"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110,
+    "trend": 211,
+    "segment": "Trade"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002,
+    "trend": 213,
+    "segment": "Retail"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928,
+    "trend": 218,
+    "segment": "Trade"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798,
+    "trend": 218,
+    "segment": "Retail"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612,
+    "trend": 213,
+    "segment": "Trade"
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550,
+    "trend": 220,
+    "segment": "Retail"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480,
+    "trend": 248,
+    "segment": "Trade"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622,
+    "trend": 275,
+    "segment": "Retail"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798,
+    "trend": 305,
+    "segment": "Trade"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918,
+    "trend": 330,
+    "segment": "Retail"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982,
+    "trend": 350,
+    "segment": "Trade"
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170,
+    "trend": 382,
+    "segment": "Retail"
+   }
+  ]
+ },
+ "dup-spark": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   },
+   {
+    "key": "trend2",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value 2",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "North",
+    "month": "@@date:2026-01-01",
+    "sales": 1000,
+    "trend": 100,
+    "trend2": 200
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-02-01",
+    "sales": 1142,
+    "trend": 127,
+    "trend2": 254
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-03-01",
+    "sales": 1318,
+    "trend": 157,
+    "trend2": 314
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-04-01",
+    "sales": 1438,
+    "trend": 182,
+    "trend2": 364
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-05-01",
+    "sales": 1502,
+    "trend": 202,
+    "trend2": 404
+   },
+   {
+    "region": "North",
+    "month": "@@date:2026-06-01",
+    "sales": 1690,
+    "trend": 234,
+    "trend2": 468
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-01-01",
+    "sales": 1370,
+    "trend": 137,
+    "trend2": 274
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-02-01",
+    "sales": 1262,
+    "trend": 139,
+    "trend2": 278
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-03-01",
+    "sales": 1188,
+    "trend": 144,
+    "trend2": 288
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-04-01",
+    "sales": 1058,
+    "trend": 144,
+    "trend2": 288
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-05-01",
+    "sales": 872,
+    "trend": 139,
+    "trend2": 278
+   },
+   {
+    "region": "South",
+    "month": "@@date:2026-06-01",
+    "sales": 810,
+    "trend": 146,
+    "trend2": 292
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-01-01",
+    "sales": 1740,
+    "trend": 174,
+    "trend2": 348
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-02-01",
+    "sales": 1882,
+    "trend": 201,
+    "trend2": 402
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-03-01",
+    "sales": 2058,
+    "trend": 231,
+    "trend2": 462
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-04-01",
+    "sales": 2178,
+    "trend": 256,
+    "trend2": 512
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-05-01",
+    "sales": 2242,
+    "trend": 276,
+    "trend2": 552
+   },
+   {
+    "region": "East",
+    "month": "@@date:2026-06-01",
+    "sales": 2430,
+    "trend": 308,
+    "trend2": 616
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-01-01",
+    "sales": 2110,
+    "trend": 211,
+    "trend2": 422
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-02-01",
+    "sales": 2002,
+    "trend": 213,
+    "trend2": 426
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-03-01",
+    "sales": 1928,
+    "trend": 218,
+    "trend2": 436
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-04-01",
+    "sales": 1798,
+    "trend": 218,
+    "trend2": 436
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-05-01",
+    "sales": 1612,
+    "trend": 213,
+    "trend2": 426
+   },
+   {
+    "region": "West",
+    "month": "@@date:2026-06-01",
+    "sales": 1550,
+    "trend": 220,
+    "trend2": 440
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-01-01",
+    "sales": 2480,
+    "trend": 248,
+    "trend2": 496
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-02-01",
+    "sales": 2622,
+    "trend": 275,
+    "trend2": 550
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-03-01",
+    "sales": 2798,
+    "trend": 305,
+    "trend2": 610
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-04-01",
+    "sales": 2918,
+    "trend": 330,
+    "trend2": 660
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-05-01",
+    "sales": 2982,
+    "trend": 350,
+    "trend2": 700
+   },
+   {
+    "region": "Central",
+    "month": "@@date:2026-06-01",
+    "sales": 3170,
+    "trend": 382,
+    "trend2": 764
+   }
+  ]
+ },
+ "many": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-01-01",
+    "sales": 1000,
+    "trend": 100
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-02-01",
+    "sales": 1142,
+    "trend": 127
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-03-01",
+    "sales": 1318,
+    "trend": 157
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-04-01",
+    "sales": 1438,
+    "trend": 182
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-05-01",
+    "sales": 1502,
+    "trend": 202
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-06-01",
+    "sales": 1690,
+    "trend": 234
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-07-01",
+    "sales": 1822,
+    "trend": 260
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-08-01",
+    "sales": 1898,
+    "trend": 280
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-09-01",
+    "sales": 2008,
+    "trend": 304
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-10-01",
+    "sales": 2152,
+    "trend": 332
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-11-01",
+    "sales": 2330,
+    "trend": 363
+   },
+   {
+    "region": "Store 00",
+    "month": "@@date:2025-12-01",
+    "sales": 2452,
+    "trend": 388
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-01-01",
+    "sales": 1370,
+    "trend": 137
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-02-01",
+    "sales": 1262,
+    "trend": 139
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-03-01",
+    "sales": 1188,
+    "trend": 144
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-04-01",
+    "sales": 1058,
+    "trend": 144
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-05-01",
+    "sales": 872,
+    "trend": 139
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-06-01",
+    "sales": 810,
+    "trend": 146
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-07-01",
+    "sales": 692,
+    "trend": 147
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-08-01",
+    "sales": 518,
+    "trend": 142
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-09-01",
+    "sales": 378,
+    "trend": 141
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-10-01",
+    "sales": 272,
+    "trend": 144
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-11-01",
+    "sales": 200,
+    "trend": 150
+   },
+   {
+    "region": "Store 01",
+    "month": "@@date:2025-12-01",
+    "sales": 72,
+    "trend": 150
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-01-01",
+    "sales": 1740,
+    "trend": 174
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-02-01",
+    "sales": 1882,
+    "trend": 201
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-03-01",
+    "sales": 2058,
+    "trend": 231
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-04-01",
+    "sales": 2178,
+    "trend": 256
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-05-01",
+    "sales": 2242,
+    "trend": 276
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-06-01",
+    "sales": 2430,
+    "trend": 308
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-07-01",
+    "sales": 2562,
+    "trend": 334
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-08-01",
+    "sales": 2638,
+    "trend": 354
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-09-01",
+    "sales": 2748,
+    "trend": 378
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-10-01",
+    "sales": 2892,
+    "trend": 406
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-11-01",
+    "sales": 3070,
+    "trend": 437
+   },
+   {
+    "region": "Store 02",
+    "month": "@@date:2025-12-01",
+    "sales": 3192,
+    "trend": 462
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-01-01",
+    "sales": 2110,
+    "trend": 211
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-02-01",
+    "sales": 2002,
+    "trend": 213
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-03-01",
+    "sales": 1928,
+    "trend": 218
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-04-01",
+    "sales": 1798,
+    "trend": 218
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-05-01",
+    "sales": 1612,
+    "trend": 213
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-06-01",
+    "sales": 1550,
+    "trend": 220
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-07-01",
+    "sales": 1432,
+    "trend": 221
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-08-01",
+    "sales": 1258,
+    "trend": 216
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-09-01",
+    "sales": 1118,
+    "trend": 215
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-10-01",
+    "sales": 1012,
+    "trend": 218
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-11-01",
+    "sales": 940,
+    "trend": 224
+   },
+   {
+    "region": "Store 03",
+    "month": "@@date:2025-12-01",
+    "sales": 812,
+    "trend": 224
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-01-01",
+    "sales": 2480,
+    "trend": 248
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-02-01",
+    "sales": 2622,
+    "trend": 275
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-03-01",
+    "sales": 2798,
+    "trend": 305
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-04-01",
+    "sales": 2918,
+    "trend": 330
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-05-01",
+    "sales": 2982,
+    "trend": 350
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-06-01",
+    "sales": 3170,
+    "trend": 382
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-07-01",
+    "sales": 3302,
+    "trend": 408
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-08-01",
+    "sales": 3378,
+    "trend": 428
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-09-01",
+    "sales": 3488,
+    "trend": 452
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-10-01",
+    "sales": 3632,
+    "trend": 480
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-11-01",
+    "sales": 3810,
+    "trend": 511
+   },
+   {
+    "region": "Store 04",
+    "month": "@@date:2025-12-01",
+    "sales": 3932,
+    "trend": 536
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-01-01",
+    "sales": 2850,
+    "trend": 285
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-02-01",
+    "sales": 2742,
+    "trend": 287
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-03-01",
+    "sales": 2668,
+    "trend": 292
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-04-01",
+    "sales": 2538,
+    "trend": 292
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-05-01",
+    "sales": 2352,
+    "trend": 287
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-06-01",
+    "sales": 2290,
+    "trend": 294
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-07-01",
+    "sales": 2172,
+    "trend": 295
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-08-01",
+    "sales": 1998,
+    "trend": 290
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-09-01",
+    "sales": 1858,
+    "trend": 289
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-10-01",
+    "sales": 1752,
+    "trend": 292
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-11-01",
+    "sales": 1680,
+    "trend": 298
+   },
+   {
+    "region": "Store 05",
+    "month": "@@date:2025-12-01",
+    "sales": 1552,
+    "trend": 298
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-01-01",
+    "sales": 3220,
+    "trend": 322
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-02-01",
+    "sales": 3362,
+    "trend": 349
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-03-01",
+    "sales": 3538,
+    "trend": 379
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-04-01",
+    "sales": 3658,
+    "trend": 404
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-05-01",
+    "sales": 3722,
+    "trend": 424
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-06-01",
+    "sales": 3910,
+    "trend": 456
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-07-01",
+    "sales": 4042,
+    "trend": 482
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-08-01",
+    "sales": 4118,
+    "trend": 502
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-09-01",
+    "sales": 4228,
+    "trend": 526
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-10-01",
+    "sales": 4372,
+    "trend": 554
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-11-01",
+    "sales": 4550,
+    "trend": 585
+   },
+   {
+    "region": "Store 06",
+    "month": "@@date:2025-12-01",
+    "sales": 4672,
+    "trend": 610
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-01-01",
+    "sales": 3590,
+    "trend": 359
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-02-01",
+    "sales": 3482,
+    "trend": 361
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-03-01",
+    "sales": 3408,
+    "trend": 366
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-04-01",
+    "sales": 3278,
+    "trend": 366
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-05-01",
+    "sales": 3092,
+    "trend": 361
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-06-01",
+    "sales": 3030,
+    "trend": 368
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-07-01",
+    "sales": 2912,
+    "trend": 369
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-08-01",
+    "sales": 2738,
+    "trend": 364
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-09-01",
+    "sales": 2598,
+    "trend": 363
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-10-01",
+    "sales": 2492,
+    "trend": 366
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-11-01",
+    "sales": 2420,
+    "trend": 372
+   },
+   {
+    "region": "Store 07",
+    "month": "@@date:2025-12-01",
+    "sales": 2292,
+    "trend": 372
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-01-01",
+    "sales": 3960,
+    "trend": 396
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-02-01",
+    "sales": 4102,
+    "trend": 423
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-03-01",
+    "sales": 4278,
+    "trend": 453
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-04-01",
+    "sales": 4398,
+    "trend": 478
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-05-01",
+    "sales": 4462,
+    "trend": 498
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-06-01",
+    "sales": 4650,
+    "trend": 530
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-07-01",
+    "sales": 4782,
+    "trend": 556
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-08-01",
+    "sales": 4858,
+    "trend": 576
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-09-01",
+    "sales": 4968,
+    "trend": 600
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-10-01",
+    "sales": 5112,
+    "trend": 628
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-11-01",
+    "sales": 5290,
+    "trend": 659
+   },
+   {
+    "region": "Store 08",
+    "month": "@@date:2025-12-01",
+    "sales": 5412,
+    "trend": 684
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-01-01",
+    "sales": 4330,
+    "trend": 433
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-02-01",
+    "sales": 4222,
+    "trend": 435
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-03-01",
+    "sales": 4148,
+    "trend": 440
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-04-01",
+    "sales": 4018,
+    "trend": 440
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-05-01",
+    "sales": 3832,
+    "trend": 435
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-06-01",
+    "sales": 3770,
+    "trend": 442
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-07-01",
+    "sales": 3652,
+    "trend": 443
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-08-01",
+    "sales": 3478,
+    "trend": 438
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-09-01",
+    "sales": 3338,
+    "trend": 437
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-10-01",
+    "sales": 3232,
+    "trend": 440
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-11-01",
+    "sales": 3160,
+    "trend": 446
+   },
+   {
+    "region": "Store 09",
+    "month": "@@date:2025-12-01",
+    "sales": 3032,
+    "trend": 446
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-01-01",
+    "sales": 4700,
+    "trend": 470
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-02-01",
+    "sales": 4842,
+    "trend": 497
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-03-01",
+    "sales": 5018,
+    "trend": 527
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-04-01",
+    "sales": 5138,
+    "trend": 552
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-05-01",
+    "sales": 5202,
+    "trend": 572
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-06-01",
+    "sales": 5390,
+    "trend": 604
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-07-01",
+    "sales": 5522,
+    "trend": 630
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-08-01",
+    "sales": 5598,
+    "trend": 650
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-09-01",
+    "sales": 5708,
+    "trend": 674
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-10-01",
+    "sales": 5852,
+    "trend": 702
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-11-01",
+    "sales": 6030,
+    "trend": 733
+   },
+   {
+    "region": "Store 10",
+    "month": "@@date:2025-12-01",
+    "sales": 6152,
+    "trend": 758
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-01-01",
+    "sales": 5070,
+    "trend": 507
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-02-01",
+    "sales": 4962,
+    "trend": 509
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-03-01",
+    "sales": 4888,
+    "trend": 514
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-04-01",
+    "sales": 4758,
+    "trend": 514
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-05-01",
+    "sales": 4572,
+    "trend": 509
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-06-01",
+    "sales": 4510,
+    "trend": 516
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-07-01",
+    "sales": 4392,
+    "trend": 517
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-08-01",
+    "sales": 4218,
+    "trend": 512
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-09-01",
+    "sales": 4078,
+    "trend": 511
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-10-01",
+    "sales": 3972,
+    "trend": 514
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-11-01",
+    "sales": 3900,
+    "trend": 520
+   },
+   {
+    "region": "Store 11",
+    "month": "@@date:2025-12-01",
+    "sales": 3772,
+    "trend": 520
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-01-01",
+    "sales": 5440,
+    "trend": 544
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-02-01",
+    "sales": 5582,
+    "trend": 571
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-03-01",
+    "sales": 5758,
+    "trend": 601
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-04-01",
+    "sales": 5878,
+    "trend": 626
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-05-01",
+    "sales": 5942,
+    "trend": 646
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-06-01",
+    "sales": 6130,
+    "trend": 678
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-07-01",
+    "sales": 6262,
+    "trend": 704
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-08-01",
+    "sales": 6338,
+    "trend": 724
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-09-01",
+    "sales": 6448,
+    "trend": 748
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-10-01",
+    "sales": 6592,
+    "trend": 776
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-11-01",
+    "sales": 6770,
+    "trend": 807
+   },
+   {
+    "region": "Store 12",
+    "month": "@@date:2025-12-01",
+    "sales": 6892,
+    "trend": 832
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-01-01",
+    "sales": 5810,
+    "trend": 581
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-02-01",
+    "sales": 5702,
+    "trend": 583
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-03-01",
+    "sales": 5628,
+    "trend": 588
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-04-01",
+    "sales": 5498,
+    "trend": 588
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-05-01",
+    "sales": 5312,
+    "trend": 583
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-06-01",
+    "sales": 5250,
+    "trend": 590
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-07-01",
+    "sales": 5132,
+    "trend": 591
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-08-01",
+    "sales": 4958,
+    "trend": 586
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-09-01",
+    "sales": 4818,
+    "trend": 585
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-10-01",
+    "sales": 4712,
+    "trend": 588
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-11-01",
+    "sales": 4640,
+    "trend": 594
+   },
+   {
+    "region": "Store 13",
+    "month": "@@date:2025-12-01",
+    "sales": 4512,
+    "trend": 594
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-01-01",
+    "sales": 6180,
+    "trend": 618
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-02-01",
+    "sales": 6322,
+    "trend": 645
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-03-01",
+    "sales": 6498,
+    "trend": 675
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-04-01",
+    "sales": 6618,
+    "trend": 700
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-05-01",
+    "sales": 6682,
+    "trend": 720
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-06-01",
+    "sales": 6870,
+    "trend": 752
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-07-01",
+    "sales": 7002,
+    "trend": 778
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-08-01",
+    "sales": 7078,
+    "trend": 798
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-09-01",
+    "sales": 7188,
+    "trend": 822
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-10-01",
+    "sales": 7332,
+    "trend": 850
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-11-01",
+    "sales": 7510,
+    "trend": 881
+   },
+   {
+    "region": "Store 14",
+    "month": "@@date:2025-12-01",
+    "sales": 7632,
+    "trend": 906
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-01-01",
+    "sales": 6550,
+    "trend": 655
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-02-01",
+    "sales": 6442,
+    "trend": 657
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-03-01",
+    "sales": 6368,
+    "trend": 662
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-04-01",
+    "sales": 6238,
+    "trend": 662
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-05-01",
+    "sales": 6052,
+    "trend": 657
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-06-01",
+    "sales": 5990,
+    "trend": 664
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-07-01",
+    "sales": 5872,
+    "trend": 665
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-08-01",
+    "sales": 5698,
+    "trend": 660
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-09-01",
+    "sales": 5558,
+    "trend": 659
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-10-01",
+    "sales": 5452,
+    "trend": 662
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-11-01",
+    "sales": 5380,
+    "trend": 668
+   },
+   {
+    "region": "Store 15",
+    "month": "@@date:2025-12-01",
+    "sales": 5252,
+    "trend": 668
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-01-01",
+    "sales": 6920,
+    "trend": 692
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-02-01",
+    "sales": 7062,
+    "trend": 719
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-03-01",
+    "sales": 7238,
+    "trend": 749
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-04-01",
+    "sales": 7358,
+    "trend": 774
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-05-01",
+    "sales": 7422,
+    "trend": 794
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-06-01",
+    "sales": 7610,
+    "trend": 826
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-07-01",
+    "sales": 7742,
+    "trend": 852
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-08-01",
+    "sales": 7818,
+    "trend": 872
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-09-01",
+    "sales": 7928,
+    "trend": 896
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-10-01",
+    "sales": 8072,
+    "trend": 924
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-11-01",
+    "sales": 8250,
+    "trend": 955
+   },
+   {
+    "region": "Store 16",
+    "month": "@@date:2025-12-01",
+    "sales": 8372,
+    "trend": 980
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-01-01",
+    "sales": 7290,
+    "trend": 729
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-02-01",
+    "sales": 7182,
+    "trend": 731
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-03-01",
+    "sales": 7108,
+    "trend": 736
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-04-01",
+    "sales": 6978,
+    "trend": 736
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-05-01",
+    "sales": 6792,
+    "trend": 731
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-06-01",
+    "sales": 6730,
+    "trend": 738
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-07-01",
+    "sales": 6612,
+    "trend": 739
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-08-01",
+    "sales": 6438,
+    "trend": 734
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-09-01",
+    "sales": 6298,
+    "trend": 733
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-10-01",
+    "sales": 6192,
+    "trend": 736
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-11-01",
+    "sales": 6120,
+    "trend": 742
+   },
+   {
+    "region": "Store 17",
+    "month": "@@date:2025-12-01",
+    "sales": 5992,
+    "trend": 742
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-01-01",
+    "sales": 7660,
+    "trend": 766
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-02-01",
+    "sales": 7802,
+    "trend": 793
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-03-01",
+    "sales": 7978,
+    "trend": 823
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-04-01",
+    "sales": 8098,
+    "trend": 848
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-05-01",
+    "sales": 8162,
+    "trend": 868
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-06-01",
+    "sales": 8350,
+    "trend": 900
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-07-01",
+    "sales": 8482,
+    "trend": 926
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-08-01",
+    "sales": 8558,
+    "trend": 946
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-09-01",
+    "sales": 8668,
+    "trend": 970
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-10-01",
+    "sales": 8812,
+    "trend": 998
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-11-01",
+    "sales": 8990,
+    "trend": 1029
+   },
+   {
+    "region": "Store 18",
+    "month": "@@date:2025-12-01",
+    "sales": 9112,
+    "trend": 1054
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-01-01",
+    "sales": 8030,
+    "trend": 803
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-02-01",
+    "sales": 7922,
+    "trend": 805
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-03-01",
+    "sales": 7848,
+    "trend": 810
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-04-01",
+    "sales": 7718,
+    "trend": 810
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-05-01",
+    "sales": 7532,
+    "trend": 805
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-06-01",
+    "sales": 7470,
+    "trend": 812
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-07-01",
+    "sales": 7352,
+    "trend": 813
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-08-01",
+    "sales": 7178,
+    "trend": 808
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-09-01",
+    "sales": 7038,
+    "trend": 807
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-10-01",
+    "sales": 6932,
+    "trend": 810
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-11-01",
+    "sales": 6860,
+    "trend": 816
+   },
+   {
+    "region": "Store 19",
+    "month": "@@date:2025-12-01",
+    "sales": 6732,
+    "trend": 816
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-01-01",
+    "sales": 8400,
+    "trend": 840
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-02-01",
+    "sales": 8542,
+    "trend": 867
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-03-01",
+    "sales": 8718,
+    "trend": 897
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-04-01",
+    "sales": 8838,
+    "trend": 922
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-05-01",
+    "sales": 8902,
+    "trend": 942
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-06-01",
+    "sales": 9090,
+    "trend": 974
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-07-01",
+    "sales": 9222,
+    "trend": 1000
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-08-01",
+    "sales": 9298,
+    "trend": 1020
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-09-01",
+    "sales": 9408,
+    "trend": 1044
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-10-01",
+    "sales": 9552,
+    "trend": 1072
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-11-01",
+    "sales": 9730,
+    "trend": 1103
+   },
+   {
+    "region": "Store 20",
+    "month": "@@date:2025-12-01",
+    "sales": 9852,
+    "trend": 1128
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-01-01",
+    "sales": 8770,
+    "trend": 877
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-02-01",
+    "sales": 8662,
+    "trend": 879
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-03-01",
+    "sales": 8588,
+    "trend": 884
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-04-01",
+    "sales": 8458,
+    "trend": 884
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-05-01",
+    "sales": 8272,
+    "trend": 879
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-06-01",
+    "sales": 8210,
+    "trend": 886
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-07-01",
+    "sales": 8092,
+    "trend": 887
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-08-01",
+    "sales": 7918,
+    "trend": 882
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-09-01",
+    "sales": 7778,
+    "trend": 881
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-10-01",
+    "sales": 7672,
+    "trend": 884
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-11-01",
+    "sales": 7600,
+    "trend": 890
+   },
+   {
+    "region": "Store 21",
+    "month": "@@date:2025-12-01",
+    "sales": 7472,
+    "trend": 890
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-01-01",
+    "sales": 9140,
+    "trend": 914
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-02-01",
+    "sales": 9282,
+    "trend": 941
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-03-01",
+    "sales": 9458,
+    "trend": 971
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-04-01",
+    "sales": 9578,
+    "trend": 996
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-05-01",
+    "sales": 9642,
+    "trend": 1016
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-06-01",
+    "sales": 9830,
+    "trend": 1048
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-07-01",
+    "sales": 9962,
+    "trend": 1074
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-08-01",
+    "sales": 10038,
+    "trend": 1094
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-09-01",
+    "sales": 10148,
+    "trend": 1118
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-10-01",
+    "sales": 10292,
+    "trend": 1146
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-11-01",
+    "sales": 10470,
+    "trend": 1177
+   },
+   {
+    "region": "Store 22",
+    "month": "@@date:2025-12-01",
+    "sales": 10592,
+    "trend": 1202
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-01-01",
+    "sales": 9510,
+    "trend": 951
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-02-01",
+    "sales": 9402,
+    "trend": 953
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-03-01",
+    "sales": 9328,
+    "trend": 958
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-04-01",
+    "sales": 9198,
+    "trend": 958
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-05-01",
+    "sales": 9012,
+    "trend": 953
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-06-01",
+    "sales": 8950,
+    "trend": 960
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-07-01",
+    "sales": 8832,
+    "trend": 961
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-08-01",
+    "sales": 8658,
+    "trend": 956
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-09-01",
+    "sales": 8518,
+    "trend": 955
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-10-01",
+    "sales": 8412,
+    "trend": 958
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-11-01",
+    "sales": 8340,
+    "trend": 964
+   },
+   {
+    "region": "Store 23",
+    "month": "@@date:2025-12-01",
+    "sales": 8212,
+    "trend": 964
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-01-01",
+    "sales": 9880,
+    "trend": 988
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-02-01",
+    "sales": 10022,
+    "trend": 1015
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-03-01",
+    "sales": 10198,
+    "trend": 1045
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-04-01",
+    "sales": 10318,
+    "trend": 1070
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-05-01",
+    "sales": 10382,
+    "trend": 1090
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-06-01",
+    "sales": 10570,
+    "trend": 1122
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-07-01",
+    "sales": 10702,
+    "trend": 1148
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-08-01",
+    "sales": 10778,
+    "trend": 1168
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-09-01",
+    "sales": 10888,
+    "trend": 1192
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-10-01",
+    "sales": 11032,
+    "trend": 1220
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-11-01",
+    "sales": 11210,
+    "trend": 1251
+   },
+   {
+    "region": "Store 24",
+    "month": "@@date:2025-12-01",
+    "sales": 11332,
+    "trend": 1276
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-01-01",
+    "sales": 10250,
+    "trend": 1025
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-02-01",
+    "sales": 10142,
+    "trend": 1027
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-03-01",
+    "sales": 10068,
+    "trend": 1032
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-04-01",
+    "sales": 9938,
+    "trend": 1032
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-05-01",
+    "sales": 9752,
+    "trend": 1027
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-06-01",
+    "sales": 9690,
+    "trend": 1034
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-07-01",
+    "sales": 9572,
+    "trend": 1035
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-08-01",
+    "sales": 9398,
+    "trend": 1030
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-09-01",
+    "sales": 9258,
+    "trend": 1029
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-10-01",
+    "sales": 9152,
+    "trend": 1032
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-11-01",
+    "sales": 9080,
+    "trend": 1038
+   },
+   {
+    "region": "Store 25",
+    "month": "@@date:2025-12-01",
+    "sales": 8952,
+    "trend": 1038
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-01-01",
+    "sales": 10620,
+    "trend": 1062
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-02-01",
+    "sales": 10762,
+    "trend": 1089
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-03-01",
+    "sales": 10938,
+    "trend": 1119
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-04-01",
+    "sales": 11058,
+    "trend": 1144
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-05-01",
+    "sales": 11122,
+    "trend": 1164
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-06-01",
+    "sales": 11310,
+    "trend": 1196
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-07-01",
+    "sales": 11442,
+    "trend": 1222
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-08-01",
+    "sales": 11518,
+    "trend": 1242
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-09-01",
+    "sales": 11628,
+    "trend": 1266
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-10-01",
+    "sales": 11772,
+    "trend": 1294
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-11-01",
+    "sales": 11950,
+    "trend": 1325
+   },
+   {
+    "region": "Store 26",
+    "month": "@@date:2025-12-01",
+    "sales": 12072,
+    "trend": 1350
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-01-01",
+    "sales": 10990,
+    "trend": 1099
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-02-01",
+    "sales": 10882,
+    "trend": 1101
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-03-01",
+    "sales": 10808,
+    "trend": 1106
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-04-01",
+    "sales": 10678,
+    "trend": 1106
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-05-01",
+    "sales": 10492,
+    "trend": 1101
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-06-01",
+    "sales": 10430,
+    "trend": 1108
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-07-01",
+    "sales": 10312,
+    "trend": 1109
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-08-01",
+    "sales": 10138,
+    "trend": 1104
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-09-01",
+    "sales": 9998,
+    "trend": 1103
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-10-01",
+    "sales": 9892,
+    "trend": 1106
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-11-01",
+    "sales": 9820,
+    "trend": 1112
+   },
+   {
+    "region": "Store 27",
+    "month": "@@date:2025-12-01",
+    "sales": 9692,
+    "trend": 1112
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-01-01",
+    "sales": 11360,
+    "trend": 1136
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-02-01",
+    "sales": 11502,
+    "trend": 1163
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-03-01",
+    "sales": 11678,
+    "trend": 1193
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-04-01",
+    "sales": 11798,
+    "trend": 1218
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-05-01",
+    "sales": 11862,
+    "trend": 1238
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-06-01",
+    "sales": 12050,
+    "trend": 1270
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-07-01",
+    "sales": 12182,
+    "trend": 1296
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-08-01",
+    "sales": 12258,
+    "trend": 1316
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-09-01",
+    "sales": 12368,
+    "trend": 1340
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-10-01",
+    "sales": 12512,
+    "trend": 1368
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-11-01",
+    "sales": 12690,
+    "trend": 1399
+   },
+   {
+    "region": "Store 28",
+    "month": "@@date:2025-12-01",
+    "sales": 12812,
+    "trend": 1424
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-01-01",
+    "sales": 11730,
+    "trend": 1173
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-02-01",
+    "sales": 11622,
+    "trend": 1175
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-03-01",
+    "sales": 11548,
+    "trend": 1180
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-04-01",
+    "sales": 11418,
+    "trend": 1180
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-05-01",
+    "sales": 11232,
+    "trend": 1175
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-06-01",
+    "sales": 11170,
+    "trend": 1182
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-07-01",
+    "sales": 11052,
+    "trend": 1183
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-08-01",
+    "sales": 10878,
+    "trend": 1178
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-09-01",
+    "sales": 10738,
+    "trend": 1177
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-10-01",
+    "sales": 10632,
+    "trend": 1180
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-11-01",
+    "sales": 10560,
+    "trend": 1186
+   },
+   {
+    "region": "Store 29",
+    "month": "@@date:2025-12-01",
+    "sales": 10432,
+    "trend": 1186
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-01-01",
+    "sales": 12100,
+    "trend": 1210
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-02-01",
+    "sales": 12242,
+    "trend": 1237
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-03-01",
+    "sales": 12418,
+    "trend": 1267
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-04-01",
+    "sales": 12538,
+    "trend": 1292
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-05-01",
+    "sales": 12602,
+    "trend": 1312
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-06-01",
+    "sales": 12790,
+    "trend": 1344
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-07-01",
+    "sales": 12922,
+    "trend": 1370
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-08-01",
+    "sales": 12998,
+    "trend": 1390
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-09-01",
+    "sales": 13108,
+    "trend": 1414
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-10-01",
+    "sales": 13252,
+    "trend": 1442
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-11-01",
+    "sales": 13430,
+    "trend": 1473
+   },
+   {
+    "region": "Store 30",
+    "month": "@@date:2025-12-01",
+    "sales": 13552,
+    "trend": 1498
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-01-01",
+    "sales": 12470,
+    "trend": 1247
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-02-01",
+    "sales": 12362,
+    "trend": 1249
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-03-01",
+    "sales": 12288,
+    "trend": 1254
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-04-01",
+    "sales": 12158,
+    "trend": 1254
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-05-01",
+    "sales": 11972,
+    "trend": 1249
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-06-01",
+    "sales": 11910,
+    "trend": 1256
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-07-01",
+    "sales": 11792,
+    "trend": 1257
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-08-01",
+    "sales": 11618,
+    "trend": 1252
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-09-01",
+    "sales": 11478,
+    "trend": 1251
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-10-01",
+    "sales": 11372,
+    "trend": 1254
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-11-01",
+    "sales": 11300,
+    "trend": 1260
+   },
+   {
+    "region": "Store 31",
+    "month": "@@date:2025-12-01",
+    "sales": 11172,
+    "trend": 1260
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-01-01",
+    "sales": 12840,
+    "trend": 1284
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-02-01",
+    "sales": 12982,
+    "trend": 1311
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-03-01",
+    "sales": 13158,
+    "trend": 1341
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-04-01",
+    "sales": 13278,
+    "trend": 1366
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-05-01",
+    "sales": 13342,
+    "trend": 1386
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-06-01",
+    "sales": 13530,
+    "trend": 1418
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-07-01",
+    "sales": 13662,
+    "trend": 1444
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-08-01",
+    "sales": 13738,
+    "trend": 1464
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-09-01",
+    "sales": 13848,
+    "trend": 1488
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-10-01",
+    "sales": 13992,
+    "trend": 1516
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-11-01",
+    "sales": 14170,
+    "trend": 1547
+   },
+   {
+    "region": "Store 32",
+    "month": "@@date:2025-12-01",
+    "sales": 14292,
+    "trend": 1572
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-01-01",
+    "sales": 13210,
+    "trend": 1321
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-02-01",
+    "sales": 13102,
+    "trend": 1323
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-03-01",
+    "sales": 13028,
+    "trend": 1328
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-04-01",
+    "sales": 12898,
+    "trend": 1328
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-05-01",
+    "sales": 12712,
+    "trend": 1323
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-06-01",
+    "sales": 12650,
+    "trend": 1330
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-07-01",
+    "sales": 12532,
+    "trend": 1331
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-08-01",
+    "sales": 12358,
+    "trend": 1326
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-09-01",
+    "sales": 12218,
+    "trend": 1325
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-10-01",
+    "sales": 12112,
+    "trend": 1328
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-11-01",
+    "sales": 12040,
+    "trend": 1334
+   },
+   {
+    "region": "Store 33",
+    "month": "@@date:2025-12-01",
+    "sales": 11912,
+    "trend": 1334
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-01-01",
+    "sales": 13580,
+    "trend": 1358
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-02-01",
+    "sales": 13722,
+    "trend": 1385
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-03-01",
+    "sales": 13898,
+    "trend": 1415
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-04-01",
+    "sales": 14018,
+    "trend": 1440
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-05-01",
+    "sales": 14082,
+    "trend": 1460
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-06-01",
+    "sales": 14270,
+    "trend": 1492
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-07-01",
+    "sales": 14402,
+    "trend": 1518
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-08-01",
+    "sales": 14478,
+    "trend": 1538
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-09-01",
+    "sales": 14588,
+    "trend": 1562
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-10-01",
+    "sales": 14732,
+    "trend": 1590
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-11-01",
+    "sales": 14910,
+    "trend": 1621
+   },
+   {
+    "region": "Store 34",
+    "month": "@@date:2025-12-01",
+    "sales": 15032,
+    "trend": 1646
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-01-01",
+    "sales": 13950,
+    "trend": 1395
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-02-01",
+    "sales": 13842,
+    "trend": 1397
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-03-01",
+    "sales": 13768,
+    "trend": 1402
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-04-01",
+    "sales": 13638,
+    "trend": 1402
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-05-01",
+    "sales": 13452,
+    "trend": 1397
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-06-01",
+    "sales": 13390,
+    "trend": 1404
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-07-01",
+    "sales": 13272,
+    "trend": 1405
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-08-01",
+    "sales": 13098,
+    "trend": 1400
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-09-01",
+    "sales": 12958,
+    "trend": 1399
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-10-01",
+    "sales": 12852,
+    "trend": 1402
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-11-01",
+    "sales": 12780,
+    "trend": 1408
+   },
+   {
+    "region": "Store 35",
+    "month": "@@date:2025-12-01",
+    "sales": 12652,
+    "trend": 1408
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-01-01",
+    "sales": 14320,
+    "trend": 1432
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-02-01",
+    "sales": 14462,
+    "trend": 1459
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-03-01",
+    "sales": 14638,
+    "trend": 1489
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-04-01",
+    "sales": 14758,
+    "trend": 1514
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-05-01",
+    "sales": 14822,
+    "trend": 1534
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-06-01",
+    "sales": 15010,
+    "trend": 1566
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-07-01",
+    "sales": 15142,
+    "trend": 1592
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-08-01",
+    "sales": 15218,
+    "trend": 1612
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-09-01",
+    "sales": 15328,
+    "trend": 1636
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-10-01",
+    "sales": 15472,
+    "trend": 1664
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-11-01",
+    "sales": 15650,
+    "trend": 1695
+   },
+   {
+    "region": "Store 36",
+    "month": "@@date:2025-12-01",
+    "sales": 15772,
+    "trend": 1720
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-01-01",
+    "sales": 14690,
+    "trend": 1469
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-02-01",
+    "sales": 14582,
+    "trend": 1471
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-03-01",
+    "sales": 14508,
+    "trend": 1476
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-04-01",
+    "sales": 14378,
+    "trend": 1476
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-05-01",
+    "sales": 14192,
+    "trend": 1471
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-06-01",
+    "sales": 14130,
+    "trend": 1478
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-07-01",
+    "sales": 14012,
+    "trend": 1479
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-08-01",
+    "sales": 13838,
+    "trend": 1474
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-09-01",
+    "sales": 13698,
+    "trend": 1473
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-10-01",
+    "sales": 13592,
+    "trend": 1476
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-11-01",
+    "sales": 13520,
+    "trend": 1482
+   },
+   {
+    "region": "Store 37",
+    "month": "@@date:2025-12-01",
+    "sales": 13392,
+    "trend": 1482
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-01-01",
+    "sales": 15060,
+    "trend": 1506
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-02-01",
+    "sales": 15202,
+    "trend": 1533
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-03-01",
+    "sales": 15378,
+    "trend": 1563
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-04-01",
+    "sales": 15498,
+    "trend": 1588
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-05-01",
+    "sales": 15562,
+    "trend": 1608
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-06-01",
+    "sales": 15750,
+    "trend": 1640
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-07-01",
+    "sales": 15882,
+    "trend": 1666
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-08-01",
+    "sales": 15958,
+    "trend": 1686
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-09-01",
+    "sales": 16068,
+    "trend": 1710
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-10-01",
+    "sales": 16212,
+    "trend": 1738
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-11-01",
+    "sales": 16390,
+    "trend": 1769
+   },
+   {
+    "region": "Store 38",
+    "month": "@@date:2025-12-01",
+    "sales": 16512,
+    "trend": 1794
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-01-01",
+    "sales": 15430,
+    "trend": 1543
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-02-01",
+    "sales": 15322,
+    "trend": 1545
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-03-01",
+    "sales": 15248,
+    "trend": 1550
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-04-01",
+    "sales": 15118,
+    "trend": 1550
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-05-01",
+    "sales": 14932,
+    "trend": 1545
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-06-01",
+    "sales": 14870,
+    "trend": 1552
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-07-01",
+    "sales": 14752,
+    "trend": 1553
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-08-01",
+    "sales": 14578,
+    "trend": 1548
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-09-01",
+    "sales": 14438,
+    "trend": 1547
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-10-01",
+    "sales": 14332,
+    "trend": 1550
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-11-01",
+    "sales": 14260,
+    "trend": 1556
+   },
+   {
+    "region": "Store 39",
+    "month": "@@date:2025-12-01",
+    "sales": 14132,
+    "trend": 1556
+   }
+  ]
+ },
+ "typed-keys": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "month",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "date",
+    "name": "Month"
+   },
+   {
+    "key": "sales",
+    "roles": [
+     "measures"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Sales",
+    "format": "$#,0"
+   },
+   {
+    "key": "trend",
+    "roles": [
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Trend Value",
+    "format": "#,0"
+   }
+  ],
+  "rows": [
+   {
+    "region": 1,
+    "month": "@@date:2026-01-01",
+    "sales": 10,
+    "trend": 20
+   },
+   {
+    "region": "1",
+    "month": "@@date:2026-01-01",
+    "sales": 20,
+    "trend": 40
+   },
+   {
+    "region": null,
+    "month": "@@date:2026-01-01",
+    "sales": 30,
+    "trend": 60
+   },
+   {
+    "region": "",
+    "month": "@@date:2026-01-01",
+    "sales": 40,
+    "trend": 80
+   },
+   {
+    "region": "Alpha",
+    "month": "@@date:2026-01-01",
+    "sales": 50,
+    "trend": 100
+   },
+   {
+    "region": 1,
+    "month": "@@date:2026-02-01",
+    "sales": 11,
+    "trend": 21
+   },
+   {
+    "region": "1",
+    "month": "@@date:2026-02-01",
+    "sales": 21,
+    "trend": 41
+   },
+   {
+    "region": null,
+    "month": "@@date:2026-02-01",
+    "sales": 31,
+    "trend": 61
+   },
+   {
+    "region": "",
+    "month": "@@date:2026-02-01",
+    "sales": 41,
+    "trend": 81
+   },
+   {
+    "region": "Alpha",
+    "month": "@@date:2026-02-01",
+    "sales": 51,
+    "trend": 101
+   },
+   {
+    "region": 1,
+    "month": "@@date:2026-03-01",
+    "sales": 12,
+    "trend": 22
+   },
+   {
+    "region": "1",
+    "month": "@@date:2026-03-01",
+    "sales": 22,
+    "trend": 42
+   },
+   {
+    "region": null,
+    "month": "@@date:2026-03-01",
+    "sales": 32,
+    "trend": 62
+   },
+   {
+    "region": "",
+    "month": "@@date:2026-03-01",
+    "sales": 42,
+    "trend": 82
+   },
+   {
+    "region": "Alpha",
+    "month": "@@date:2026-03-01",
+    "sales": 52,
+    "trend": 102
+   },
+   {
+    "region": 1,
+    "month": "@@date:2026-04-01",
+    "sales": 13,
+    "trend": 23
+   },
+   {
+    "region": "1",
+    "month": "@@date:2026-04-01",
+    "sales": 23,
+    "trend": 43
+   },
+   {
+    "region": null,
+    "month": "@@date:2026-04-01",
+    "sales": 33,
+    "trend": 63
+   },
+   {
+    "region": "",
+    "month": "@@date:2026-04-01",
+    "sales": 43,
+    "trend": 83
+   },
+   {
+    "region": "Alpha",
+    "month": "@@date:2026-04-01",
+    "sales": 53,
+    "trend": 103
+   }
+  ]
+ },
+ "dual-role": {
+  "columns": [
+   {
+    "key": "region",
+    "roles": [
+     "rowCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Region"
+   },
+   {
+    "key": "mon",
+    "roles": [
+     "sparklineCategory"
+    ],
+    "place": "category",
+    "type": "text",
+    "name": "Month"
+   },
+   {
+    "key": "rate",
+    "roles": [
+     "measures",
+     "sparklineValue"
+    ],
+    "place": "value",
+    "type": "numeric",
+    "name": "Rate",
+    "format": "0.0%"
+   }
+  ],
+  "rows": [
+   {
+    "region": "Mon",
+    "mon": "Jan",
+    "rate": 0.1
+   },
+   {
+    "region": "Mon",
+    "mon": "Jan",
+    "rate": 0.3
+   },
+   {
+    "region": "Mon",
+    "mon": "Feb",
+    "rate": 0.9
+   }
+  ]
+ }
+}

@@ -1,0 +1,99 @@
+<div id="host" style="width: 360px; height: 520px; position: relative;">
+  <div class="sparkline-table-container grid-lines" style="background-color: rgba(255, 255, 255, 0); padding-left: 16px; padding-right: 16px; box-sizing: border-box;">
+    <table aria-label="Region" aria-multiselectable="true" role="grid" style="table-layout: fixed; width: 100%; min-width: 400px;">
+      <colgroup>
+        <col style="width: 16%;">
+        <col style="width: 54%;">
+        <col style="width: 20%;">
+        <col style="width: 10%;">
+      <thead>
+        <tr>
+          <th class="category-cell" style="background-color: rgb(13, 13, 36); color: rgb(232, 230, 255); font-size: 12px; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 700; font-style: normal; text-decoration: none; height: 32px; text-transform: uppercase; letter-spacing: 0px; position: relative;" title="Region">
+            "Region"
+            <div aria-label="Resize Region" aria-orientation="vertical" aria-valuenow="16" class="col-resize-handle" role="separator" tabindex="0" title="Resize Region">
+            <div aria-label="Move the table's left edge" aria-orientation="vertical" class="col-resize-handle col-resize-handle-left" role="separator" tabindex="0" title="Move the table's left edge">
+          <th class="sparkline-cell" style="background-color: rgb(13, 13, 36); color: rgb(232, 230, 255); font-size: 12px; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 700; font-style: normal; text-decoration: none; height: 32px; text-transform: uppercase; letter-spacing: 0px; position: relative;" title="Trend · 1/1/2026–4/1/2026">
+            "Trend · 1/1/2026–4/1/2026"
+            <div aria-label="Resize Trend · 1/1/2026–4/1/2026" aria-orientation="vertical" aria-valuenow="54" class="col-resize-handle" role="separator" tabindex="0" title="Resize Trend · 1/1/2026–4/1/2026">
+          <th class="measure-cell" style="background-color: rgb(13, 13, 36); color: rgb(232, 230, 255); font-size: 12px; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 700; font-style: normal; text-decoration: none; height: 32px; text-transform: uppercase; letter-spacing: 0px; position: relative;" title="Sales">
+            "Sales"
+            <div aria-label="Resize Sales" aria-orientation="vertical" aria-valuenow="20" class="col-resize-handle" role="separator" tabindex="0" title="Resize Sales">
+          <th class="measure-cell" style="background-color: rgb(13, 13, 36); color: rgb(232, 230, 255); font-size: 12px; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 700; font-style: normal; text-decoration: none; height: 32px; text-transform: uppercase; letter-spacing: 0px; position: relative;" title="Δ">
+            "Δ"
+            <div aria-label="Move the table's right edge" aria-orientation="vertical" class="col-resize-handle" role="separator" tabindex="0" title="Move the table's right edge">
+      <tbody>
+        <tr aria-selected="false" style="height: 32px; color: rgb(232, 230, 255); background-color: rgb(13, 13, 36); cursor: pointer; outline-offset: -2px;" tabindex="0">
+          <td class="category-cell" role="gridcell" style="font-size: 12px; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 500; font-style: normal; text-decoration: none; color: rgb(232, 230, 255); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+          <td class="sparkline-cell" role="gridcell" style="overflow: hidden; padding: 2px 4px; color: rgb(232, 230, 255);">
+            <svg class="sparkline-svg" height="24" preserveAspectRatio="none" viewBox="0 0 208 24" width="100%">
+              <path d="M2,22C24.67,19.78,47.33,17.56,70,15.33C92.67,13.11,115.33,10.89,138,8.67C160.67,6.44,183.33,4.22,206,2L206,22C183.33,22,160.67,22,138,22C115.33,22,92.67,22,70,22C47.33,22,24.67,22,2,22Z" fill="rgba(138,255,43,1)" fill-opacity="0.3">
+              <path d="M2,22C24.67,19.78,47.33,17.56,70,15.33C92.67,13.11,115.33,10.89,138,8.67C160.67,6.44,183.33,4.22,206,2" fill="none" stroke="rgba(138,255,43,1)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43) 60%, transparent) 0px 0px 2px);">
+              <line opacity="0.6" stroke="#8f8ab8" stroke-width="1" x1="2" x2="2" y1="19" y2="24">
+              <line opacity="0.6" stroke="#8f8ab8" stroke-width="1" x1="206" x2="206" y1="0" y2="5">
+              <circle cx="206" cy="2" fill="#8aff2b" r="2">
+          <td class="measure-cell" role="gridcell" style="font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-size: 12px; color: rgb(138, 255, 43);">
+            "$126"
+          <td class="measure-cell" role="gridcell" style="color: rgb(232, 230, 255);">
+            <span style="display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; color: rgb(138, 255, 43); background-color: rgba(138, 255, 43, 0.15);">
+              "▲ +3.3%"
+        <tr aria-selected="false" style="height: 32px; color: rgb(232, 230, 255); background-color: rgb(7, 7, 26); cursor: pointer; outline-offset: -2px;" tabindex="0">
+          <td class="category-cell" role="gridcell" style="font-size: 12px; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 500; font-style: normal; text-decoration: none; color: rgb(232, 230, 255); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+          <td class="sparkline-cell" role="gridcell" style="overflow: hidden; padding: 2px 4px; color: rgb(232, 230, 255);">
+            <svg class="sparkline-svg" height="24" preserveAspectRatio="none" viewBox="0 0 208 24" width="100%">
+              <path d="M2,22C24.67,19.78,47.33,17.56,70,15.33C92.67,13.11,115.33,10.89,138,8.67C160.67,6.44,183.33,4.22,206,2L206,22C183.33,22,160.67,22,138,22C115.33,22,92.67,22,70,22C47.33,22,24.67,22,2,22Z" fill="rgba(138,255,43,1)" fill-opacity="0.3">
+              <path d="M2,22C24.67,19.78,47.33,17.56,70,15.33C92.67,13.11,115.33,10.89,138,8.67C160.67,6.44,183.33,4.22,206,2" fill="none" stroke="rgba(138,255,43,1)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43) 60%, transparent) 0px 0px 2px);">
+              <line opacity="0.6" stroke="#8f8ab8" stroke-width="1" x1="2" x2="2" y1="19" y2="24">
+              <line opacity="0.6" stroke="#8f8ab8" stroke-width="1" x1="206" x2="206" y1="0" y2="5">
+              <circle cx="206" cy="2" fill="#8aff2b" r="2">
+          <td class="measure-cell" role="gridcell" style="font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-size: 12px; color: rgb(138, 255, 43);">
+            "$166"
+          <td class="measure-cell" role="gridcell" style="color: rgb(232, 230, 255);">
+            <span style="display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; color: rgb(138, 255, 43); background-color: rgba(138, 255, 43, 0.15);">
+              "▲ +2.5%"
+        <tr aria-selected="false" style="height: 32px; color: rgb(232, 230, 255); background-color: rgb(13, 13, 36); cursor: pointer; outline-offset: -2px;" tabindex="0">
+          <td class="category-cell" role="gridcell" style="font-size: 12px; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 500; font-style: normal; text-decoration: none; color: rgb(232, 230, 255); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            "1"
+          <td class="sparkline-cell" role="gridcell" style="overflow: hidden; padding: 2px 4px; color: rgb(232, 230, 255);">
+            <svg class="sparkline-svg" height="24" preserveAspectRatio="none" viewBox="0 0 208 24" width="100%">
+              <path d="M2,22C24.67,19.78,47.33,17.56,70,15.33C92.67,13.11,115.33,10.89,138,8.67C160.67,6.44,183.33,4.22,206,2L206,22C183.33,22,160.67,22,138,22C115.33,22,92.67,22,70,22C47.33,22,24.67,22,2,22Z" fill="rgba(138,255,43,1)" fill-opacity="0.3">
+              <path d="M2,22C24.67,19.78,47.33,17.56,70,15.33C92.67,13.11,115.33,10.89,138,8.67C160.67,6.44,183.33,4.22,206,2" fill="none" stroke="rgba(138,255,43,1)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43) 60%, transparent) 0px 0px 2px);">
+              <line opacity="0.6" stroke="#8f8ab8" stroke-width="1" x1="2" x2="2" y1="19" y2="24">
+              <line opacity="0.6" stroke="#8f8ab8" stroke-width="1" x1="206" x2="206" y1="0" y2="5">
+              <circle cx="206" cy="2" fill="#8aff2b" r="2">
+          <td class="measure-cell" role="gridcell" style="font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-size: 12px; color: rgb(138, 255, 43);">
+            "$46"
+          <td class="measure-cell" role="gridcell" style="color: rgb(232, 230, 255);">
+            <span style="display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; color: rgb(138, 255, 43); background-color: rgba(138, 255, 43, 0.15);">
+              "▲ +9.5%"
+        <tr aria-selected="false" style="height: 32px; color: rgb(232, 230, 255); background-color: rgb(7, 7, 26); cursor: pointer; outline-offset: -2px;" tabindex="0">
+          <td class="category-cell" role="gridcell" style="font-size: 12px; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 500; font-style: normal; text-decoration: none; color: rgb(232, 230, 255); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            "1"
+          <td class="sparkline-cell" role="gridcell" style="overflow: hidden; padding: 2px 4px; color: rgb(232, 230, 255);">
+            <svg class="sparkline-svg" height="24" preserveAspectRatio="none" viewBox="0 0 208 24" width="100%">
+              <path d="M2,22C24.67,19.78,47.33,17.56,70,15.33C92.67,13.11,115.33,10.89,138,8.67C160.67,6.44,183.33,4.22,206,2L206,22C183.33,22,160.67,22,138,22C115.33,22,92.67,22,70,22C47.33,22,24.67,22,2,22Z" fill="rgba(138,255,43,1)" fill-opacity="0.3">
+              <path d="M2,22C24.67,19.78,47.33,17.56,70,15.33C92.67,13.11,115.33,10.89,138,8.67C160.67,6.44,183.33,4.22,206,2" fill="none" stroke="rgba(138,255,43,1)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43) 60%, transparent) 0px 0px 2px);">
+              <line opacity="0.6" stroke="#8f8ab8" stroke-width="1" x1="2" x2="2" y1="19" y2="24">
+              <line opacity="0.6" stroke="#8f8ab8" stroke-width="1" x1="206" x2="206" y1="0" y2="5">
+              <circle cx="206" cy="2" fill="#8aff2b" r="2">
+          <td class="measure-cell" role="gridcell" style="font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-size: 12px; color: rgb(138, 255, 43);">
+            "$86"
+          <td class="measure-cell" role="gridcell" style="color: rgb(232, 230, 255);">
+            <span style="display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; color: rgb(138, 255, 43); background-color: rgba(138, 255, 43, 0.15);">
+              "▲ +4.9%"
+        <tr aria-selected="false" style="height: 32px; color: rgb(232, 230, 255); background-color: rgb(13, 13, 36); cursor: pointer; outline-offset: -2px;" tabindex="0">
+          <td class="category-cell" role="gridcell" style="font-size: 12px; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 500; font-style: normal; text-decoration: none; color: rgb(232, 230, 255); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            "Alpha"
+          <td class="sparkline-cell" role="gridcell" style="overflow: hidden; padding: 2px 4px; color: rgb(232, 230, 255);">
+            <svg class="sparkline-svg" height="24" preserveAspectRatio="none" viewBox="0 0 208 24" width="100%">
+              <path d="M2,22C24.67,19.78,47.33,17.56,70,15.33C92.67,13.11,115.33,10.89,138,8.67C160.67,6.44,183.33,4.22,206,2L206,22C183.33,22,160.67,22,138,22C115.33,22,92.67,22,70,22C47.33,22,24.67,22,2,22Z" fill="rgba(138,255,43,1)" fill-opacity="0.3">
+              <path d="M2,22C24.67,19.78,47.33,17.56,70,15.33C92.67,13.11,115.33,10.89,138,8.67C160.67,6.44,183.33,4.22,206,2" fill="none" stroke="rgba(138,255,43,1)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43) 60%, transparent) 0px 0px 2px);">
+              <line opacity="0.6" stroke="#8f8ab8" stroke-width="1" x1="2" x2="2" y1="19" y2="24">
+              <line opacity="0.6" stroke="#8f8ab8" stroke-width="1" x1="206" x2="206" y1="0" y2="5">
+              <circle cx="206" cy="2" fill="#8aff2b" r="2">
+          <td class="measure-cell" role="gridcell" style="font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-size: 12px; color: rgb(138, 255, 43);">
+            "$206"
+          <td class="measure-cell" role="gridcell" style="color: rgb(232, 230, 255);">
+            <span style="display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; color: rgb(138, 255, 43); background-color: rgba(138, 255, 43, 0.15);">
+              "▲ +2.0%"
+  <div class="codex-card-signature codex-card-signature-tl" style="position: absolute; pointer-events: none; background: none; border-width: 4px medium medium 4px; border-style: solid none none solid; border-color: rgb(0, 217, 255) currentcolor currentcolor rgb(0, 217, 255); border-image: none; width: 52px; height: 52px; opacity: 1; filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255) 55%, transparent) 0px 0px 6px); border-radius: 10px 0px 0px; top: 0px; left: 0px;">
+  <div class="codex-card-signature codex-card-signature-br" style="position: absolute; pointer-events: none; background: none; border-width: medium 4px 4px medium; border-style: none solid solid none; border-color: currentcolor rgb(0, 217, 255) rgb(0, 217, 255) currentcolor; border-image: none; width: 52px; height: 52px; opacity: 1; filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255) 55%, transparent) 0px 0px 6px); border-radius: 0px 0px 10px; right: 0px; bottom: 0px;">
