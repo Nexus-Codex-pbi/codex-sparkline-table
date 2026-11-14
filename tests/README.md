@@ -35,14 +35,14 @@ each change a non-zero number of cases, and a renamed pane slice must make the p
 | `cycle_render.py`, `overlap_check.py` | contact sheets per style x fixture x theme x viewport; text overlap / overflow / bad geometry check |
 | `cycle_pure.cjs` | transpiles `src/cycle.ts` to `$ST_OUT/pure` and evaluates JSON calls from stdin |
 | `cycle_reference.py` | independent reference: exact fractions, own typed keys, UTF-16 text order |
-| `cycle_tests.py` | the 34 named Cycle cases (B01-B20, L21-L24, S25-S34; listed in `docs/test_plan.md`) |
-| `cycle_mutations.sh` | 13 one-line defects; each must make its guarding cases fail; tree restored and checked |
+| `cycle_tests.py` | the 54 named Cycle cases (B01-B20, L21-L24, S25-S34, fix round 1 RA1-RA9, RB1-RB7, RC1-RC2, RD2-RD3; listed in `docs/test_plan.md`) |
+| `cycle_mutations.sh` | 14 one-line defects; each must make its guarding cases fail with a real assertion (`:: FAIL:`, not `ERROR:`); a missing browser, failed build, unfinished case run or failing clean pre-run is a HARNESS ERROR (exit 3); tree restored and checked |
 
 ## Cycle plot cases
 
 ```
-node tests/build.cjs && python3 tests/cycle_tests.py      # CYCLE CASES: 34/34 passed
-bash tests/cycle_mutations.sh                             # MUTATIONS: 13 run, 0 not seen by their cases
+node tests/build.cjs && python3 tests/cycle_tests.py      # CYCLE CASES: 54/54 passed
+bash tests/cycle_mutations.sh                             # MUTATIONS: 14 run, 0 not seen by their cases, 0 harness errors
 ```
 
 Expected values come from `cycle_reference.py` or hard-coded literals, never from the production module.
