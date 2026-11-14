@@ -35,5 +35,8 @@
     "eslint": "^10.8.0",
     "eslint-plugin-powerbi-visuals": "^1.0.0",
     "typescript": "5.5.4"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
   }
 }
