@@ -1,11 +1,13 @@
 // P2: capabilities.json against main. Roles count, mappings deep-equal, objects +1 exactly (cycleSettings), every
 // pre-existing object deep-equal, every non-objects top-level key deep-equal; then ajv against the
-// installed API schema. Usage: node tests/schema_check.cjs [baseRef=main]
+// installed API schema. Usage: node tests/schema_check.cjs [baseRef=<base sha>]. The default is the base commit
+// of feat/cycle-plot BY SHA (main 65abcf8 at branch time), so a moved or missing local `main` cannot change it.
 const { execSync } = require('child_process');
 const path = require('path');
 const assert = require('assert');
 const repo = path.resolve(__dirname, '..');
-const ref = process.argv[2] || 'main';
+const BASE_SHA = '65abcf8e34b4f9309a9c1d401f4027fbb2317b70';
+const ref = process.argv[2] || BASE_SHA;
 const before = JSON.parse(execSync(`git show ${ref}:capabilities.json`, { cwd: repo }).toString());
 const after = require(path.join(repo, 'capabilities.json'));
 const same = (a, b) => { try { assert.deepStrictEqual(a, b); return true; } catch { return false; } };

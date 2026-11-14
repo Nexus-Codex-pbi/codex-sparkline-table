@@ -103,7 +103,7 @@
 
 ## 17. Cycle plot (#1139): Weekday panels, Table rows, Share-of-month bars
 
-Automated: `node tests/build.cjs && python3 tests/cycle_tests.py` runs the 34 named cases below against the
+Automated: `node tests/build.cjs && python3 tests/cycle_tests.py` runs the 54 named cases below against the
 real bundle and the real `src/cycle.ts`; expected numbers come from `tests/cycle_reference.py` (exact
 fractions) or hard-coded literals. `bash tests/cycle_mutations.sh` shows the cases failing under deliberate
 one-line defects. The legacy Table control is `bash tests/control.sh` (see tests/README.md).
@@ -142,6 +142,31 @@ one-line defects. The legacy Table control is `bash tests/control.sh` (see tests
 - [ ] S32 every renderer: HC, keyboard select, tooltip, one terminal rendering event
 - [ ] S33 A/B parity of members, means and ids across order changes; C mean of shares, not share of means
 - [ ] S34 style-capability coverage: enum = renderers = test plan; every Cycle string shipped (sample/guide are G6/G7)
+
+Fix round 1 (Codex review 2026-11-15): numerics and model (RA), layout (RB), interaction and accessibility
+(RC), the oracle itself (RD). D1 is `tests/cycle_mutations.sh` refusing harness errors (a missing browser,
+a failed build, a case that errors instead of failing): it exits non-zero rather than report a mutation as seen.
+
+- [ ] RA1 aggregation: [MAX,-MAX,0] mean 0; same-bucket Mean [MAX,-MAX] is 0 not overflow; Sum [1e16,1,-1e16] is 1; B never prints infinity
+- [ ] RA2 scaleTo / domain at the float edges: (0,[-1e308,1e308]) -> 50, 5e307 -> 25; constant MAX and subnormal draw mid-panel
+- [ ] RA3 C raw-input contract: a negative reading inside a Sum and an infinite reading both refuse C; A/B unchanged
+- [ ] RA4 non-additive measure: a percentage format refuses C with its own message; A and B draw
+- [ ] RA5 C denominator overflow: its own message when no period totals; mixed periods draw and name the overflowing one
+- [ ] RA6 C with gaps: figure from the latest complete period, labelled; that bar highlighted; dashed stubs; capped period list
+- [ ] RA7 point limit: above the interactive-node cap the lines keep every point, point nodes are not built, a notice says so
+- [ ] RA8 transient no-DataView update after a Cycle render: Cycle empty state; first load and Table keep the main empty state
+- [ ] RA9 Cycle title size is clamped to 8..40 px
+- [ ] RB1 B at 240x280, font 12, 1,234,567,890 / 2,000,000,000: stacked rows, label / stats / spark apart, nothing clipped
+- [ ] RB2 B spark uses the row height (side by side and stacked)
+- [ ] RB3 key line and notice wrap to two lines, never an ellipsis; the date span drops first; B8 scale wording survives
+- [ ] RB4 many narrow panels (A and C): the plot area, not the panel, holds the minimum
+- [ ] RB5 long panel labels wrap to two lines; chrome makes room; full label in title and the group label
+- [ ] RB6 last-measure notice only in edit mode, with the stated wording
+- [ ] RB7 polish: balanced grid; round axis and C top; U+2212; "+5.0 pts"; C negative recovery; rows n of N; uppercase header
+- [ ] RC1 focus on a point shows its tooltip, blur hides it; Escape is consumed only when it dismisses a tooltip or a selection
+- [ ] RC2 labelled non-interactive panel group, separate panel control and point controls, no button in a button; menu identity
+- [ ] RD2 oracle self-test: cardinality, finiteness, tiny-value and numeric-order injections are all caught; [2,10] sorts numerically
+- [ ] RD3 archive-only checks resolve the base commit by sha, never by the branch name
 
 Manual, Power BI Desktop (G7, not automated here): real selection propagation and cross-filtering with
 two grouping fields plus a Text Column, model Sort by Column, date hierarchy vs raw dates, slicers/RLS

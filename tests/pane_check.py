@@ -28,20 +28,21 @@ MODEL_JS = """() => {
   if (!window.PANE_KEEP_CYCLE) m.cards = (m.cards || []).filter(c => c.uid !== 'cycleSettings-card');
   return JSON.stringify(m);
 }"""
+BASE_SHA = '65abcf8e34b4f9309a9c1d401f4027fbb2317b70'
 VARIANTS = (('absent', {}), ('table', {'cycleSettings': {'mode': 'table'}}), ('bogus', {'cycleSettings': {'mode': 'bogus'}}))
 
 
 def main_bundle():
     src = render.OUT_ROOT / 'main-src'
     out = render.OUT_ROOT / 'main-out'
-    sha = subprocess.run(['git', '-C', str(REPO), 'rev-parse', 'main'], capture_output=True, text=True, check=True).stdout.strip()
+    sha = BASE_SHA  # by sha, not the branch name: a moved local `main` cannot change the comparison
     stamp = out / 'source-sha.txt'
     bundle = out / 'bundle' / 'visual.js'
     if bundle.exists() and stamp.exists() and stamp.read_text().strip() == sha:
         return bundle, sha
     shutil.rmtree(src, ignore_errors=True)
     src.mkdir(parents=True)
-    archive = subprocess.run(['git', '-C', str(REPO), 'archive', 'main'], capture_output=True, check=True).stdout
+    archive = subprocess.run(['git', '-C', str(REPO), 'archive', sha], capture_output=True, check=True).stdout
     subprocess.run(['tar', '-x', '-C', str(src)], input=archive, check=True)
     (src / 'tests').mkdir(exist_ok=True)
     for name in ('build.cjs', 'source-loader.cjs', 'style-loader.cjs'):

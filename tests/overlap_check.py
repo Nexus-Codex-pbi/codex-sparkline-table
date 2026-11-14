@@ -31,7 +31,8 @@ JS = """() => {
     const r = e.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) continue;
     if (r.left < cb.left - 0.5 || r.right > cb.right + 0.5) problems.push('clipped-x "' + e.textContent.slice(0, 24) + '"');
-    const truncated = e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow === 'hidden';
+    // clipped across (ellipsis) or down (a two-line clamp): either way the full text must ride in a title
+    const truncated = (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) && getComputedStyle(e).overflow === 'hidden';
     if (truncated) {
       if (LABEL.some(c => e.classList.contains(c))) {
         truncatedLabels++;
@@ -68,7 +69,7 @@ JS = """() => {
       if (v !== null && ['width', 'height', 'r'].includes(a) && parseFloat(v) < 0) problems.push('negative ' + a + ' on ' + e.tagName);
     }
   }
-  if (/NaN|Infinity|undefined/.test(root.textContent)) problems.push('NaN/Infinity/undefined in text');
+  if (/NaN|Infinity|undefined|\u221e/.test(root.textContent)) problems.push('NaN/Infinity/undefined/infinity sign in text');
   return { problems, texts: boxes.length, truncatedLabels };
 }"""
 

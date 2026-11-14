@@ -145,10 +145,12 @@ const ST_HARNESS_SENTINEL = "ST_HARNESS_SENTINEL_9c31";
     }
 
     const instances = {};
-    const optionsFor = config => ({
+    // config.viewMode (0 View, 1 Edit, 2 InFocusEdit; VisualUpdateOptions.viewMode in powerbi-visuals-api
+    // 5.11) is passed only when a case sets it, so every other options object is unchanged.
+    const optionsFor = config => Object.assign({
         type: 2, viewport: { width: config.width || 480, height: config.height || 260 },
         dataViews: config.noDataView ? [] : [buildDataView(config.fixture || {}, config.objects)],
-    });
+    }, config.viewMode !== undefined ? { viewMode: config.viewMode } : {});
 
     // config: {width, height, pageBackground, highContrast, objects, fixture, constantIdentity, strings, ...}
     function mountVisual(config, hostId = 'host') {

@@ -106,7 +106,21 @@ def mean(xs):
     return sum(xs, Fraction(0)) / len(xs) if xs else None
 
 
-def model(triples, aggregation='sum', order='model', segment=False):
+def raw_flags(triples):
+    """C's raw-input contract, counted BEFORE aggregation: a negative finite reading (even one a bucket Sum would
+    cancel) and a non-finite numeric reading (NaN / +-Infinity: excluded from A and B, refused by C)."""
+    negative = nonfinite = 0
+    for _, _, v in triples:
+        if v in NONFINITE or (isinstance(v, float) and not math.isfinite(v)):
+            nonfinite += 1
+            continue
+        x = reading(v)
+        if x is not None and x < 0:
+            negative += 1
+    return negative, nonfinite
+
+
+def model(triples, aggregation='sum', order='model', segment=False, percent=False):
     n = len(triples)
     if n == 0:
         return {'diag': 'noRows'}
@@ -178,26 +192,39 @@ def model(triples, aggregation='sum', order='model', segment=False):
     values = [c['value'] for p in panels for c in p['cells'] if c['value'] is not None] + [p['mean'] for p in panels if p['mean'] is not None]
     lo, hi = min(values), max(values)
     if lo == hi:
-        pad = Fraction(1) if lo == 0 else abs(lo) / 10
+        # a constant extent pads by the float nearest 10% of its magnitude (1 for zero), only as far as the
+        # float range allows on BOTH sides; a pad that rounds to zero (subnormal) leaves a one-value domain
+        pad = Fraction(1) if lo == 0 else Fraction(float(abs(lo) / 10))
+        pad = min(pad, MAX_FLOAT - abs(lo))
+        domain = (lo - pad, hi + pad)
     else:
         pad = (hi - lo) * Fraction(8, 100)
+        # padding past the float range stops at +-MAX_VALUE; the other side keeps its padding
+        domain = (max(lo - pad, -MAX_FLOAT), min(hi + pad, MAX_FLOAT))
+    negative, nonfinite = raw_flags(triples)
     completeness = 'partial' if segment else ('unverified' if n >= LIMITS['rows'] else 'complete')
     return {
         'diag': None, 'panels': panels, 'buckets': [label(bucket_raw[k]) for k in bucket_keys], 'chronological': chronological,
-        'extent': (lo, hi), 'domain': (lo - pad, hi + pad), 'excluded': excluded, 'points': len(readings),
-        'completeness': completeness, 'shares': shares(panels, nb, aggregation, completeness),
+        'extent': (lo, hi), 'domain': domain, 'excluded': excluded, 'points': len(readings),
+        'completeness': completeness, 'rawNegative': negative, 'rawNonFinite': nonfinite,
+        'shares': shares(panels, nb, aggregation, completeness, percent, negative, nonfinite),
     }
 
 
-def shares(panels, nb, aggregation, completeness):
+def shares(panels, nb, aggregation, completeness, percent=False, negative=0, nonfinite=0):
     """C: D_j = sum of every delivered panel's resolved value in period j. A period shares only when every
-    panel has a value there and D_j > 0; Sum aggregation, no negative value and complete input are required."""
+    panel has a value there and D_j > 0 and representable. Refusals, in order: a percentage measure (not
+    additive), Mean aggregation, a non-finite raw reading, a negative raw reading, partial, capped input."""
     def empty(state, reason):
         return {'state': state, 'totals': [None] * nb, 'reason': [reason] * nb,
                 'shares': [[None] * nb for _ in panels], 'meanShare': [None] * len(panels), 'hi': Fraction(1), 'valid': 0}
+    if percent:
+        return empty('nonAdditive', 'nonAdditive')
     if aggregation != 'sum':
         return empty('needsSum', 'mean')
-    if any(c['value'] is not None and c['value'] < 0 for p in panels for c in p['cells']):
+    if nonfinite:
+        return empty('nonFinite', 'nonFinite')
+    if negative or any(c['value'] is not None and c['value'] < 0 for p in panels for c in p['cells']):
         return empty('negative', 'negative')
     if completeness == 'partial':
         return empty('partial', 'partial')
@@ -221,17 +248,63 @@ def shares(panels, nb, aggregation, completeness):
     ms = [mean([s for s in row if s is not None]) for row in sh]
     hi = max([s for row in sh for s in row if s is not None] + [m for m in ms if m is not None] + [Fraction(0)])
     valid = sum(1 for r in reason if r == 'ok')
-    return {'state': 'ok' if valid else 'noValidPeriods', 'totals': totals, 'reason': reason, 'shares': sh,
+    state = 'ok' if valid else ('overflow' if 'overflow' in reason else 'noValidPeriods')
+    return {'state': state, 'totals': totals, 'reason': reason, 'shares': sh,
             'meanShare': ms, 'hi': hi if hi > 0 else Fraction(1), 'valid': valid}
 
 
 # ─── display ────────────────────────────────────────────────────────
 
+MINUS = '\u2212'
+
+
 def fmt_int(x):
-    """'#,0' for a value the fixtures keep away from .5 ties: nearest integer with thousands separators."""
+    """'#,0' for a value the fixtures keep away from .5 ties: nearest integer with thousands separators; a
+    negative number takes the typographic minus U+2212."""
     q = Fraction(x)
     n = math.floor(q + Fraction(1, 2)) if q >= 0 else -math.floor(-q + Fraction(1, 2))
-    return f'{n:,}'
+    return (MINUS if n < 0 else '') + f'{abs(n):,}'
+
+
+def nice_step(raw):
+    """The round step at or above raw: 1, 2, 2.5, 5 or 10 times a power of ten (exact, by comparison)."""
+    raw = Fraction(raw)
+    e = 0
+    while Fraction(10) ** e > raw:
+        e -= 1
+    while Fraction(10) ** (e + 1) <= raw:
+        e += 1
+    mag = Fraction(10) ** e
+    for m in (Fraction(1), Fraction(2), Fraction(5, 2), Fraction(5), Fraction(10)):
+        if raw <= m * mag:
+            return m * mag
+    return 10 * mag
+
+
+def axis_ticks(lo, hi):
+    """A/B axis labels: round values INSIDE the data extent [lo, hi] on a step of about a third of the span;
+    the top and bottom ticks, plus zero when the extent crosses it. A constant extent labels its value; an
+    extent too narrow to hold a round value labels its two ends."""
+    lo, hi = Fraction(lo), Fraction(hi)
+    if lo == hi:
+        return [lo]
+    step = nice_step(hi / 3 - lo / 3)
+    k0, k1 = math.ceil(lo / step), math.floor(hi / step)
+    if k0 > k1:
+        return [hi, lo]
+    out = [k1 * step]
+    if k0 != k1:
+        out.append(k0 * step)
+    if lo < 0 < hi and 0 not in out:
+        out.append(Fraction(0))
+    return out
+
+
+def share_top(hi):
+    """C's percent scale top: the share maximum rounded UP to a round step of about a quarter of it."""
+    hi = Fraction(hi)
+    step = nice_step(hi / 4)
+    return math.ceil(hi / step) * step
 
 
 def fmt_pct1(x):

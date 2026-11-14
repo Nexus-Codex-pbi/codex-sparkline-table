@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""The 34 named Cycle plot cases (#1139): B01-B20 base (scope doc section 3), L21-L24 licensing in Cycle mode
-(section 8) and S25-S34 all-style delivery (section 9).
+"""The 54 named Cycle plot cases (#1139): B01-B20 base (scope doc section 3), L21-L24 licensing in Cycle mode
+(section 8), S25-S34 all-style delivery (section 9) and the fix-round-1 cases (Codex review 2026-11-15):
+RA1-RA9 numerics and model, RB1-RB7 layout, RC1-RC2 interaction and accessibility, RD2-RD3 the oracle itself
+(D1 is tests/cycle_mutations.sh's own harness-error handling).
 
 Pure cases call the real src/cycle.ts through tests/cycle_pure.cjs. Rendered cases mount the real bundle
 (node tests/build.cjs) in the synthetic host (tests/host.js) and drive real DOM events. Expected numbers come
@@ -12,6 +14,7 @@ Exit 0 only when every selected case passes.
 """
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
@@ -32,6 +35,10 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 STR = render.strings()
 STYLES = ('weekdayPanels', 'tableRows', 'shareOfMonthBars')
+# the base commit of feat/cycle-plot, by sha: a moved or missing local `main` branch cannot change what the
+# archive-only checks compare against
+BASE_SHA = '65abcf8e34b4f9309a9c1d401f4027fbb2317b70'
+MINUS = '\u2212'
 DASH = '—'
 CASES = []
 
@@ -58,11 +65,15 @@ def s(key, *args):
     return re.sub(r'\{(\d+)\}', lambda m: str(args[int(m.group(1))]), text)
 
 
-def near(a, b, rel=1e-12, abs_=1e-12):
+def near(a, b, rel=1e-12, scale=0.0):
+    """Relative agreement. No absolute floor: a 1e-14 quantity replaced by 0 is a difference. `scale` widens
+    the tolerance only for a quantity computed by cancellation (latest minus mean), to rel x its operands."""
     if a is None or b is None:
         return a is None and b is None
     a, b = float(a), float(b)
-    return abs(a - b) <= max(abs_, rel * max(abs(a), abs(b)))
+    if not (math.isfinite(a) and math.isfinite(b)):
+        return False
+    return abs(a - b) <= rel * max(abs(a), abs(b), float(scale))
 
 
 def month_label(iso):
@@ -101,8 +112,17 @@ def triples(fixture):
     return [(r.get(rk), r.get(bk), r.get(vk)) for r in fixture['rows']]
 
 
+def value_format(fixture):
+    vals = [c for c in fixture['columns'] if c['place'] == 'value']
+    explicit = [c for c in vals if 'sparklineValue' in c['roles']]
+    col = explicit[0] if explicit else [c for c in vals if 'measures' in c['roles']][-1]
+    return col.get('format', '#,0') or ''
+
+
 def ref_model(fixture, aggregation='sum', order='model'):
-    return ref.model(triples(fixture), aggregation, order, bool(fixture.get('segment')))
+    # a percentage measure: the test's own reading of the format string (a % outside quotes)
+    percent = '%' in re.sub(r'"[^"]*"|\\.', '', value_format(fixture))
+    return ref.model(triples(fixture), aggregation, order, bool(fixture.get('segment')), percent)
 
 
 # ─── pure side ──────────────────────────────────────────────────────
@@ -143,8 +163,25 @@ def num(v):
     return v
 
 
+def nonfinite_numbers(node, path='model'):
+    """Every number in a production reply must be finite: cycle_pure.cjs encodes NaN / Infinity as '@@' text."""
+    out = []
+    if isinstance(node, dict):
+        for k, v in node.items():
+            out += nonfinite_numbers(v, f'{path}.{k}')
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            out += nonfinite_numbers(v, f'{path}[{i}]')
+    elif isinstance(node, str) and node in ('@@NaN', '@@Infinity', '@@-Infinity'):
+        out.append(f'{path}={node}')
+    elif isinstance(node, float) and not math.isfinite(node):
+        out.append(f'{path}={node}')
+    return out
+
+
 def compare(prod, want, where='model'):
-    """Production model vs the reference, field by field. Panels match by their raw row lists."""
+    """Production model vs the reference, field by field. Panels match by their raw row lists; every list is
+    checked for cardinality before it is zipped; every production number must be finite."""
     bad = []
     if want['diag']:
         if prod['ok'] or prod.get('diagnostic') != want['diag'] or ('count' in want and prod.get('count') != want['count']):
@@ -153,31 +190,46 @@ def compare(prod, want, where='model'):
     if not prod['ok']:
         return [f"{where}: production diagnostic {prod['diagnostic']} vs reference ok"]
     m = prod['model']
+    bad += [f'{where}: non-finite {x}' for x in nonfinite_numbers(m)[:5]]
     if [p['rows'] for p in m['panels']] != [p['rows'] for p in want['panels']]:
         return [f"{where}: panel order/membership {[p['label'] for p in m['panels']]} vs {[p['label'] for p in want['panels']]}"]
     if len(m['buckets']) != len(want['buckets']):
         bad.append(f"{where}: {len(m['buckets'])} buckets vs {len(want['buckets'])}")
     if [b['label'] for b in m['buckets']] != want['buckets']:
         bad.append(f"{where}: bucket order {[b['label'] for b in m['buckets']][:6]} vs {want['buckets'][:6]}")
+    nb = len(want['buckets'])
     for p, w in zip(m['panels'], want['panels']):
+        if len(p['cells']) != nb or len(w['cells']) != nb:
+            bad.append(f"{where} {w['label']}: {len(p['cells'])} cells vs {nb} buckets")
+            continue
         for j, (c, wc) in enumerate(zip(p['cells'], w['cells'])):
             if not near(num(c['value']), wc['value']) or c['count'] != wc['count'] or c['sources'] != wc['sources']:
                 bad.append(f"{where} {w['label']}[{j}]: {c} vs {wc}")
-        for f_p, f_w in (('mean', 'mean'), ('latest', 'latest'), ('latestMinusMean', 'diff')):
-            if not near(num(p[f_p]), w[f_w]):
+        ops = max([abs(float(x)) for x in (w['latest'], w['mean']) if x is not None] or [0.0])
+        for f_p, f_w, sc in (('mean', 'mean', 0.0), ('latest', 'latest', 0.0), ('latestMinusMean', 'diff', ops)):
+            if not near(num(p[f_p]), w[f_w], scale=sc):
                 bad.append(f"{where} {w['label']}.{f_p}: {p[f_p]} vs {w[f_w]}")
         if p['observed'] != w['observed'] or p['blank'] != w['blank']:
             bad.append(f"{where} {w['label']} observed/blank {p['observed']}/{p['blank']} vs {w['observed']}/{w['blank']}")
-    span = float(want['extent'][1] - want['extent'][0]) or 1.0
+    # exact arithmetic: a span of 2 x MAX_VALUE is not a float
+    span = Fraction(want['extent'][1] - want['extent'][0])
     for k in (0, 1):
         if not near(num(m['extent'][k]), want['extent'][k]):
             bad.append(f"{where} extent {m['extent']} vs {[float(x) for x in want['extent']]}")
-        if abs(num(m['domain'][k]) - float(want['domain'][k])) > 1e-9 * max(span, abs(float(want['domain'][k]))):
+        d = num(m['domain'][k])
+        if not isinstance(d, (int, float)) or not math.isfinite(d) or abs(Fraction(d) - want['domain'][k]) > Fraction(1, 10**9) * max(span, abs(Fraction(want['domain'][k]))):
             bad.append(f"{where} domain {m['domain']} vs {[float(x) for x in want['domain']]}")
     for f_p, f_w in (('excluded', 'excluded'), ('observedPoints', 'points'), ('completeness', 'completeness'), ('chronological', 'chronological')):
         if m[f_p] != want[f_w]:
             bad.append(f"{where} {f_p} {m[f_p]} vs {want[f_w]}")
     sh, ws = m['shares'], want['shares']
+    for name, n_want in (('totals', nb), ('periodReason', nb), ('shares', len(want['panels'])), ('meanShare', len(want['panels']))):
+        if len(sh[name]) != n_want:
+            bad.append(f"{where} shares.{name}: {len(sh[name])} entries vs {n_want}")
+    if any(len(row) != nb for row in sh['shares']):
+        bad.append(f"{where} shares rows of {[len(r) for r in sh['shares']][:4]} vs {nb}")
+    if m.get('rawNegative') != want['rawNegative'] or m.get('rawNonFinite') != want['rawNonFinite']:
+        bad.append(f"{where} raw negative/non-finite {m.get('rawNegative')}/{m.get('rawNonFinite')} vs {want['rawNegative']}/{want['rawNonFinite']}")
     if sh['state'] != ws['state'] or sh['periodReason'] != ws['reason'] or sh['validPeriods'] != ws['valid']:
         bad.append(f"{where} shares state/reasons {sh['state']} {sh['periodReason']} vs {ws['state']} {ws['reason']}")
     else:
@@ -186,10 +238,10 @@ def compare(prod, want, where='model'):
                 bad.append(f"{where} total[{j}] {t} vs {wt}")
         for i, (row, wrow) in enumerate(zip(sh['shares'], ws['shares'])):
             for j, (x, wx) in enumerate(zip(row, wrow)):
-                if not near(x, wx, rel=1e-12, abs_=1e-15):
+                if not near(x, wx):
                     bad.append(f"{where} share[{i}][{j}] {x} vs {wx}")
         for i, (x, wx) in enumerate(zip(sh['meanShare'], ws['meanShare'])):
-            if not near(x, wx, rel=1e-12, abs_=1e-15):
+            if not near(x, wx):
                 bad.append(f"{where} meanShare[{i}] {x} vs {wx}")
         if not near(sh['domain'][1], ws['hi']):
             bad.append(f"{where} share domain {sh['domain']} vs hi {float(ws['hi'])}")
@@ -243,7 +295,7 @@ ACT = """([i, type, mods]) => {
 }"""
 
 PANEL_POINTS = """() => Array.from(document.querySelectorAll('.st-cycle-panel, .st-cycle-row')).map(p => ({
-  label: p.getAttribute('aria-label'), h: (p.querySelector('svg') || {getAttribute: () => null}).getAttribute('height'),
+  label: (p.querySelector('.st-cycle-panel-select') || p).getAttribute('aria-label'), group: p.getAttribute('aria-label'), role: p.getAttribute('role'), h: (p.querySelector('svg') || {getAttribute: () => null}).getAttribute('height'),
   points: Array.from(p.querySelectorAll('.st-cycle-point')).map(c => [c.getAttribute('aria-label'), parseFloat(c.getAttribute('cy'))]),
   lines: Array.from(p.querySelectorAll('.st-cycle-line')).map(l => l.getAttribute('stroke')),
   figure: (p.querySelector('.st-cycle-panel-figure') || {}).textContent || null,
@@ -595,13 +647,14 @@ def b11(rig):
         check(abs(pts['Low']['500'] - pts['High']['500']) <= 0.11, f"{style}: 500 at y {pts['Low']['500']} (Low) vs {pts['High']['500']} (High)")
         check(pts['High']['900'] < pts['Low']['100'] - 10, f'{style}: shared scale not spanning both panels')
     p = rig.mount(fixture, obj('tableRows'), vp='wide')
-    check(any(s('Cycle_LegendB', '100', '900') == t for t in p['legend']), f"B legend {p['legend']}")
+    check(any(t.startswith(s('Cycle_LegendB', '100', '900')) and s('Cycle_Key_Scale') in t for t in p['legend']), f"B legend {p['legend']}")
     for name, vals in (('zeros', [0, 0, 0]), ('constant', [7, 7, 7]), ('mixed', [-50, 0, 80]), ('huge', ['@@MAX', '@@-MAX', 0])):
         f = fx([{'day': 'Mon', 'month': '@@date:' + MONTHS[k], 'v': v} for k, v in enumerate(vals)])
         r = build(f)
         check(r['ok'] and all(isinstance(x, (int, float)) for x in r['model']['domain']) and r['model']['domain'][0] < r['model']['domain'][1], f'{name}: domain {r}')
-        if name != 'huge':
-            agree(f, name)
+        # the panel mean is a number (0 for +-MAX, 0): a NaN or infinite mean fails here and in agree()
+        check(isinstance(r['model']['panels'][0]['mean'], (int, float)), f"{name}: mean {r['model']['panels'][0]['mean']!r}")
+        agree(f, name)
     return 'equal heights for 500 in A and B; zero/constant/mixed/±MAX domains finite and ordered'
 
 
@@ -685,7 +738,8 @@ def b15(rig):
     res = rig.act(pm[2][0], meta=True)
     check(res['select'][0]['multi'] is True, f'Meta not multi {res}')
     check(rig.probe()['marks'][pm[2][0]]['pressed'] == 'true', 'selected panel not aria-pressed')
-    ring = rig.page.evaluate('i => document.querySelectorAll(".st-cycle-root [role=button]")[i].style.outline', pm[2][0])
+    # the ring sits on the panel's group (RC2: the control is inside it)
+    ring = rig.page.evaluate('i => document.querySelectorAll(".st-cycle-root [role=button]")[i].closest(".st-cycle-panel, .st-cycle-row").style.outline', pm[2][0])
     check('solid' in ring and '2px' in ring, f'selected panel ring {ring!r}')
     rig.act(pm[0][0], 'focus')
     check(rig.act(pm[0][0], 'key', key='ArrowRight')['active'].startswith('Tue'), 'ArrowRight did not move to Tue')
@@ -695,6 +749,9 @@ def b15(rig):
     check(res['active'].startswith('Mon, ' + month_label(MONTHS[0])), f"ArrowDown -> {res['active']}")
     res = rig.act(pm[0][0], 'key', key='Enter')
     check(res['select'] and res['select'][0]['keys'] == ['t.day#0&t.month#0'], f'Enter on point {res}')
+    # the focused point shows its tooltip (RC1): the first Escape dismisses it, the second clears the selection
+    res = rig.act(pm[0][0], 'key', key='Escape')
+    check(res['cleared'] == 0, f'first Escape (tooltip up) cleared the selection {res}')
     res = rig.act(pm[0][0], 'key', key='Escape')
     check(res['cleared'] == 1 and res['active'].startswith('Mon:'), f'Escape {res}')
     res = rig.act(pm[0][0], 'key', key='ContextMenu')
@@ -814,7 +871,7 @@ def b19(rig):
 @case('B20', 'cert snapshot: capabilities top level unchanged, highlights false, privileges empty; preflight clean')
 def b20(rig):
     caps = json.loads((REPO / 'capabilities.json').read_text())
-    main_caps = json.loads(subprocess.run(['git', 'show', 'main:capabilities.json'], capture_output=True, text=True, cwd=REPO, check=True).stdout)
+    main_caps = json.loads(subprocess.run(['git', 'show', f'{BASE_SHA}:capabilities.json'], capture_output=True, text=True, cwd=REPO, check=True).stdout)
     for k in ('supportsHighlight', 'privileges', 'dataViewMappings', 'dataRoles', 'supportsKeyboardFocus', 'supportsLandingPage', 'supportsEmptyDataView', 'supportsMultiVisualSelection'):
         check(caps.get(k) == main_caps.get(k), f'{k} changed: {caps.get(k)!r} vs main {main_caps.get(k)!r}')
     check(caps.get('supportsHighlight') is False and caps.get('privileges') == [], 'highlights/privileges not false/empty')
@@ -931,7 +988,8 @@ def s26(rig):
         check(x['label'] == s('Cycle_PanelAria', w['label'], ref.fmt_int(w['mean']), last, ref.fmt_int(w['latest'])), f"aria {x['label']}")
         check(len(x['points']) == w['observed'], f"{w['label']} {len(x['points'])} points")
     axis = rig.page.evaluate('() => Array.from(document.querySelectorAll(".st-cycle-axis-label")).map(e => e.textContent)')
-    check(ref.fmt_int(want['extent'][1]) in axis and ref.fmt_int(want['extent'][0]) in axis, f'axis {axis[:4]}')
+    ticks = sorted({ref.fmt_int(t) for t in ref.axis_ticks(*want['extent'])})
+    check(sorted(set(axis)) == ticks, f'axis {sorted(set(axis))} vs round ticks inside the extent {ticks}')
     return f"7 panels exact; axis {sorted(set(axis))}"
 
 
@@ -944,7 +1002,7 @@ def s27(rig):
     healthy(p)
     for x, w in zip(rig.panels(), want['panels']):
         d = w['diff']
-        diff = DASH if d is None else ('+' if d > 0 else '−' if d < 0 else '') + ref.fmt_int(abs(d))
+        diff = DASH if d is None else ('+' if d > 0 else MINUS if d < 0 else '') + ref.fmt_int(abs(d))
         expect = [ref.fmt_int(w['mean']), DASH if w['latest'] is None else ref.fmt_int(w['latest']), diff]
         check(x['cells'] == expect, f"{w['label']}: {x['cells']} vs {expect}")
     heads = rig.page.evaluate('() => Array.from(document.querySelectorAll(".st-cycle-rows-hcell")).map(e => e.textContent)')
@@ -1016,9 +1074,9 @@ def s30(rig):
     check(p['empty'] == s('Cycle_Share_NeedsSum') and p['persist'] == 0, f"mean {p['empty']!r} persist {p['persist']}")
     p = rig.mount(gaps, obj('shareOfMonthBars'))
     healthy(p)
-    check(s('Cycle_Notice_Periods', 2, 10) in (p['notice'] or ''), f"periods notice {p['notice']!r}")
+    check(s('Cycle_Notice_NotShared', f'{month_label(MONTHS[4])}, {month_label(MONTHS[9])}') in (p['notice'] or ''), f"periods notice {p['notice']!r}")
     sup = rig.page.evaluate('() => document.querySelectorAll(".st-cycle-suppressed").length')
-    check(sup == 2 * 7, f'{sup} suppressed ticks, want 14 (2 periods x 7 panels)')
+    check(sup == 2 * 7, f'{sup} suppressed stubs, want 14 (2 periods x 7 panels)')
     return 'incomplete/zero/overflow reasons exact; negative and Mean diagnostics without persist; 14 suppressed ticks'
 
 
@@ -1104,8 +1162,465 @@ def s34(rig):
     plan = (REPO / 'docs' / 'test_plan.md').read_text()
     ids = [cid for cid, _, _ in CASES]
     missing = [cid for cid in ids if cid not in plan]
-    check(len(ids) == 34 and not missing, f'{len(ids)} cases; not in docs/test_plan.md: {missing}')
-    return f'{len(enum)} styles = 3 renderers; {len(used)} Cycle strings shipped; 34 ids in docs/test_plan.md'
+    check(len(ids) == len(set(ids)) == N_CASES and not missing, f'{len(ids)} cases (want {N_CASES}); not in docs/test_plan.md: {missing}')
+    return f'{len(enum)} styles = 3 renderers; {len(used)} Cycle strings shipped; {len(ids)} ids in docs/test_plan.md'
+
+# ─── R: fix round 1 (Codex review 2026-11-15) ───────────────────────
+# Every fixture below is written as literals. RA numerics/model, RB layout, RC interaction, RD the oracle.
+
+def mon(values, day='Mon'):
+    """One panel, one bucket per value (Jan, Feb, ...)."""
+    return [{'day': day, 'month': '@@date:' + MONTHS[k], 'v': v} for k, v in enumerate(values)]
+
+
+def same_bucket(values, day='Mon', month=0):
+    """Every value in ONE (panel, bucket) cell: the duplicate-aggregation path."""
+    return [{'day': day, 'month': '@@date:' + MONTHS[month], 'v': v} for v in values]
+
+
+B_GEOM = """() => Array.from(document.querySelectorAll('.st-cycle-row')).map(row => {
+  const box = e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
+  const lab = row.querySelector('.st-cycle-row-label');
+  const svg = row.querySelector('.st-cycle-row-spark svg');
+  const pts = Array.from(row.querySelectorAll('.st-cycle-point')).map(box);
+  return { row: box(row), stacked: row.classList.contains('st-cycle-row-stacked'),
+    label: lab ? Object.assign(box(lab), { sw: lab.scrollWidth, cw: lab.clientWidth, text: lab.textContent }) : null,
+    values: Array.from(row.querySelectorAll('.st-cycle-row-value')).map(v => Object.assign(box(v), { text: v.textContent, sw: v.scrollWidth, cw: v.clientWidth })),
+    svg: svg ? Object.assign(box(svg), { attrH: parseFloat(svg.getAttribute('height')) }) : null, pts,
+    contentH: row.clientHeight - parseFloat(getComputedStyle(row).paddingTop) - parseFloat(getComputedStyle(row).paddingBottom) };
+})"""
+
+TEXT_BOX = """sel => Array.from(document.querySelectorAll(sel)).map(e => { const cs = getComputedStyle(e); const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3;
+  return { text: e.textContent, title: e.title, aria: e.getAttribute('aria-label'), h: e.clientHeight, sh: e.scrollHeight, sw: e.scrollWidth, cw: e.clientWidth,
+    lines: Math.round(e.clientHeight / lh), lh, ws: cs.whiteSpace, to: cs.textOverflow, tt: cs.textTransform, ls: cs.letterSpacing, fs: cs.fontSize }; })"""
+
+
+@case('RA1', 'aggregation: [MAX,-MAX,0] mean 0; same-bucket Mean [MAX,-MAX] is 0 not overflow; Sum [1e16,1,-1e16] is 1; B never prints infinity')
+def ra1(rig):
+    MAX = 1.7976931348623157e308
+    r = build(fx(mon(['@@MAX', '@@-MAX', 0])))
+    check(r['ok'] and r['model']['panels'][0]['mean'] == 0, f"[MAX,-MAX,0] mean {r['model']['panels'][0]['mean'] if r['ok'] else r}")
+    agree(fx(mon(['@@MAX', '@@-MAX', 0])), 'max-cancel')
+    r = build(fx(same_bucket(['@@MAX', '@@-MAX'])), bucketAggregation='mean')
+    check(r['ok'] and r['model']['panels'][0]['cells'][0]['value'] == 0, f"Mean [MAX,-MAX] -> {r.get('diagnostic') or r['model']['panels'][0]['cells'][0]}")
+    r = build(fx(same_bucket([1e16, 1, -1e16])))
+    check(r['ok'] and r['model']['panels'][0]['cells'][0]['value'] == 1, f"Sum [1e16,1,-1e16] -> {r['model']['panels'][0]['cells'][0]['value'] if r['ok'] else r}")
+    agree(fx(same_bucket([1e16, 1, -1e16])), 'compensated')
+    r = build(fx(same_bucket(['@@MAX', '@@MAX'])), bucketAggregation='mean')
+    check(r['ok'] and r['model']['panels'][0]['cells'][0]['value'] == MAX, f"Mean [MAX,MAX] -> {r.get('diagnostic')}")
+    r = build(fx(same_bucket(['@@MAX', '@@MAX'])))
+    check(not r['ok'] and r['diagnostic'] == 'overflow', f"Sum [MAX,MAX] (a true overflow) -> {r.get('diagnostic') or 'ok'}")
+    p = rig.mount(fx(mon([1e308, -1e308])), obj('tableRows'), vp='wide')
+    healthy(p)
+    cells = rig.panels()[0]['cells']
+    check(cells[0] == '0' and not any('∞' in c or 'Infinity' in c for c in cells), f'B cells {[c[:12] for c in cells]}')
+    check(cells[1].startswith(MINUS) and cells[2].startswith(MINUS), f'latest/diff not negative with U+2212: {[c[:6] for c in cells]}')
+    return 'means 0 / 0 / exact 1; Mean of [MAX,MAX] = MAX; only Sum [MAX,MAX] overflows; B avg 0, no infinity'
+
+
+@case('RA2', 'scaleTo / domain at the float edges: (0,[-1e308,1e308]) -> 50, 5e307 -> 25; constant MAX and subnormal draw mid-panel')
+def ra2(rig):
+    D = [-1e308, 1e308]
+    got = pure([{'fn': 'scaleTo', 'args': [0, D, 100, 0]}, {'fn': 'scaleTo', 'args': [5e307, D, 100, 0]},
+                {'fn': 'scaleTo', 'args': [-5e307, D, 100, 0]}, {'fn': 'scaleTo', 'args': [7, [0, 10], 100, 0]}])
+    check(got == [50, 25, 75, 30], f'scaleTo {got} want [50, 25, 75, 30]')
+    for name, vals in (('MAX', ['@@MAX']), ('subnormal', [5e-324]), ('-MAX', ['@@-MAX'])):
+        dom = pure([{'fn': 'quantityDomain', 'args': [vals]}])[0]
+        mid = pure([{'fn': 'scaleTo', 'args': [vals[0], dom, 100, 0]}])[0]
+        check(mid == 50, f'constant {name}: domain {dom} puts the value at {mid}, want 50 (mid-panel)')
+        agree(fx(mon(vals * 3)), f'constant-{name}')
+    p = rig.mount(fx(mon([-1e308, 0, 1e308])), obj(), vp='wide')
+    healthy(p)
+    x = rig.panels()[0]
+    ys = {lab.rsplit(': ', 1)[1][:2]: cy for lab, cy in x['points']}
+    h = float(x['h'])
+    zero = [cy for lab, cy in x['points'] if lab.endswith(': 0')][0]
+    check(abs(zero - h / 2) <= 0.6, f'0 drawn at y {zero} in a {h}px plot, want mid {h / 2} (points {ys})')
+    return f'scaleTo exact; constants mid-panel; rendered 0 at y {zero} of {h}'
+
+
+@case('RA3', 'C raw-input contract: a negative reading inside a Sum and an infinite reading both refuse C; A/B unchanged')
+def ra3(rig):
+    neg = fx([{'day': 'Mon', 'month': '@@date:' + MONTHS[0], 'v': -10}, {'day': 'Mon', 'month': '@@date:' + MONTHS[0], 'v': 20},
+              {'day': 'Tue', 'month': '@@date:' + MONTHS[0], 'v': 10}])
+    prod, _ = agree(neg, 'raw-negative')
+    check(prod['model']['shares']['state'] == 'negative' and prod['model']['panels'][0]['cells'][0]['value'] == 10, f"state {prod['model']['shares']['state']}")
+    p = rig.mount(neg, obj('shareOfMonthBars'))
+    healthy(p, drawn=False)
+    check(p['empty'] == s('Cycle_Share_Negative'), f'negative raw reading: {p["empty"]!r} (was 50%/50%)')
+    inf = fx([{'day': 'Mon', 'month': '@@date:' + MONTHS[0], 'v': 5}, {'day': 'Tue', 'month': '@@date:' + MONTHS[0], 'v': 5},
+              {'day': 'Tue', 'month': '@@date:' + MONTHS[0], 'v': '@@Inf'}])
+    prod, _ = agree(inf, 'raw-infinite')
+    check(prod['model']['shares']['state'] == 'nonFinite' and prod['model']['excluded'] == 1, f"state {prod['model']['shares']['state']}")
+    p = rig.mount(inf, obj('shareOfMonthBars'))
+    healthy(p, drawn=False)
+    check(p['empty'] == s('Cycle_Share_NonFinite', 1), f'infinite raw reading: {p["empty"]!r}')
+    for style in ('weekdayPanels', 'tableRows'):
+        p = rig.mount(inf, obj(style))
+        healthy(p)
+        check(s('Cycle_Notice_Excluded', 1) in (p['notice'] or ''), f'{style} notice {p["notice"]!r}')
+    return 'negative and infinite raw readings refuse C with their own messages; A and B draw with the excluded notice'
+
+
+@case('RA4', 'non-additive measure: a percentage format refuses C with its own message; A and B draw')
+def ra4(rig):
+    pct = fx(mon([0.2, 0.3]) + mon([0.4, 0.1], day='Tue'), value_format='0.0%')
+    prod, _ = agree(pct, 'percent')
+    check(prod['model']['shares']['state'] == 'nonAdditive', f"state {prod['model']['shares']['state']}")
+    p = rig.mount(pct, obj('shareOfMonthBars'))
+    healthy(p, drawn=False)
+    check(p['empty'] == s('Cycle_Share_Percent'), f'{p["empty"]!r}')
+    check(STR['Cycle_Share_Percent'].startswith('Share-of-month bars need an additive measure; this measure is a percentage.'), STR['Cycle_Share_Percent'])
+    for style in ('weekdayPanels', 'tableRows'):
+        healthy(rig.mount(pct, obj(style)))
+    quoted = fx(mon([2, 3]), value_format='0 "%"')
+    check(build(quoted)['model']['shares']['state'] == 'ok', 'a quoted "%" literal is not a percentage format')
+    return 'percent C refused with the stated sentence; A and B draw; a quoted % literal is not a percentage'
+
+
+@case('RA5', 'C denominator overflow: its own message when no period totals; mixed periods draw and name the overflowing one')
+def ra5(rig):
+    big = fx([{'day': d, 'month': '@@date:' + m, 'v': 1e308} for m in MONTHS[:2] for d in ('Mon', 'Tue')])
+    prod, _ = agree(big, 'all-overflow')
+    check(prod['model']['shares']['state'] == 'overflow', f"state {prod['model']['shares']['state']}")
+    p = rig.mount(big, obj('shareOfMonthBars'))
+    healthy(p, drawn=False)
+    check(p['empty'] == s('Cycle_Share_Overflow'), f'{p["empty"]!r}')
+    mixed = fx([{'day': 'Mon', 'month': '@@date:' + MONTHS[0], 'v': 1e308}, {'day': 'Tue', 'month': '@@date:' + MONTHS[0], 'v': 1e308},
+                {'day': 'Mon', 'month': '@@date:' + MONTHS[1], 'v': 1}, {'day': 'Tue', 'month': '@@date:' + MONTHS[1], 'v': 3}])
+    prod, _ = agree(mixed, 'mixed-overflow')
+    check(prod['model']['shares']['periodReason'] == ['overflow', 'ok'], f"reasons {prod['model']['shares']['periodReason']}")
+    p = rig.mount(mixed, obj('shareOfMonthBars'), vp='wide')
+    healthy(p)
+    check(s('Cycle_Notice_TooLarge', month_label(MONTHS[0])) in (p['notice'] or ''), f'notice {p["notice"]!r}')
+    check(s('Cycle_Notice_NotShared', month_label(MONTHS[0])) not in (p['notice'] or ''), 'overflow period also listed as missing/zero')
+    figs = [x['figure'] for x in rig.panels()]
+    check(figs == ['25.0%', '75.0%'], f'figures {figs}')
+    return 'all-overflow -> own message; mixed -> Feb drawn 25%/75%, Jan named as too large'
+
+
+@case('RA6', 'C with gaps: figure from the latest complete period, labelled; that bar highlighted; dashed stubs; capped period list')
+def ra6(rig):
+    gaps = fx(weekday_rows(skip={(0, 9), (3, 4)}))
+    want = ref_model(gaps)
+    p = rig.mount(gaps, obj('shareOfMonthBars'), vp='wide')
+    healthy(p)
+    sep = date.fromisoformat(MONTHS[8]).strftime('%b')
+    shown = rig.panels()
+    for i, x in enumerate(shown):
+        expect = s('Cycle_FigureAt', ref.fmt_pct1(want['shares']['shares'][i][8]), sep)
+        check(x['figure'] == expect, f"{x['rowLabel']} figure {x['figure']!r} want {expect!r}")
+    geo = rig.page.evaluate("""() => Array.from(document.querySelectorAll('.st-cycle-panel')).map(p => ({
+      bars: Array.from(p.querySelectorAll('.st-cycle-bar')).map(b => b.classList.contains('st-cycle-bar-figure')),
+      stubs: Array.from(p.querySelectorAll('.st-cycle-suppressed')).map(e => ({ tag: e.tagName, h: parseFloat(e.getAttribute('height') || '0'),
+        dash: e.getAttribute('stroke-dasharray'), stroke: e.getAttribute('stroke'), fill: e.getAttribute('fill') })) }))""")
+    for g in geo:
+        check(g['bars'].count(True) == 1 and g['bars'].index(True) == 7, f'figure bar index {g["bars"]} (want bar 8 of 8 drawn = period Sep)')
+        check(len(g['stubs']) == 2 and all(st['tag'] == 'rect' and st['h'] >= 6 and st['dash'] and st['stroke'] and st['fill'] == 'none' for st in g['stubs']), f'stubs {g["stubs"]}')
+    check(s('Cycle_Notice_NotShared', f'{month_label(MONTHS[4])}, {month_label(MONTHS[9])}') in (p['notice'] or ''), f'notice {p["notice"]!r}')
+    check(any(s('Cycle_LegendC', month_label(MONTHS[0]), month_label(MONTHS[9]), month_label(MONTHS[8])) in t or
+              s('Cycle_LegendCShort', month_label(MONTHS[8])) in t for t in p['legend']), f'legend names the figure period: {p["legend"]}')
+    many = fx(weekday_rows(skip={(0, 1), (0, 3), (0, 5), (0, 7), (0, 9)}))
+    p = rig.mount(many, obj('shareOfMonthBars'), vp='wide')
+    healthy(p)
+    names = ', '.join(month_label(MONTHS[k]) for k in (1, 3, 5))
+    check(s('Cycle_Notice_NotShared', f"{names} {s('Cycle_ListMore', 2)}") in (p['notice'] or ''), f'capped list {p["notice"]!r}')
+    return f'7 figures "x% · {sep}", figure bar = Sep, 14 dashed stubs, list capped at 3 "+2 more"'
+
+
+A7_ROWS = [{'day': f'D{i % 7}', 'month': f'B{i // 7:05d}', 'v': 1 + (i * 7919) % 97} for i in range(19999)]
+
+
+@case('RA7', 'point limit: above the interactive-node cap the lines keep every point, point nodes are not built, a notice says so')
+def ra7(rig):
+    f = text_bucket_fx(A7_ROWS)
+    for style in ('weekdayPanels', 'tableRows', 'shareOfMonthBars'):
+        p = rig.mount(f, obj(style), vp='wide')
+        healthy(p)
+        nodes = rig.page.evaluate("() => document.querySelectorAll('.st-cycle-point').length")
+        check(nodes == 0, f'{style}: {nodes} point nodes above the cap')
+        check(s('Cycle_Notice_PointCap', '19,999', '2,000') in (p['notice'] or ''), f'{style} notice {p["notice"]!r}')
+        if style != 'shareOfMonthBars':
+            segs = rig.page.evaluate("() => { const d = document.querySelector('.st-cycle-line').getAttribute('d'); return (d.match(/[ML]/g) || []).length; }")
+            check(segs == 2857, f'{style}: first line has {segs} vertices, want 2857 (every observation)')
+        else:
+            bars = rig.page.evaluate("() => document.querySelector('.st-cycle-panel').querySelectorAll('.st-cycle-bar').length")
+            check(bars == 2857, f'C first panel {bars} bars, want 2857')
+        res = rig.act(panel_marks(p)[0][0])
+        check(res['select'] and len(res['select'][0]['keys']) == 2857, f'{style}: panel select still works ({len(res["select"][0]["keys"]) if res["select"] else 0} ids)')
+    p = rig.mount(fixtures()['weekday'], obj())
+    check(len(point_marks(p)) == 70 and not (p['notice'] or '').count(s('Cycle_Notice_PointCap', '70', '2,000')), 'below the cap every point is a node')
+    return 'all three styles: 0 point nodes, every vertex/bar drawn, cap notice, panel select 2857 ids; 70 nodes below the cap'
+
+
+@case('RA8', 'transient no-DataView update after a Cycle render: Cycle empty state; first load and Table keep the main empty state')
+def ra8(rig):
+    fixture = fixtures()['weekday']
+    p = rig.mount(fixture, obj())
+    healthy(p)
+    p = rig.update(noDataView=True)
+    check(p['empty'] == s('Cycle_Empty_NoData') and not p['cycle'] and p['tables'] == 0, f'after Cycle: {p["empty"]!r}')
+    check(p['finished'] == p['started'], f"events {p['started']}/{p['finished']}")
+    p = rig.update(noDataView=False)
+    healthy(p)
+    p = rig.mount(fixture, obj(), noDataView=True)
+    check(p['empty'] == STR['Visual_Empty_DropFields'], f'first load: {p["empty"]!r}')
+    p = rig.mount(fixture, {})
+    p = rig.update(noDataView=True)
+    check(p['empty'] == STR['Visual_Empty_DropFields'], f'after Table: {p["empty"]!r}')
+    return 'Cycle -> no data -> Cycle empty state -> restored; first load and Table keep Visual_Empty_DropFields'
+
+
+@case('RA9', 'Cycle title size is clamped to 8..40 px')
+def ra9(rig):
+    out = {}
+    for size, want in ((200, '40px'), (2, '8px'), (18, '18px')):
+        rig.mount(fixtures()['weekday'], dict(obj(), titleSettings={'showTitle': True, 'titleText': 'Sessions by weekday', 'titleFontSize': size}))
+        got = rig.page.evaluate("() => (document.querySelector('.st-cycle-title') || {style: {}}).style.fontSize")
+        check(got == want, f'title {size} -> {got!r}, want {want}')
+        out[size] = got
+    return f'clamped {out}'
+
+
+@case('RB1', 'B at 240x280, font 12, 1,234,567,890 / 2,000,000,000: stacked rows, label / stats / spark apart, nothing clipped')
+def rb1(rig):
+    rows = []
+    for d in ('Mon', 'Tue', 'Wed'):
+        rows += mon([1234567890, 2000000000], day=d)
+    p = rig.mount(fx(rows), dict(obj('tableRows'), tableSettings={'fontSize': 12}), vp=(240, 280))
+    healthy(p)
+    r = rig.page.evaluate(OVERLAP_JS)
+    check(not r['problems'], f'overlap {r["problems"][:3]}')
+    for g in rig.page.evaluate(B_GEOM):
+        check(g['stacked'], 'row not stacked at 240px')
+        lab, vals, svg = g['label'], g['values'], g['svg']
+        check(lab['w'] >= 30 and lab['sw'] <= lab['cw'] + 1, f'label collapsed/clipped {lab}')
+        for v in vals:
+            check(v['sw'] <= v['cw'] + 1 and v['l'] >= g['row']['l'] - 0.5 and v['r'] <= g['row']['r'] + 0.5, f'value {v["text"]} clipped {v}')
+        check(lab['b'] <= min(v['t'] for v in vals) + 0.5, 'label and stats share a line')
+        check(max(v['b'] for v in vals) <= svg['t'] + 0.5, 'stats and spark share a line')
+        # the last observation's centre (its hit circle may overhang by its radius) lies inside the spark
+        check(all(svg['l'] - 0.5 <= (pt['l'] + pt['r']) / 2 <= svg['r'] + 0.5 and svg['t'] - 0.5 <= (pt['t'] + pt['b']) / 2 <= svg['b'] + 0.5 for pt in g['pts'][-1:]), f'last point off the spark {g["pts"][-1:]} vs {svg}')
+    return '3 stacked rows: label, stats, spark on separate lines; no clipping; last point inside'
+
+
+@case('RB2', 'B spark uses the row height (side by side and stacked)')
+def rb2(rig):
+    for vp in ('wide', (300, 520)):
+        p = rig.mount(fixtures()['weekday'], obj('tableRows'), vp=vp)
+        healthy(p)
+        for g in rig.page.evaluate(B_GEOM):
+            free = g['contentH'] - (0 if not g['stacked'] else (g['label']['h'] + max(v['h'] for v in g['values']) + 4))
+            check(g['svg']['attrH'] >= free - 6, f'{vp}: spark {g["svg"]["attrH"]}px in {free:.0f}px free (row {g["contentH"]:.0f})')
+    # few rows: the rows share the body height, so one row's spark is not capped at a fixed row height
+    for vp in ((360, 300), (240, 280)):
+        p = rig.mount(fx(mon([1234567890, 2000000000], day='Panel A')), obj('tableRows'), vp=vp)
+        healthy(p)
+        body = rig.page.evaluate("() => document.querySelector('.st-cycle-rows-body').clientHeight")
+        g = rig.page.evaluate(B_GEOM)[0]
+        check(g['row']['h'] >= body - 2 and g['svg']['attrH'] >= 0.5 * body, f'{vp}: one row {g["row"]["h"]:.0f}px, spark {g["svg"]["attrH"]}px in a {body}px body')
+    return 'spark height within 6px of the free row height at wide and stacked; a lone row fills the body'
+
+
+@case('RB3', 'key line and notice wrap to two lines, never an ellipsis; the date span drops first; B8 scale wording survives')
+def rb3(rig):
+    scale = s('Cycle_Key_Scale')
+    out = []
+    for style, vp in (('weekdayPanels', 'wide'), ('weekdayPanels', (360, 420)), ('weekdayPanels', (240, 420)), ('shareOfMonthBars', (240, 420)), ('tableRows', (240, 420))):
+        f = dict(fixtures()['last-measure'])
+        f['rows'] = f['rows'] + [{'day': 'Mon', 'month': '@@date:' + MONTHS[0], 'v': 'n/a'}]
+        p = rig.mount(f, obj(style), vp=vp, viewMode=1)
+        healthy(p)
+        for sel in ('.st-cycle-legend', '.st-cycle-notice-item'):
+            for t in rig.page.evaluate(TEXT_BOX, sel):
+                check(t['ws'] != 'nowrap' and t['sh'] <= t['h'] + 1, f'{style}/{vp} {sel} clipped: {t}')
+                check(not t['text'].endswith('…'), f'{style}/{vp} {sel} ellipsis')
+                if sel == '.st-cycle-notice-item':
+                    check(t['lines'] <= 2, f'{style}/{vp} notice {t["lines"]} lines')
+        keys = rig.page.evaluate(TEXT_BOX, '.st-cycle-legend')
+        text = ' '.join(k['text'] for k in keys)
+        if style == 'shareOfMonthBars':
+            check(scale not in text, f'C carries the data-range wording: {text!r}')
+            check(s('Cycle_LegendCShort', month_label(MONTHS[-1])) in text or s('Cycle_LegendC', month_label(MONTHS[0]), month_label(MONTHS[-1]), month_label(MONTHS[-1])) in text, f'C key {text!r}')
+        else:
+            check(scale in text, f'{style}/{vp}: data-range wording missing from {text!r}')
+        if style == 'weekdayPanels':
+            full, short = s('Cycle_LegendA', month_label(MONTHS[0]), month_label(MONTHS[-1])), s('Cycle_LegendAShort', month_label(MONTHS[-1]))
+            check(text in (f'{full} · {scale}', f'{short} · {scale}'), f'A key {text!r}')
+            check(keys[0]['lines'] <= 2 or text.startswith(short), f'A key {keys[0]["lines"]} lines with the span kept')
+            out.append(f"{vp}:{'full' if text.startswith(full) else 'short'}/{keys[0]['lines']}l")
+    return 'no clipping or ellipsis; ' + ', '.join(out) + '; scale wording on A/B only'
+
+
+@case('RB4', 'many narrow panels (A and C): the plot area, not the panel, holds the minimum')
+def rb4(rig):
+    for style in ('weekdayPanels', 'shareOfMonthBars'):
+        for font in (12, 20):
+            p = rig.mount(fixtures()['many-panels'], dict(obj(style), tableSettings={'fontSize': font}), vp=(360, 300))
+            healthy(p)
+            hs = rig.page.evaluate("() => Array.from(document.querySelectorAll('.st-cycle-panel svg')).map(s => [parseFloat(s.getAttribute('width')), parseFloat(s.getAttribute('height'))])")
+            minh = max(40, font * 3.4)
+            check(all(h >= minh - 0.5 and w >= 40 for w, h in hs), f'{style}/{font}: plot sizes {sorted(set(map(tuple, hs)))[:3]} (min {minh}x40)')
+    return 'every plot >= max(40, 3.4 x font) high and >= 40 wide'
+
+
+@case('RB5', 'long panel labels wrap to two lines; chrome makes room; full label in title and the group label')
+def rb5(rig):
+    full = 'Monday: inbound support and returns desk'
+    for style in ('weekdayPanels', 'shareOfMonthBars'):
+        p = rig.mount(fixtures()['long-labels'], obj(style), vp='wide')
+        healthy(p)
+        r = rig.page.evaluate(OVERLAP_JS)
+        check(not r['problems'], f'{style} overlap {r["problems"][:3]}')
+        labs = rig.page.evaluate(TEXT_BOX, '.st-cycle-panel-label')
+        mon_lab = next(t for t in labs if t['text'] == full)
+        check(mon_lab['lines'] == 2 and mon_lab['ws'] != 'nowrap', f'{style}: Monday label {mon_lab}')
+        check(mon_lab['title'] == full, 'title is not the full label')
+        groups = [x['group'] for x in rig.panels()]
+        check(groups[0] == full, f'group label {groups[0]!r}')
+    return 'Monday label on two lines in A and C, title and group label carry the full text, no overlap'
+
+
+@case('RB6', 'last-measure notice only in edit mode, with the stated wording')
+def rb6(rig):
+    f = fixtures()['last-measure']
+    seen = {}
+    for vm in (None, 0, 1, 2):
+        extra = {} if vm is None else {'viewMode': vm}
+        p = rig.mount(f, obj(), **extra)
+        healthy(p)
+        seen[vm] = s('Cycle_Notice_LastMeasure', 'Sessions') in (p['notice'] or '')
+    check(STR['Cycle_Notice_LastMeasure'] == 'Showing {0} (last measure). Add a field to Sparkline Value to choose.', STR['Cycle_Notice_LastMeasure'])
+    check(seen == {None: False, 0: False, 1: True, 2: True}, f'notice by viewMode {seen}')
+    return f'notice shown by viewMode {seen}'
+
+
+@case('RB7', 'polish: balanced grid; round axis and C top; U+2212; "+5.0 pts"; C negative recovery; rows n of N; uppercase header')
+def rb7(rig):
+    p = rig.mount(fixtures()['weekday'], obj(), vp='narrow')
+    healthy(p)
+    tops = rig.page.evaluate("() => Array.from(document.querySelectorAll('.st-cycle-panel')).map(p => Math.round(p.getBoundingClientRect().top))")
+    counts = [tops.count(t) for t in sorted(set(tops))]
+    check(counts == [4, 3], f'7 panels narrow: rows {counts}, want [4, 3]')
+    want = ref_model(fixtures()['weekday'])
+    p = rig.mount(fixtures()['weekday'], obj('shareOfMonthBars'), vp='wide')
+    axis = rig.page.evaluate('() => Array.from(new Set(Array.from(document.querySelectorAll(".st-cycle-axis-label")).map(e => e.textContent)))')
+    top = ref.fmt_pct1(ref.share_top(want['shares']['hi']))
+    check(sorted(axis) == sorted([top, '0.0%']), f'C axis {axis} want top {top}')
+    neg = fixtures()['mixed-sign']
+    p = rig.mount(neg, obj(), vp='wide')
+    healthy(p)
+    texts = rig.page.evaluate("() => Array.from(document.querySelectorAll('.st-cycle-root *')).filter(e => e.children.length === 0).map(e => e.textContent).concat(Array.from(document.querySelectorAll('.st-cycle-root [aria-label]')).map(e => e.getAttribute('aria-label')))")
+    hyphen = [t for t in texts if re.search(r'(^|[\s(:])-\d', t)]
+    check(not hyphen and any(MINUS in t for t in texts), f'hyphen-minus in {hyphen[:3]}')
+    pts = fx(mon([0.10, 0.20]) + mon([0.30, 0.20], day='Tue'), value_format='0.0%')
+    p = rig.mount(pts, obj('tableRows'), vp='wide')
+    cells = [x['cells'] for x in rig.panels()]
+    check(cells[0][2] == '+' + s('Cycle_Pts', '5.0') and cells[1][2] == MINUS + s('Cycle_Pts', '5.0'), f'percent deltas {cells}')
+    check('Switch Style to Weekday panels or Table rows, or filter out negative values' in STR['Cycle_Share_Negative'], STR['Cycle_Share_Negative'])
+    p = rig.mount(fixtures()['many-panels'], obj('tableRows'), vp=(360, 300))
+    cue = rig.page.evaluate("() => (document.querySelector('.st-cycle-rows-cue') || {}).textContent || null")
+    m = re.fullmatch(re.escape(s('Cycle_RowsCue', 1, 'N', 30)).replace('N', r'(\d+)'), cue or '')
+    check(m and 1 < int(m.group(1)) < 30, f'rows cue {cue!r}')
+    cue2 = rig.page.evaluate("""async () => { const b = document.querySelector('.st-cycle-rows-body'); b.scrollTop = b.scrollHeight; b.dispatchEvent(new Event('scroll'));
+      await new Promise(r => requestAnimationFrame(r)); return document.querySelector('.st-cycle-rows-cue').textContent; }""")
+    check(cue2.endswith(s('Cycle_RowsCue', 'X', 30, 30).split('X', 1)[1]), f'cue after scroll {cue2!r}')
+    hc = rig.page.evaluate(TEXT_BOX, '.st-cycle-rows-hcell')[0]
+    check(hc['tt'] == 'uppercase' and hc['ls'] not in ('normal', '0px'), f'header {hc["tt"]} {hc["ls"]}')
+    return f'rows {counts}; C top {top}; U+2212 only; pts deltas; cue {cue!r} -> {cue2!r}; header uppercase {hc["ls"]}'
+
+
+KEY_JS = """([sel, key]) => { const e = document.querySelector(sel); e.focus(); let reached = false;
+  const outer = ev => { reached = true; }; document.addEventListener('keydown', outer);
+  const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(ev);
+  document.removeEventListener('keydown', outer); return { prevented: ev.defaultPrevented, propagated: reached }; }"""
+
+
+@case('RC1', 'focus on a point shows its tooltip, blur hides it; Escape is consumed only when it dismisses a tooltip or a selection')
+def rc1(rig):
+    p = rig.mount(fixtures()['weekday'], obj())
+    healthy(p)
+    r = rig.page.evaluate("""() => { const rc = ST.instances.host.receipts; const pts = document.querySelectorAll('.st-cycle-point');
+      const t0 = rc.tooltipShows.length, h0 = rc.tooltipHides; pts[0].focus();
+      const shown = rc.tooltipShows.slice(t0).map(t => t.items); const afterFocus = rc.tooltipHides - h0; pts[0].blur();
+      return { shown, afterFocus, hid: rc.tooltipHides - h0 - afterFocus }; }""")
+    check(len(r['shown']) == 1 and dict(r['shown'][0]).get('Month') == month_label(MONTHS[0]) and r['hid'] >= 1, f'focus/blur tooltip {r}')
+    rig.page.evaluate("() => document.querySelectorAll('.st-cycle-point')[0].focus()")
+    e1 = rig.page.evaluate(KEY_JS, ['.st-cycle-point', 'Escape'])
+    check(e1['prevented'] and not e1['propagated'], f'Escape with a tooltip up: {e1}')
+    e2 = rig.page.evaluate(KEY_JS, ['.st-cycle-point', 'Escape'])
+    check(not e2['prevented'] and e2['propagated'], f'Escape with nothing to dismiss must propagate: {e2}')
+    rig.act(panel_marks(p)[1][0])
+    e3 = rig.page.evaluate(KEY_JS, ['.st-cycle-panel-select, .st-cycle-row-label[role=button]', 'Escape'])
+    clears = rig.page.evaluate('() => ST.instances.host.receipts.clearCalls')
+    check(e3['prevented'] and clears >= 1, f'Escape with a selection: {e3}, clears {clears}')
+    return f'focus shows / blur hides; Escape consumed {e1["prevented"]}, then propagates {e2["propagated"]}; with selection consumed'
+
+
+@case('RC2', 'labelled non-interactive panel group, separate panel control and point controls, no button in a button; menu identity')
+def rc2(rig):
+    for style in STYLES:
+        p = rig.mount(fixtures()['weekday'], obj(style))
+        healthy(p)
+        r = rig.page.evaluate("""() => ({ nested: document.querySelectorAll('.st-cycle-root [role=button] [role=button], .st-cycle-root [role=button] [tabindex]').length,
+          groups: Array.from(document.querySelectorAll('.st-cycle-panel, .st-cycle-row')).map(g => [g.getAttribute('role'), g.getAttribute('aria-label'), g.hasAttribute('tabindex'),
+            g.querySelectorAll(':scope [role=button]:not(.st-cycle-point)').length]) })""")
+        check(r['nested'] == 0, f'{style}: {r["nested"]} controls nested inside a button')
+        check(all(g[0] == 'group' and g[1] and not g[2] and g[3] == 1 for g in r['groups']), f'{style}: groups {r["groups"][:2]}')
+    single = fx([{'day': d, 'month': '@@date:' + MONTHS[0], 'v': 10 + i} for i, d in enumerate(WEEKDAYS)])
+    p = rig.mount(single, obj())
+    res = rig.act(panel_marks(p)[2][0], 'contextmenu')
+    check(res['menu'] and res['menu'][0]['keys'] == ['t.day#2'], f'single-row panel menu {res["menu"]}')
+    p = rig.mount(fixtures()['weekday'], obj())
+    res = rig.act(panel_marks(p)[2][0], 'contextmenu')
+    check(res['menu'] and res['menu'][0]['empty'], f'multi-row panel menu {res["menu"]}')
+    return 'A/B/C: role=group panels with a label and one control each, no nesting; menu real id for 1 row, empty otherwise'
+
+
+@case('RD2', 'oracle self-test: cardinality, finiteness, tiny-value and numeric-order injections are all caught; [2,10] sorts numerically')
+def rd2(rig):
+    import copy
+    tiny = fx(mon([3e-14, 1e-14]) + mon([2e-14, 4e-14], day='Tue'))
+    prod, want = agree(tiny, 'tiny')
+    caught = {}
+    bad = copy.deepcopy(prod)
+    bad['model']['panels'][0]['cells'].pop()
+    caught['cardinality'] = bool(compare(bad, want))
+    bad = copy.deepcopy(prod)
+    bad['model']['panels'][0]['mean'] = '@@NaN'
+    caught['finiteness'] = bool(compare(bad, want))
+    bad = copy.deepcopy(prod)
+    bad['model']['panels'][0]['cells'][1]['value'] = 0
+    caught['tiny->0'] = bool(compare(bad, want))
+    bad = copy.deepcopy(prod)
+    bad['model']['shares']['totals'].pop()
+    caught['shares-cardinality'] = bool(compare(bad, want))
+    numeric = {'columns': [{'key': 'day', 'roles': ['rowCategory'], 'place': 'category', 'type': 'numeric', 'name': 'Store'}] + columns()[1:],
+               'rows': [{'day': 10, 'month': '@@date:' + MONTHS[0], 'v': 1}, {'day': 2, 'month': '@@date:' + MONTHS[0], 'v': 2}]}
+    prod, want = agree(numeric, 'numeric-asc', panelOrder='ascending')
+    check([p['label'] for p in prod['model']['panels']] == ['2', '10'], f"ascending numeric {[p['label'] for p in prod['model']['panels']]}")
+    bad = copy.deepcopy(prod)
+    bad['model']['panels'].reverse()
+    caught['numeric-order'] = bool(compare(bad, want))
+    check(all(caught.values()), f'injections not caught: {[k for k, v in caught.items() if not v]}')
+    return f'caught {sorted(caught)}; [10, 2] ascending -> [2, 10]'
+
+
+@case('RD3', 'archive-only checks resolve the base commit by sha, never by the branch name')
+def rd3(rig):
+    srcs = {'tests/cycle_tests.py': (HERE / 'cycle_tests.py').read_text(), 'tests/schema_check.cjs': (HERE / 'schema_check.cjs').read_text(),
+            'tests/pane_check.py': (HERE / 'pane_check.py').read_text(), 'tests/package_check.sh': (HERE / 'package_check.sh').read_text()}
+    m = 'ma' + 'in'  # spelled apart so this pattern never matches its own source line
+    pattern = '|'.join([r"""['"]""" + m + ':', r"\|\|\s*'" + m + "'", "rev-parse', '" + m + "'", "archive', '" + m + "'", 'build_copy ' + m + ' ' + m])
+    by_name = {k: re.findall(pattern, v) for k, v in srcs.items()}
+    check(not any(by_name.values()), f'branch-name references {by_name}')
+    check(all(BASE_SHA in v for v in srcs.values()), 'a check does not carry the base sha')
+    got = subprocess.run(['git', 'cat-file', '-t', BASE_SHA], capture_output=True, text=True, cwd=REPO).stdout.strip()
+    check(got == 'commit', f'base sha {BASE_SHA[:7]} not a commit here: {got!r}')
+    return f'4 checks pinned to {BASE_SHA[:7]}; no branch-name reference'
+
+
+N_CASES = 34 + 20
 
 
 def main():
@@ -1137,7 +1652,9 @@ def main():
             print(f"{'PASS' if ok else 'FAIL'} {cid} {title} :: {detail} ({ms:.0f} ms)", flush=True)
         browser.close()
     passed = sum(1 for r in results if r['passed'])
-    groups = ', '.join(f"{g} {sum(1 for r in results if r['id'][0] == g and r['passed'])}/{sum(1 for r in results if r['id'][0] == g)}" for g in 'BLS' if any(r['id'][0] == g for r in results))
+    gid = lambda cid: cid[:2] if cid[0] == 'R' else cid[0]  # noqa: E731  R-cases group by fix-round area (RA, RB, RC, RD)
+    order = ['B', 'L', 'S', 'RA', 'RB', 'RC', 'RD']
+    groups = ', '.join(f"{g} {sum(1 for r in results if gid(r['id']) == g and r['passed'])}/{sum(1 for r in results if gid(r['id']) == g)}" for g in order if any(gid(r['id']) == g for r in results))
     print(f"CYCLE CASES: {passed}/{len(results)} passed ({groups})")
     if args.json:
         Path(args.json).write_text(json.dumps(results, indent=1) + '\n')

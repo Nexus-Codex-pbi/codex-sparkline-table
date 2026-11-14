@@ -35,7 +35,8 @@ build_copy() {  # name ref
   [ $rc -eq 0 ] || bad "$1 package failed"
 }
 build_copy head HEAD
-build_copy main main
+# the base commit by sha (main 65abcf8 at branch time): a moved local `main` cannot change the comparison
+build_copy main 65abcf8e34b4f9309a9c1d401f4027fbb2317b70
 
 HEAD_FILE=$(ls "$PKG"/head/dist/*.pbiviz 2>/dev/null | head -1)
 MAIN_FILE=$(ls "$PKG"/main/dist/*.pbiviz 2>/dev/null | head -1)
