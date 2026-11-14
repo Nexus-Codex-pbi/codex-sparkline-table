@@ -15,7 +15,12 @@
  *  - the panel mean is the equal-weight mean of the panel's resolved non-blank buckets;
  *  - A and B share one quantity domain; C shares are value / delivered period total, suppressed for
  *    incomplete periods, zero totals and capped or partial input;
- *  - bounds: at most 30,000 raw rows, 52 panels, 20,000 observed points, else a stated diagnostic.
+ *  - bounds: at most 30,000 raw rows, 52 panels, 20,000 observed points, else a stated diagnostic; above
+ *    2,000 observed points the renderers draw every point in the lines and bars but build no per-point
+ *    interactive node (measured: about 2.4 s per update at 20,000 point nodes);
+ *  - arithmetic: sums are exact-then-rounded (Shewchuk partials, pre-scaled by a power of two when the
+ *    magnitudes could overflow), so cancellation is exact and only a true overflow is diagnosed; every
+ *    number in a model is finite.
  */
 
 export type CycleMode = "table" | "cycle";
@@ -28,7 +33,7 @@ export const CYCLE_STYLES: readonly CycleStyle[] = ["weekdayPanels", "tableRows"
 export const PANEL_ORDERS: readonly PanelOrder[] = ["model", "ascending", "descending"];
 export const BUCKET_AGGREGATIONS: readonly BucketAggregation[] = ["sum", "mean"];
 
-export const CYCLE_LIMITS = { maxRawRows: 30000, maxPanels: 52, maxPoints: 20000 } as const;
+export const CYCLE_LIMITS = { maxRawRows: 30000, maxPanels: 52, maxPoints: 20000, maxPointNodes: 2000 } as const;
 
 export interface CycleSettings {
     mode: CycleMode;
@@ -165,6 +170,8 @@ export function compareKeys(a: TypedKey, b: TypedKey): number {
 export interface CycleBucket {
     key: string;
     label: string;
+    /** a shorter label for tight places (the panel figure's period); visual.ts sets it for month starts */
+    shortLabel: string;
     raw: unknown;
     firstSeen: number;
 }
@@ -196,11 +203,11 @@ export interface CyclePanel {
     latestMinusMean: number | null;
 }
 
-export type ShareReason = "ok" | "incomplete" | "zero" | "overflow" | "capped" | "partial" | "negative" | "mean";
+export type ShareReason = "ok" | "incomplete" | "zero" | "overflow" | "capped" | "partial" | "negative" | "mean" | "nonAdditive" | "nonFinite";
 
 export interface CycleShares {
     /** "ok" when shares can be drawn at all; otherwise the reason every share is suppressed */
-    state: "ok" | "needsSum" | "negative" | "capped" | "partial" | "noValidPeriods";
+    state: "ok" | "nonAdditive" | "needsSum" | "nonFinite" | "negative" | "capped" | "partial" | "overflow" | "noValidPeriods";
     /** per bucket: delivered-category total, or null */
     totals: (number | null)[];
     /** per bucket: why that period's shares are or are not available */
@@ -212,6 +219,18 @@ export interface CycleShares {
     /** shared percent domain [0, hi] as fractions */
     domain: [number, number];
     validPeriods: number;
+    /** the latest period whose shares exist (the panel figure's period), or -1 */
+    figureBucket: number;
+}
+
+/** What C needs to know about the RAW input, before aggregation can hide it. */
+export interface ShareInputFlags {
+    /** the series is formatted as a percentage: shares of a percentage are not defined */
+    percent: boolean;
+    /** finite readings below zero (counted even when a bucket Sum cancels them) */
+    rawNegative: number;
+    /** numeric readings that are NaN or +-Infinity (excluded from A and B) */
+    rawNonFinite: number;
 }
 
 export interface CycleModel {
@@ -226,6 +245,10 @@ export interface CycleModel {
     extent: [number, number];
     rawRows: number;
     excluded: number;
+    /** finite readings below zero, before aggregation */
+    rawNegative: number;
+    /** numeric readings that are NaN or +-Infinity, before exclusion */
+    rawNonFinite: number;
     observedPoints: number;
     completeness: Completeness;
     lastBucketLabel: string | null;
@@ -234,12 +257,107 @@ export interface CycleModel {
 
 export type ModelResult = { ok: true; model: CycleModel } | { ok: false; diagnostic: CycleDiagnostic; count?: number; roles?: CycleRoles };
 
-/** Equal-weight mean computed incrementally, so finite inputs never overflow to Infinity. */
+/** Shewchuk / Python fsum: the correctly rounded sum of finite inputs whose partial sums stay finite. */
+function fsum(values: readonly number[]): number {
+    const partials: number[] = [];
+    for (let x of values) {
+        let i = 0;
+        for (let y of partials) {
+            if (Math.abs(x) < Math.abs(y)) { const t = x; x = y; y = t; }
+            const hi = x + y;
+            const lo = y - (hi - x);
+            if (lo !== 0) partials[i++] = lo;
+            x = hi;
+        }
+        partials.length = i;
+        partials.push(x);
+    }
+    let n = partials.length;
+    if (n === 0) return 0;
+    let hi = partials[--n];
+    let lo = 0;
+    while (n > 0) {
+        const x = hi;
+        const y = partials[--n];
+        hi = x + y;
+        lo = y - (hi - x);
+        if (lo !== 0) break;
+    }
+    // round-half-even correction across the remaining partials (as CPython's math.fsum)
+    if (n > 0 && ((lo < 0 && partials[n - 1] < 0) || (lo > 0 && partials[n - 1] > 0))) {
+        const y = lo * 2;
+        const x = hi + y;
+        if (y === x - hi) hi = x;
+    }
+    return hi;
+}
+
+/** The exact sum of finite values as (scaled, power): sum = scaled * 2^power. A power-of-two pre-scale is
+ *  applied only when n x max|v| could overflow, so ordinary inputs are summed unscaled (no subnormal loss). */
+function scaledSum(values: readonly number[]): { scaled: number; power: number } {
+    let big = 0;
+    for (const v of values) { const a = Math.abs(v); if (a > big) big = a; }
+    if (big === 0 || big * values.length < Number.MAX_VALUE / 4) return { scaled: fsum(values), power: 0 };
+    const power = Math.ceil(Math.log2(big)) + Math.ceil(Math.log2(values.length + 1));
+    const k = Math.pow(2, -power);
+    return { scaled: fsum(values.map(v => v * k)), power };
+}
+
+function unscale(scaled: number, power: number): number {
+    // two steps: 2^power alone overflows for power 1024
+    return power === 0 ? scaled : (scaled * Math.pow(2, Math.floor(power / 2))) * Math.pow(2, power - Math.floor(power / 2));
+}
+
+/** The correctly rounded sum of finite values; Infinity only when the true sum is beyond the float range. */
+export function exactSum(values: readonly number[]): number {
+    const { scaled, power } = scaledSum(values);
+    return unscale(scaled, power);
+}
+
+/** Equal-weight mean of finite values from the exact sum: finite whenever the inputs are, and exact under
+ *  cancellation ([MAX, -MAX, 0] -> 0). */
 export function stableMean(values: readonly number[]): number | null {
     if (values.length === 0) return null;
-    let m = 0;
-    for (let i = 0; i < values.length; i++) m += (values[i] - m) / (i + 1);
-    return m;
+    const { scaled, power } = scaledSum(values);
+    return unscale(scaled / values.length, power);
+}
+
+/** A number format is a percentage when it carries a % outside quoted text and backslash escapes. */
+export function isPercentFormat(format: string | undefined): boolean {
+    if (!format) return false;
+    return /%/.test(format.replace(/"[^"]*"|\\./g, ""));
+}
+
+/** The round step at or above raw: 1, 2, 2.5, 5 or 10 times a power of ten. */
+export function niceStep(raw: number): number {
+    if (!(raw > 0) || !Number.isFinite(raw)) return 1;
+    let e = Math.floor(Math.log10(raw));
+    if (Math.pow(10, e) > raw) e--;
+    if (Math.pow(10, e + 1) <= raw) e++;
+    const mag = Math.pow(10, e);
+    for (const m of [1, 2, 2.5, 5]) if (raw <= m * mag) return m * mag;
+    return 10 * mag;
+}
+
+/** A/B axis labels: round values INSIDE the data extent on a step of about a third of the span (top, bottom,
+ *  and zero when the extent crosses it); a constant extent labels its value; an extent too narrow to hold a
+ *  round value labels its two ends. */
+export function axisTicks(lo: number, hi: number): number[] {
+    if (lo === hi) return [lo];
+    const step = niceStep(hi / 3 - lo / 3);
+    const k0 = Math.ceil(lo / step), k1 = Math.floor(hi / step);
+    if (!(k0 <= k1) || !Number.isFinite(k0 * step) || !Number.isFinite(k1 * step)) return [hi, lo];
+    const out = [k1 * step];
+    if (k0 !== k1) out.push(k0 * step);
+    if (lo < 0 && hi > 0 && out.indexOf(0) < 0) out.push(0);
+    return out;
+}
+
+/** C's percent scale top: the share maximum rounded UP to a round step of about a quarter of it. */
+export function shareTop(hi: number): number {
+    if (!(hi > 0)) return 1;
+    const step = niceStep(hi / 4);
+    return Math.ceil(hi / step) * step;
 }
 
 /** The extent of every finite value given: [min, max], or null when there is none. */
@@ -261,17 +379,31 @@ export function quantityDomain(values: readonly number[]): [number, number] {
     const ext = quantityExtent(values);
     if (!ext) return [0, 1];
     const [lo, hi] = ext;
-    let pad = lo === hi ? (lo === 0 ? 1 : Math.abs(lo) * 0.1) : (hi / 2 - lo / 2) * 0.16;
-    while (pad > 0 && !(Number.isFinite(lo - pad) && Number.isFinite(hi + pad))) pad /= 2;
-    return [lo - pad, hi + pad];
+    if (lo === hi) {
+        // symmetric, and only as far as the float range allows on both sides: a constant at +-MAX_VALUE (or a
+        // subnormal whose 10% rounds to zero) keeps a one-value domain, which scaleTo draws mid-panel
+        const pad = Math.min(lo === 0 ? 1 : Math.abs(lo) * 0.1, Number.MAX_VALUE - Math.abs(lo));
+        return [lo - pad, hi + pad];
+    }
+    const pad = (hi / 2 - lo / 2) * 0.16;
+    // padding past the float range stops at +-MAX_VALUE; the other side keeps its padding
+    const a = lo - pad, b = hi + pad;
+    return [Number.isFinite(a) ? a : -Number.MAX_VALUE, Number.isFinite(b) ? b : Number.MAX_VALUE];
 }
 
 /** Map v in [lo, hi] onto [bottom, top] pixels without overflowing when hi - lo exceeds MAX_VALUE. */
 export function scaleTo(v: number, domain: readonly [number, number], bottom: number, top: number): number {
     const [lo, hi] = domain;
-    let t = (v - lo) / (hi - lo);
-    if (!Number.isFinite(t)) t = (v / 2 - lo / 2) / (hi / 2 - lo / 2);
-    if (!Number.isFinite(t)) t = 0;
+    const span = hi - lo, off = v - lo;
+    let t: number;
+    if (span > 0 && Number.isFinite(span) && Number.isFinite(off)) t = off / span;
+    else {
+        // the span (or the offset) is beyond the float range: halve both before subtracting
+        const hs = hi / 2 - lo / 2;
+        t = hs > 0 && Number.isFinite(hs) ? (v / 2 - lo / 2) / hs : NaN;
+    }
+    // a one-value domain (or anything not computable) draws mid-panel, never on an edge
+    if (!Number.isFinite(t)) t = 0.5;
     return bottom + (top - bottom) * t;
 }
 
@@ -295,7 +427,8 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
         if (b === undefined) {
             b = buckets.length;
             bucketIndexByKey.set(tk.key, b);
-            buckets.push({ key: tk.key, label: labelOf(raw), raw, firstSeen: i });
+            const label = labelOf(raw);
+            buckets.push({ key: tk.key, label, shortLabel: label, raw, firstSeen: i });
             if (!(tk.kind === "date" && tk.num !== null && Number.isFinite(tk.num))) allDates = false;
         }
         rawBucket[i] = b;
@@ -310,11 +443,13 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
     const orderedBuckets = order.map(b => buckets[b]);
 
     // Panels: one per distinct typed row key, first-seen (model) order. Sparse cells: only observed ones.
-    interface Acc { key: string; tk: TypedKey; raw: unknown; firstSeen: number; rows: number[]; cells: Map<number, { sum: number; mean: number; count: number; sources: number[] }> }
+    interface Acc { key: string; tk: TypedKey; raw: unknown; firstSeen: number; rows: number[]; cells: Map<number, { values: number[]; sources: number[] }> }
     const panelByKey = new Map<string, Acc>();
     const accs: Acc[] = [];
     let excluded = 0;
     let points = 0;
+    let rawNegative = 0;
+    let rawNonFinite = 0;
     for (let i = 0; i < rawRows; i++) {
         const raw = roles.row.values[i];
         const tk = typedKey(raw);
@@ -332,11 +467,16 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
         }
         acc.rows.push(i);
         const v = roles.value.values[i];
-        if (typeof v !== "number" || !Number.isFinite(v)) { excluded++; continue; }
+        if (typeof v !== "number" || !Number.isFinite(v)) {
+            excluded++;
+            if (typeof v === "number") rawNonFinite++;
+            continue;
+        }
+        if (v < 0) rawNegative++;
         const pos = position[rawBucket[i]];
         let cell = acc.cells.get(pos);
         if (!cell) {
-            cell = { sum: 0, mean: 0, count: 0, sources: [] };
+            cell = { values: [], sources: [] };
             acc.cells.set(pos, cell);
             points++;
             if (points > CYCLE_LIMITS.maxPoints) {
@@ -351,9 +491,7 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
                 return { ok: false, diagnostic: "overPoints", count: total, roles };
             }
         }
-        cell.sum += v;
-        cell.count++;
-        cell.mean += (v - cell.mean) / cell.count;
+        cell.values.push(v);
         cell.sources.push(i);
     }
     if (points === 0) return { ok: false, diagnostic: "noObservations", roles };
@@ -366,11 +504,13 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
         const cells: CycleCell[] = [];
         const observed: number[] = [];
         for (let pos = 0; pos < orderedBuckets.length; pos++) {
-            const c = acc.cells.get(pos);
+            const cell = acc.cells.get(pos);
+            const c = cell ? { sum: exactSum(cell.values), mean: stableMean(cell.values) as number, cell } : undefined;
             if (!c) { cells.push({ value: null, count: 0, sources: [] }); continue; }
             const value = settings.bucketAggregation === "mean" ? c.mean : c.sum;
+            // only a true overflow: the exact Sum of finite readings is beyond the float range (a Mean never is)
             if (!Number.isFinite(value)) return { ok: false, diagnostic: "overflow", roles };
-            cells.push({ value, count: c.count, sources: c.sources });
+            cells.push({ value, count: c.cell.values.length, sources: c.cell.sources });
             observed.push(value);
             domainValues.push(value);
         }
@@ -378,6 +518,7 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
         if (mean !== null) domainValues.push(mean);
         const latest = cells[last] ? cells[last].value : null;
         let latestMinusMean: number | null = latest !== null && mean !== null ? latest - mean : null;
+        // beyond the float range ([-MAX, -MAX, MAX]: 4/3 MAX) the difference has no number to show
         if (latestMinusMean !== null && !Number.isFinite(latestMinusMean)) latestMinusMean = null;
         panels.push({
             key: acc.key, label: acc.tk.kind === "blank" ? "" : labelOf(acc.raw), raw: acc.raw, blank: acc.tk.kind === "blank",
@@ -398,35 +539,44 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
     const completeness: Completeness = input.segment ? "partial" : rawRows >= CYCLE_LIMITS.maxRawRows ? "unverified" : "complete";
     const model: CycleModel = {
         roles, settings, panels, buckets: orderedBuckets, chronological,
-        domain: quantityDomain(domainValues), extent: quantityExtent(domainValues) ?? [0, 0], rawRows, excluded, observedPoints: points, completeness,
+        domain: quantityDomain(domainValues), extent: quantityExtent(domainValues) ?? [0, 0], rawRows, excluded,
+        rawNegative, rawNonFinite, observedPoints: points, completeness,
         lastBucketLabel: orderedBuckets.length ? orderedBuckets[last].label : null,
-        shares: computeShares(panels, orderedBuckets.length, settings, completeness),
+        shares: computeShares(panels, orderedBuckets.length, settings, completeness,
+            { percent: isPercentFormat(roles.value.format), rawNegative, rawNonFinite }),
     };
     return { ok: true, model };
 }
 
 /** C's denominator contract: D_j = sum over every delivered panel of resolved value (i, j). A period's
- *  shares exist only when every delivered panel has an observation there, D_j is finite and above zero,
- *  aggregation is Sum, no resolved value is negative and the input is complete. */
-export function computeShares(panels: readonly CyclePanel[], bucketCount: number, settings: CycleSettings, completeness: Completeness): CycleShares {
+ *  shares exist only when every delivered panel has an observation there and D_j is representable and above
+ *  zero. Refusals, in order: a percentage measure, Mean aggregation, a non-finite raw reading, a negative
+ *  raw reading (before aggregation), partial input, capped input. */
+export function computeShares(panels: readonly CyclePanel[], bucketCount: number, settings: CycleSettings, completeness: Completeness,
+    flags: ShareInputFlags = { percent: false, rawNegative: 0, rawNonFinite: 0 }): CycleShares {
     const empty = (state: CycleShares["state"], reason: ShareReason): CycleShares => ({
         state, totals: new Array(bucketCount).fill(null), periodReason: new Array(bucketCount).fill(reason),
         shares: panels.map(() => new Array(bucketCount).fill(null)), meanShare: panels.map(() => null), domain: [0, 1], validPeriods: 0,
+        figureBucket: -1,
     });
+    if (flags.percent) return empty("nonAdditive", "nonAdditive");
     if (settings.bucketAggregation !== "sum") return empty("needsSum", "mean");
-    if (panels.some(p => p.cells.some(c => c.value !== null && c.value < 0))) return empty("negative", "negative");
+    if (flags.rawNonFinite > 0) return empty("nonFinite", "nonFinite");
+    if (flags.rawNegative > 0 || panels.some(p => p.cells.some(c => c.value !== null && c.value < 0))) return empty("negative", "negative");
     if (completeness === "partial") return empty("partial", "partial");
     if (completeness === "unverified") return empty("capped", "capped");
     const totals: (number | null)[] = [];
     const periodReason: ShareReason[] = [];
     for (let j = 0; j < bucketCount; j++) {
-        let total = 0, complete = true;
+        const parts: number[] = [];
+        let complete = true;
         for (const p of panels) {
             const v = p.cells[j].value;
             if (v === null) { complete = false; break; }
-            total += v;
+            parts.push(v);
         }
         if (!complete) { totals.push(null); periodReason.push("incomplete"); continue; }
+        const total = exactSum(parts);
         if (!Number.isFinite(total)) { totals.push(null); periodReason.push("overflow"); continue; }
         totals.push(total);
         periodReason.push(total > 0 ? "ok" : "zero");
@@ -438,7 +588,8 @@ export function computeShares(panels: readonly CyclePanel[], bucketCount: number
     for (const m of meanShare) if (m !== null && m > hi) hi = m;
     const validPeriods = periodReason.filter(r => r === "ok").length;
     return {
-        state: validPeriods > 0 ? "ok" : "noValidPeriods", totals, periodReason, shares, meanShare,
-        domain: [0, hi > 0 ? hi : 1], validPeriods,
+        state: validPeriods > 0 ? "ok" : periodReason.indexOf("overflow") >= 0 ? "overflow" : "noValidPeriods",
+        totals, periodReason, shares, meanShare, domain: [0, hi > 0 ? hi : 1], validPeriods,
+        figureBucket: periodReason.lastIndexOf("ok"),
     };
 }
