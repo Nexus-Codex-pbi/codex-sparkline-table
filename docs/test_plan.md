@@ -103,7 +103,7 @@
 
 ## 17. Cycle plot (#1139): Weekday panels, Table rows, Share-of-month bars
 
-Automated: `node tests/build.cjs && python3 tests/cycle_tests.py` runs the 58 named cases below against the
+Automated: `node tests/build.cjs && python3 tests/cycle_tests.py` runs the 59 named cases below against the
 real bundle and the real `src/cycle.ts`; expected numbers come from `tests/cycle_reference.py` (exact
 fractions) or hard-coded literals. `bash tests/cycle_mutations.sh` shows the cases failing under deliberate
 one-line defects. The legacy Table control is `bash tests/control.sh` (see tests/README.md).
@@ -177,6 +177,12 @@ domain-order injections (inside RD2). R2 is `tests/mutation_parser_probe.sh`: a 
 - [ ] RA11 C above the node cap: bars batch into a few paths per panel, every bar kept, geometry and styling equal to the rect form; bars start at zero
 - [ ] RB8 A and C: when the panel rows scroll, a "Panels n–m of N" cue names the panels fully in view and follows the scroll; none when all fit
 - [ ] RC3 mixed keyboard and pointer: Escape dismisses a hover tooltip first, then the selection, then reaches the host (A, B, C)
+
+Fix round 3 (Codex re-check of 3e16894, 2026-11-15): P2 C paint order. Dense bars are wider than their slot, so
+whatever paints after the figure bar covers it: the batched paths above the node cap, and the suppressed stubs that
+follow the figure below it. The figure bar now paints after every other bar and stub (mutation figure-under-batch).
+
+- [ ] RA12 C dense, above and below the node cap, light/dark/hc: the figure bar paints over every other bar and stub
 
 Manual, Power BI Desktop (G7, not automated here): real selection propagation and cross-filtering with
 two grouping fields plus a Text Column, model Sort by Column, date hierarchy vs raw dates, slicers/RLS

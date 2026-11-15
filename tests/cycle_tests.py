@@ -1502,6 +1502,64 @@ def ra11(rig):
     return f'7 x 2857 bars kept in {all_nodes} document nodes; rect = batched geometry and styling (light/hc nodes {forms}); zero origin within {worst:.2f}px'
 
 
+# The figure bar of every C panel: its page box, its fill, and the y of the panel's dashed mean line (drawn on top
+# on purpose, so its rows are not sampled).
+FIGURE_JS = r"""() => Array.from(document.querySelectorAll('.st-cycle-panel')).map(pn => {
+  const f = pn.querySelector('.st-cycle-bar-figure'); const m = pn.querySelector('.st-cycle-mean');
+  if (!f) return null; const r = f.getBoundingClientRect(); const mr = m ? m.getBoundingClientRect() : null;
+  return { x: r.left, y: r.top, w: r.width, h: r.height, fill: f.getAttribute('fill'), mean: mr ? mr.top + mr.height / 2 : null }; })"""
+
+# Dense below the cap: 280 periods with all seven weekdays (1,960 points) then 5 periods holding only D0, which are
+# not shared, so every panel's figure bar (period 279) has five suppressed stubs right after it, each within a slot
+# of under half a pixel of the figure.
+DENSE_STUB_ROWS = ([{'day': f'D{d}', 'month': f'B{m:05d}', 'v': 50 + (m * 31 + d * 17) % 40} for m in range(280) for d in range(7)]
+                   + [{'day': 'D0', 'month': f'B{m:05d}', 'v': 60} for m in range(280, 285)])
+
+
+def figure_paint(rig):
+    """Pixels inside each panel's figure bar that are not the figure's own colour (the mean line's rows skipped)."""
+    import io
+    from PIL import Image
+    figs = rig.page.evaluate(FIGURE_JS)
+    img = Image.open(io.BytesIO(rig.page.screenshot())).convert('RGB')
+    out = []
+    for f in figs:
+        if not f:
+            out.append(None)
+            continue
+        want = tuple(int(f['fill'][k:k + 2], 16) for k in (1, 3, 5))
+        # bars are 2px wide at fractional x, so edge columns are antialiased: a row is the figure's colour when its
+        # best-matching column inside the bar is (an overpaint covers the whole width, or a stub's top edge crosses it)
+        cols = range(math.floor(f['x']), math.ceil(f['x'] + f['w']))
+        rows = [y for y in range(math.ceil(f['y']) + 2, math.floor(f['y'] + f['h']) - 2)
+                if f['mean'] is None or abs(y + 0.5 - f['mean']) > 2.5]
+        off = lambda px: max(abs(a - b) for a, b in zip(px, want))
+        best = {y: min((img.getpixel((c, y)) for c in cols), key=off) for y in rows}
+        bad = [(y, px) for y, px in best.items() if off(px) > 6]
+        out.append({'want': want, 'sampled': len(rows), 'bad': len(bad), 'first': bad[:2]})
+    return out
+
+
+@case('RA12', 'C dense, above and below the node cap, light/dark/hc: the figure bar paints over every other bar and stub')
+def ra12(rig):
+    seen, problems = {}, []
+    for name, rows, interactive in (('above cap', A7_ROWS, False), ('below cap', DENSE_STUB_ROWS, True)):
+        for theme in ('light', 'dark', 'hc'):
+            p = rig.mount(text_bucket_fx(rows), obj('shareOfMonthBars'), theme=theme, vp='wide')
+            healthy(p)
+            pts = rig.page.evaluate("() => document.querySelectorAll('.st-cycle-point').length")
+            check((pts > 0) == interactive, f'{name} {theme}: point controls {pts}, want {"some" if interactive else "none"}')
+            res = figure_paint(rig)
+            check(len(res) == 7 and all(r is not None and r['sampled'] >= 4 for r in res), f'{name} {theme}: figure bars not sampled {res[:2]}')
+            bad = [(i, r) for i, r in enumerate(res) if r['bad']]
+            if bad:
+                i, r = bad[0]
+                problems.append(f'{name} {theme}: {len(bad)}/7 panels overpainted (panel {i}: {r["bad"]}/{r["sampled"]} px off {r["want"]}, first {r["first"]})')
+            seen[f'{name}/{theme}'] = sum(r['sampled'] for r in res)
+    check(not problems, 'figure bar overpainted: ' + '; '.join(problems))
+    return 'figure colour intact in every panel; pixels sampled ' + ', '.join(f'{k} {v}' for k, v in seen.items())
+
+
 @case('RB1', 'B at 240x280, font 12, 1,234,567,890 / 2,000,000,000: stacked rows, label / stats / spark apart, nothing clipped')
 def rb1(rig):
     rows = []
