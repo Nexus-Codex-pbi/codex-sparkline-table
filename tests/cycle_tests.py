@@ -1877,7 +1877,7 @@ def rd3(rig):
     return f'4 checks pinned to {BASE_SHA[:7]}; no branch-name reference'
 
 
-N_CASES = 34 + 20 + 4
+N_CASES = 34 + 20 + 4 + 1  # base, fix round 1, fix round 2, fix round 3
 
 
 def main():
