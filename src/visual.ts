@@ -136,6 +136,9 @@ interface RowData {
     firstRawIndex: number;
 }
 
+/** VisualUpdateOptions.viewMode values (powerbi-visuals-api 5.11 ViewMode); a plain object, not an enum. */
+const VIEW_MODE = { View: 0, Edit: 1, InFocusEdit: 2 } as const;
+
 export class Visual implements IVisual {
     private target: HTMLElement;
     private container: HTMLElement;
@@ -2048,9 +2051,9 @@ export class Visual implements IVisual {
         root.appendChild(body);
 
         const notices: string[] = [];
-        // an authoring hint: only while the report is edited (VisualUpdateOptions.viewMode Edit = 1,
-        // InFocusEdit = 2); absent or View (0) means a reader, who cannot rebind fields
-        const editing = options?.viewMode === 1 || options?.viewMode === 2;
+        // an authoring hint: only while the report is edited (Edit or InFocusEdit); absent or View means a reader,
+        // who cannot rebind fields
+        const editing = options?.viewMode === VIEW_MODE.Edit || options?.viewMode === VIEW_MODE.InFocusEdit;
         if (model.roles.seriesSource === "lastMeasure" && editing) {
             notices.push(this.cycleText("Cycle_Notice_LastMeasure", "Showing {0} (last measure). Add a field to Sparkline Value to choose.", model.roles.value.displayName));
         }
@@ -2212,8 +2215,8 @@ export class Visual implements IVisual {
             (m.el as HTMLElement).focus();
         };
 
-        // Escape is consumed only when it dismisses something local: a focus tooltip first, then a selection.
-        // With nothing to dismiss it propagates to the host (exit focus mode, close the pane, ...).
+        // Escape is consumed only when it dismisses something local: an open tooltip first (opened by focus or by
+        // the pointer: one state, `tipFor`), then a selection. With nothing to dismiss it propagates to the host.
         let tipFor: CycleMark | null = null;
         const hideTip = () => {
             if (!tipFor) return;
@@ -2235,9 +2238,13 @@ export class Visual implements IVisual {
             on(pointer, "mousemove", (e: MouseEvent) => {
                 if (m.kind === "panel" && (e.target as Element).closest?.(".st-cycle-point")) return;
                 this.tooltipService.show({ coordinates: [e.clientX, e.clientY], isTouchEvent: false, dataItems: tooltipFor(m), identities: identitiesOf(m) });
+                tipFor = m;
                 if (m.kind === "point") e.stopPropagation();
             });
-            on(pointer, "mouseleave", () => this.tooltipService.hide({ isTouchEvent: false, immediately: false }));
+            on(pointer, "mouseleave", () => {
+                tipFor = null;
+                this.tooltipService.hide({ isTouchEvent: false, immediately: false });
+            });
             on(pointer, "click", (e: MouseEvent) => {
                 if (m.kind === "panel" && (e.target as Element).closest?.(".st-cycle-point")) return;
                 e.stopPropagation();
