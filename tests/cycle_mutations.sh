@@ -116,6 +116,9 @@ mutate residual-dropped src/cycle.ts 'if (p.m !== BigInt(0)) num += p.m << BigIn
 mutate hover-tip-untracked src/visual.ts $'tipFor = m;\n                if (m.kind === "point") e.stopPropagation();' 'if (m.kind === "point") e.stopPropagation();' RC3
 # 20. the panel-range cue stops following the scroll (R6)
 mutate panel-cue-static src/cycleRenderers.ts 'v.on(plot, "scroll", update);' 'void update;' RB8
+# 21. C paints the figure bar inside the bar loop again, so the batched paths (above the cap) and later stubs (below
+#     it) cover the highlight (round-3 P2)
+mutate figure-under-batch src/cycleRenderers.ts $'if (isFigure) figureBar = attrs;\n            else svg("rect", attrs, b.g);' 'svg("rect", attrs, b.g);' RA12
 echo "MUTATIONS: $ran run, $blind not seen by their cases, $harness harness errors, tree $( [ -z "$(git status --porcelain -- src)" ] && echo clean || echo DIRTY )"
 [ "$harness" -eq 0 ] || exit 3
 exit $fail
