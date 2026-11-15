@@ -223,6 +223,11 @@ def compare(prod, want, where='model'):
         if m[f_p] != want[f_w]:
             bad.append(f"{where} {f_p} {m[f_p]} vs {want[f_w]}")
     sh, ws = m['shares'], want['shares']
+    # orders and origins: the quantity domain is ordered; the share scale starts at exactly 0 and rises
+    if not (len(m['domain']) == 2 and num(m['domain'][0]) <= num(m['domain'][1])):
+        bad.append(f"{where} domain out of order {m['domain']}")
+    if not (len(sh['domain']) == 2 and num(sh['domain'][0]) == 0 and num(sh['domain'][1]) > 0):
+        bad.append(f"{where} share domain {sh['domain']}: origin must be 0 and the top above it")
     for name, n_want in (('totals', nb), ('periodReason', nb), ('shares', len(want['panels'])), ('meanShare', len(want['panels']))):
         if len(sh[name]) != n_want:
             bad.append(f"{where} shares.{name}: {len(sh[name])} entries vs {n_want}")
@@ -1344,7 +1349,8 @@ def ra7(rig):
             segs = rig.page.evaluate("() => { const d = document.querySelector('.st-cycle-line').getAttribute('d'); return (d.match(/[ML]/g) || []).length; }")
             check(segs == 2857, f'{style}: first line has {segs} vertices, want 2857 (every observation)')
         else:
-            bars = rig.page.evaluate("() => document.querySelector('.st-cycle-panel').querySelectorAll('.st-cycle-bar').length")
+            first = rig.page.evaluate(BARS_JS)[0]
+            bars = len(first['normal']) + len(first['figure'])
             check(bars == 2857, f'C first panel {bars} bars, want 2857')
         res = rig.act(panel_marks(p)[0][0])
         check(res['select'] and len(res['select'][0]['keys']) == 2857, f'{style}: panel select still works ({len(res["select"][0]["keys"]) if res["select"] else 0} ids)')
@@ -1380,6 +1386,113 @@ def ra9(rig):
         check(got == want, f'title {size} -> {got!r}, want {want}')
         out[size] = got
     return f'clamped {out}'
+
+
+@case('RA10', 'exact sums across exponent ranges: [1e308, 1e-100, -1e308] Sum 1e-100, duplicate-bucket Mean and panel mean 1e-100/3')
+def ra10(rig):
+    vals = [1e308, 1e-100, -1e308]
+    exact = sum(Fraction(v) for v in vals)
+    want_sum, want_mean = float(exact), float(exact / 3)
+    check(want_sum == 1e-100 and abs(want_mean - 3.3333333333333334e-101) <= 1e-116, f'literal check {want_sum!r} {want_mean!r}')
+    r = build(fx(same_bucket(vals)))
+    got = r['model']['panels'][0]['cells'][0]['value'] if r['ok'] else r
+    check(r['ok'] and num(got) == want_sum, f'Sum {vals} -> {got!r}, want {want_sum!r}')
+    agree(fx(same_bucket(vals)), 'residual-sum')
+    r = build(fx(same_bucket(vals)), bucketAggregation='mean')
+    got = r['model']['panels'][0]['cells'][0]['value'] if r['ok'] else r
+    check(r['ok'] and num(got) == want_mean, f'duplicate-bucket Mean -> {got!r}, want {want_mean!r}')
+    agree(fx(same_bucket(vals)), 'residual-mean', bucketAggregation='mean')
+    r = build(fx(mon(vals)))
+    got = r['model']['panels'][0]['mean'] if r['ok'] else r
+    check(r['ok'] and num(got) == want_mean, f'panel mean -> {got!r}, want {want_mean!r}')
+    agree(fx(mon(vals)), 'residual-panel')
+    r = build(fx(same_bucket([5e-324, 1e308, -1e308, 5e-324])))
+    got = r['model']['panels'][0]['cells'][0]['value'] if r['ok'] else r
+    check(r['ok'] and num(got) == 1e-323, f'Sum [min subnormal, 1e308, -1e308, min subnormal] -> {got!r}, want 1e-323')
+    return f'Sum {want_sum!r}; Mean and panel mean {want_mean!r}; two subnormals survive a 1e308 cancellation'
+
+
+# Every bar rectangle of every C panel, from either form: a <rect> per bar, or batched <path>s whose d is a run of
+# "M x y h w v h h -w Z" rectangles. `whole` is false if a path carries anything but such rectangles.
+BARS_JS = r"""() => Array.from(document.querySelectorAll('.st-cycle-panel')).map(pn => {
+  const out = { normal: [], figure: [], suppressed: [], paths: 0, rects: 0, whole: true, nodes: pn.querySelectorAll('*').length, style: {} };
+  const into = el => el.classList.contains('st-cycle-suppressed') ? 'suppressed' : el.classList.contains('st-cycle-bar-figure') ? 'figure' : 'normal';
+  const look = el => ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray'].map(a => el.getAttribute(a));
+  for (const r of pn.querySelectorAll('rect.st-cycle-bar, rect.st-cycle-suppressed')) {
+    out.rects++; const k = into(r); out[k].push([+r.getAttribute('x'), +r.getAttribute('y'), +r.getAttribute('width'), +r.getAttribute('height')]);
+    out.style[k] = out.style[k] || look(r);
+  }
+  const re = /M(-?[\d.]+(?:e-?\d+)?) (-?[\d.]+(?:e-?\d+)?)h(-?[\d.]+(?:e-?\d+)?)v(-?[\d.]+(?:e-?\d+)?)h(-?[\d.]+(?:e-?\d+)?)Z/g;
+  for (const path of pn.querySelectorAll('path.st-cycle-bar, path.st-cycle-suppressed')) {
+    out.paths++; const k = into(path); const d = path.getAttribute('d') || ''; let m;
+    while ((m = re.exec(d))) { out[k].push([+m[1], +m[2], +m[3], +m[4]]); if (+m[5] !== -m[3]) out.whole = false; }
+    if (d.replace(re, '') !== '') out.whole = false;
+    out.style[k] = out.style[k] || look(path);
+  }
+  return out; })"""
+
+
+@case('RA11', 'C above the node cap: bars batch into a few paths per panel, every bar kept, geometry and styling equal to the rect form; bars start at zero')
+def ra11(rig):
+    # node bound at 19,999 points: every bar kept, a handful of nodes per panel
+    p = rig.mount(text_bucket_fx(A7_ROWS), obj('shareOfMonthBars'), vp='wide')
+    healthy(p)
+    big = rig.page.evaluate(BARS_JS)
+    all_nodes = rig.page.evaluate("() => document.querySelectorAll('*').length")
+    counts = [len(b['normal']) + len(b['figure']) for b in big]
+    check(counts == [2857] * 7, f'bars per panel {counts}, want 2857 x 7 (never omitted)')
+    check(all(b['whole'] for b in big) and max(b['nodes'] for b in big) <= 24 and all_nodes <= 400,
+          f'nodes: per panel max {max(b["nodes"] for b in big)}, document {all_nodes}, paths {[b["paths"] for b in big]}, whole {[b["whole"] for b in big]}')
+    check(all(len(b['figure']) == 1 for b in big), f'latest bar distinct: {[len(b["figure"]) for b in big]}')
+    # geometry: the same small fixture in the rect form (real bundle) and the batched form (a control bundle whose
+    # node cap is lowered to 10; nothing else differs)
+    text = rig.bundle.read_text()
+    check(text.count('maxPointNodes: 2000') == 1, 'control bundle: cap literal not found exactly once')
+    low = rig.bundle.with_name('visual-lowcap.js')
+    low.write_text(text.replace('maxPointNodes: 2000', 'maxPointNodes: 10'))
+    gaps = fixtures()['gaps']
+    forms = {}
+    for theme in ('light', 'hc'):
+        p = rig.mount(gaps, obj('shareOfMonthBars'), theme=theme, vp='wide')
+        healthy(p)
+        rect = rig.page.evaluate(BARS_JS)
+        plot_h = "() => document.querySelector('.st-cycle-plot').clientHeight"
+        want_h = rig.page.evaluate(plot_h)
+        keep = rig.bundle
+        rig.bundle = low
+        try:
+            # the control bundle also shows the point-cap notice, which takes height from the plot: grow the
+            # viewport by exactly that much so both forms lay out the same plot
+            p2 = rig.mount(gaps, obj('shareOfMonthBars'), theme=theme, vp='wide')
+            extra = want_h - rig.page.evaluate(plot_h)
+            p2 = rig.mount(gaps, obj('shareOfMonthBars'), theme=theme, vp=(1024, 560 + extra))
+            healthy(p2)
+            check(rig.page.evaluate(plot_h) == want_h, f'{theme}: plot heights differ after the notice allowance')
+            batched = rig.page.evaluate(BARS_JS)
+        finally:
+            rig.bundle = keep
+        check(all(b['paths'] == 0 for b in rect) and all(b['paths'] >= 1 and b['rects'] <= 1 for b in batched),
+              f'{theme}: forms rect paths {[b["paths"] for b in rect]}, batched paths/rects {[(b["paths"], b["rects"]) for b in batched]}')
+        for i, (a, b) in enumerate(zip(rect, batched)):
+            for k in ('normal', 'figure', 'suppressed'):
+                check(sorted(a[k]) == sorted(b[k]), f'{theme} panel {i} {k}: rect {sorted(a[k])[:3]} vs batched {sorted(b[k])[:3]} ({len(a[k])} vs {len(b[k])})')
+                if a[k]:
+                    check(a['style'][k] == b['style'][k], f'{theme} panel {i} {k} styling: rect {a["style"][k]} vs batched {b["style"][k]}')
+        stubs = sum(1 for row in ref_model(gaps)['shares']['shares'] for x in row if x is None)
+        check(stubs > 0 and sum(len(b['suppressed']) for b in batched) == stubs, f'{theme}: suppressed stubs {sum(len(b["suppressed"]) for b in batched)}, want {stubs} (reference)')
+        forms[theme] = (sum(b['nodes'] for b in rect), sum(b['nodes'] for b in batched))
+    # zero origin: in the rect form every bar height is proportional to its share (an origin above 0 breaks it)
+    p = rig.mount(fixtures()['weekday'], obj('shareOfMonthBars'), vp='wide')
+    want = ref_model(fixtures()['weekday'])['shares']['shares']
+    bars = rig.page.evaluate(BARS_JS)
+    worst = 0.0
+    for i, b in enumerate(bars):
+        hs = sorted(b['normal'] + b['figure'])
+        shares = [float(x) for x in want[i]]
+        k = max(h[3] for h in hs) / max(shares)
+        worst = max(worst, max(abs(h[3] - k * sh) for h, sh in zip(hs, shares)))
+    check(worst <= 0.25, f'bar heights not proportional to shares (zero origin): worst {worst:.2f}px')
+    return f'7 x 2857 bars kept in {all_nodes} document nodes; rect = batched geometry and styling (light/hc nodes {forms}); zero origin within {worst:.2f}px'
 
 
 @case('RB1', 'B at 240x280, font 12, 1,234,567,890 / 2,000,000,000: stacked rows, label / stats / spark apart, nothing clipped')
@@ -1530,6 +1643,40 @@ def rb7(rig):
     return f'rows {counts}; C top {top}; U+2212 only; pts deltas; cue {cue!r} -> {cue2!r}; header uppercase {hc["ls"]}'
 
 
+CUE_JS = """() => { const plot = document.querySelector('.st-cycle-plot'); const cue = document.querySelector('.st-cycle-panels-cue');
+  const root = document.querySelector('.st-cycle-root').getBoundingClientRect(); const pr = plot.getBoundingClientRect();
+  const panels = Array.from(document.querySelectorAll('.st-cycle-panel'));
+  const full = panels.map((x, i) => [i, x.getBoundingClientRect()]).filter(([, r]) => r.top >= pr.top - 0.5 && r.bottom <= pr.bottom + 0.5).map(([i]) => i + 1);
+  const cr = cue ? cue.getBoundingClientRect() : null;
+  return { scrolls: plot.scrollHeight > plot.clientHeight + 0.5, text: cue && getComputedStyle(cue).display !== 'none' ? cue.textContent : null,
+    first: full.length ? full[0] : null, last: full.length ? full[full.length - 1] : null, n: panels.length,
+    inside: cr ? cr.top >= pr.bottom - 0.5 && cr.bottom <= root.bottom + 0.5 && cr.height > 0 : null }; }"""
+
+
+@case('RB8', 'A and C: when the panel rows scroll, a "Panels n–m of N" cue names the panels fully in view and follows the scroll; none when all fit')
+def rb8(rig):
+    seen = {}
+    for style in ('weekdayPanels', 'shareOfMonthBars'):
+        p = rig.mount(fixtures()['many-panels'], obj(style), vp='narrow')
+        healthy(p)
+        r = rig.page.evaluate(CUE_JS)
+        check(r['scrolls'], f'{style}: the 30-panel narrow plot should scroll ({r})')
+        check(r['text'] is not None and 'Cycle_PanelsCue' in STR, f'{style}: no panel-range cue while the panels scroll ({r})')
+        check(r['text'] == s('Cycle_PanelsCue', r['first'], r['last'], 30) and r['first'] == 1 and r['inside'],
+              f'{style} top: cue {r["text"]!r}, panels fully in view {r["first"]}-{r["last"]} of {r["n"]}, inside {r["inside"]}')
+        rig.page.evaluate("() => { const p = document.querySelector('.st-cycle-plot'); p.scrollTop = p.scrollHeight; }")
+        rig.page.wait_for_timeout(120)
+        e = rig.page.evaluate(CUE_JS)
+        check(e['text'] == s('Cycle_PanelsCue', e['first'], e['last'], 30) and e['last'] == 30,
+              f'{style} bottom: cue {e["text"]!r}, panels fully in view {e["first"]}-{e["last"]}')
+        w = rig.mount(fixtures()['many-panels'], obj(style), vp='wide')
+        healthy(w)
+        wr = rig.page.evaluate(CUE_JS)
+        check(not wr['scrolls'] and wr['text'] is None, f'{style} wide: everything fits, no cue ({wr})')
+        seen[style] = (r['text'], e['text'])
+    return f'cue top/bottom {seen}; no cue when all panels fit'
+
+
 KEY_JS = """([sel, key]) => { const e = document.querySelector(sel); e.focus(); let reached = false;
   const outer = ev => { reached = true; }; document.addEventListener('keydown', outer);
   const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(ev);
@@ -1577,7 +1724,41 @@ def rc2(rig):
     return 'A/B/C: role=group panels with a label and one control each, no nesting; menu real id for 1 row, empty otherwise'
 
 
-@case('RD2', 'oracle self-test: cardinality, finiteness, tiny-value and numeric-order injections are all caught; [2,10] sorts numerically')
+@case('RC3', 'mixed keyboard and pointer: Escape dismisses a hover tooltip first, then the selection, then reaches the host (A, B, C)')
+def rc3(rig):
+    sel = '.st-cycle-panel-select, .st-cycle-row-label[role=button]'
+    rc = "() => { const r = ST.instances.host.receipts; return [r.tooltipShows.length, r.tooltipHides, r.clearCalls]; }"
+    at = "(k) => { const b = document.querySelectorAll('.st-cycle-point')[k].getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }"
+    out = {}
+    for style in STYLES:
+        p = rig.mount(fixtures()['weekday'], obj(style), vp='wide')
+        healthy(p)
+        rig.page.focus(sel)
+        s0, h0, c0 = rig.page.evaluate(rc)
+        rig.page.mouse.move(*rig.page.evaluate(at, 3))
+        s1, h1, _ = rig.page.evaluate(rc)
+        e1 = rig.page.evaluate(KEY_JS, [sel, 'Escape'])
+        _, h2, _ = rig.page.evaluate(rc)
+        check(s1 > s0 and e1['prevented'] and not e1['propagated'] and h2 > h1,
+              f'{style}: hover tooltip over a focused control: shows {s1 - s0}, Escape {e1}, hides {h2 - h1}')
+        e2 = rig.page.evaluate(KEY_JS, [sel, 'Escape'])
+        check(e2['propagated'] and not e2['prevented'], f'{style}: nothing left to dismiss, Escape must reach the host: {e2}')
+        rig.act(panel_marks(p)[1][0])
+        rig.page.mouse.move(*rig.page.evaluate(at, 5))
+        _, h3, c3 = rig.page.evaluate(rc)
+        e3 = rig.page.evaluate(KEY_JS, [sel, 'Escape'])
+        _, h4, c4 = rig.page.evaluate(rc)
+        check(e3['prevented'] and h4 > h3 and c4 == c3, f'{style}: tooltip first: {e3}, hides {h4 - h3}, clears {c4 - c3}')
+        e4 = rig.page.evaluate(KEY_JS, [sel, 'Escape'])
+        _, _, c5 = rig.page.evaluate(rc)
+        check(e4['prevented'] and c5 == c4 + 1, f'{style}: then the selection: {e4}, clears {c5 - c4}')
+        e5 = rig.page.evaluate(KEY_JS, [sel, 'Escape'])
+        check(e5['propagated'], f'{style}: then the host: {e5}')
+        out[style] = 'tooltip, selection, host'
+    return f'{out}'
+
+
+@case('RD2', 'oracle self-test: cardinality, finiteness, tiny-value, share-origin, domain-order and numeric-order injections are all caught; [2,10] sorts numerically')
 def rd2(rig):
     import copy
     tiny = fx(mon([3e-14, 1e-14]) + mon([2e-14, 4e-14], day='Tue'))
@@ -1595,6 +1776,17 @@ def rd2(rig):
     bad = copy.deepcopy(prod)
     bad['model']['shares']['totals'].pop()
     caught['shares-cardinality'] = bool(compare(bad, want))
+    share = fx(mon([10, 20, 30]) + mon([30, 20, 10], day='Tue'))
+    sprod, swant = agree(share, 'share-origin')
+    bad = copy.deepcopy(sprod)
+    bad['model']['shares']['domain'][0] = 0.75
+    caught['share-origin'] = bool(compare(bad, swant))
+    bad = copy.deepcopy(sprod)
+    bad['model']['shares']['domain'] = [bad['model']['shares']['domain'][1], 0]
+    caught['share-domain-order'] = bool(compare(bad, swant))
+    bad = copy.deepcopy(sprod)
+    bad['model']['domain'] = list(reversed(bad['model']['domain']))
+    caught['domain-order'] = bool(compare(bad, swant))
     numeric = {'columns': [{'key': 'day', 'roles': ['rowCategory'], 'place': 'category', 'type': 'numeric', 'name': 'Store'}] + columns()[1:],
                'rows': [{'day': 10, 'month': '@@date:' + MONTHS[0], 'v': 1}, {'day': 2, 'month': '@@date:' + MONTHS[0], 'v': 2}]}
     prod, want = agree(numeric, 'numeric-asc', panelOrder='ascending')
@@ -1620,7 +1812,7 @@ def rd3(rig):
     return f'4 checks pinned to {BASE_SHA[:7]}; no branch-name reference'
 
 
-N_CASES = 34 + 20
+N_CASES = 34 + 20 + 4
 
 
 def main():

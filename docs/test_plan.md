@@ -103,7 +103,7 @@
 
 ## 17. Cycle plot (#1139): Weekday panels, Table rows, Share-of-month bars
 
-Automated: `node tests/build.cjs && python3 tests/cycle_tests.py` runs the 54 named cases below against the
+Automated: `node tests/build.cjs && python3 tests/cycle_tests.py` runs the 58 named cases below against the
 real bundle and the real `src/cycle.ts`; expected numbers come from `tests/cycle_reference.py` (exact
 fractions) or hard-coded literals. `bash tests/cycle_mutations.sh` shows the cases failing under deliberate
 one-line defects. The legacy Table control is `bash tests/control.sh` (see tests/README.md).
@@ -165,8 +165,18 @@ a failed build, a case that errors instead of failing): it exits non-zero rather
 - [ ] RB7 polish: balanced grid; round axis and C top; U+2212; "+5.0 pts"; C negative recovery; rows n of N; uppercase header
 - [ ] RC1 focus on a point shows its tooltip, blur hides it; Escape is consumed only when it dismisses a tooltip or a selection
 - [ ] RC2 labelled non-interactive panel group, separate panel control and point controls, no button in a button; menu identity
-- [ ] RD2 oracle self-test: cardinality, finiteness, tiny-value and numeric-order injections are all caught; [2,10] sorts numerically
+- [ ] RD2 oracle self-test: cardinality, finiteness, tiny-value, share-origin, domain-order and numeric-order injections are all caught; [2,10] sorts numerically
 - [ ] RD3 archive-only checks resolve the base commit by sha, never by the branch name
+
+Fix round 2 (Codex re-review of 011a864, 2026-11-15): R1 exact sums across exponent ranges (RA10), R5 C bars batched
+above the node cap (RA11), R6 panel-range cue (RB8), R3 hover tooltip and Escape (RC3), R4 share-origin and
+domain-order injections (inside RD2). R2 is `tests/mutation_parser_probe.sh`: a mutation run whose output carries an
+`ERROR:` line exits 3.
+
+- [ ] RA10 exact sums across exponent ranges: [1e308, 1e-100, -1e308] Sum 1e-100, duplicate-bucket Mean and panel mean 1e-100/3
+- [ ] RA11 C above the node cap: bars batch into a few paths per panel, every bar kept, geometry and styling equal to the rect form; bars start at zero
+- [ ] RB8 A and C: when the panel rows scroll, a "Panels n–m of N" cue names the panels fully in view and follows the scroll; none when all fit
+- [ ] RC3 mixed keyboard and pointer: Escape dismisses a hover tooltip first, then the selection, then reaches the host (A, B, C)
 
 Manual, Power BI Desktop (G7, not automated here): real selection propagation and cross-filtering with
 two grouping fields plus a Text Column, model Sort by Column, date hierarchy vs raw dates, slicers/RLS
