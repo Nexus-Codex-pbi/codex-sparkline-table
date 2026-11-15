@@ -397,7 +397,12 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
             : (isFigure ? { fill: line } : { fill: p.muted, "fill-opacity": 0.45 });
         // Above the node cap the bars are batched: every normal bar into one path and every suppressed stub into
         // another, each bar a closed rectangle at the same coordinates the rect form uses. No bar is omitted.
+        // Paint order, in both forms: other bars and stubs, then the figure bar (dense bars are wider than their
+        // slot and overlap, so anything painted later would cover the highlight), then the transparent point
+        // targets in bucket order, then the mean line.
         let normalPath = "", suppressedPath = "";
+        let figureBar: Record<string, string | number> | null = null;
+        const targets: [number, number][] = [];
         const rectPath = (x: string, y: string, w: string, h: string) => `M${x} ${y}h${w}v${h}h${(-Number(w)).toString()}Z`;
         shares.forEach((sh, j) => {
             const cx = pad + slot * (j + 0.5);
@@ -409,16 +414,21 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
             }
             const y = yOf(sh);
             const isFigure = j === fb;
+            if (interactive) targets.push([j, sh]);
             if (!interactive && !isFigure) { normalPath += rectPath(r1(cx - bw / 2), r1(y), r1(bw), r1(Math.max(0, base - y))); return; }
             const attrs: Record<string, string | number> = { x: r1(cx - bw / 2), y: r1(y), width: r1(bw), height: r1(Math.max(0, base - y)), rx: 1, class: isFigure ? "st-cycle-bar st-cycle-bar-figure" : "st-cycle-bar" };
             Object.assign(attrs, barLook(isFigure));
-            svg("rect", attrs, b.g);
-            if (!interactive) return;
-            const hit = svg("rect", { x: r1(cx - slot / 2), y: 0, width: r1(slot), height: r1(b.h), fill: "transparent", class: "st-cycle-point", tabindex: -1, role: "button", "aria-pressed": "false", "aria-label": pointLabel(model, v, panel, j, v.pct(sh)) }, b.g);
-            marks.push({ el: hit, kind: "point", panel: i, bucket: j });
+            if (isFigure) figureBar = attrs;
+            else svg("rect", attrs, b.g);
         });
         if (normalPath) svg("path", { d: normalPath, ...barLook(false), class: "st-cycle-bar st-cycle-bars-batched" }, b.g);
         if (suppressedPath) svg("path", { d: suppressedPath, ...suppressedLook, class: "st-cycle-suppressed st-cycle-bars-batched" }, b.g);
+        if (figureBar) svg("rect", figureBar, b.g);
+        for (const [j, sh] of targets) {
+            const cx = pad + slot * (j + 0.5);
+            const hit = svg("rect", { x: r1(cx - slot / 2), y: 0, width: r1(slot), height: r1(b.h), fill: "transparent", class: "st-cycle-point", tabindex: -1, role: "button", "aria-pressed": "false", "aria-label": pointLabel(model, v, panel, j, v.pct(sh)) }, b.g);
+            marks.push({ el: hit, kind: "point", panel: i, bucket: j });
+        }
         if (model.settings.showMean && meanShare !== null) meanLine(b.g, 3, b.w - 3, yOf(meanShare), p.mean);
     });
     return marks;
