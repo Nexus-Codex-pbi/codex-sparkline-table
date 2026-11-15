@@ -171,8 +171,8 @@ function gridFor(n: number, buckets: number, gridW: number, height: number, v: C
 }
 
 /** Lay the plot out: label lines from the measured labels, then if the panel rows overflow the height turn
- *  the vertical scrollbar on and re-measure the width with it in place. */
-function layoutPlot(plot: HTMLElement, labels: string[], buckets: number, axisW: number, v: CycleView): PanelGrid {
+ *  the vertical scrollbar on, add the "Panels n–m of N" cue under the plot and re-measure with both in place. */
+function layoutPlot(body: HTMLElement, plot: HTMLElement, labels: string[], buckets: number, axisW: number, v: CycleView): PanelGrid {
     const labelFont = `600 ${v.font}px "Segoe UI", sans-serif`;
     const widest = Math.max(0, ...labels.map(t => textWidth(t, labelFont)));
     const measure = () => {
@@ -182,8 +182,27 @@ function layoutPlot(plot: HTMLElement, labels: string[], buckets: number, axisW:
     };
     let g = measure();
     if (g.rows * g.panelH + GAP * (g.rows - 1) > plot.clientHeight + 0.5) {
+        const n = labels.length;
+        const cue = div("st-cycle-rows-cue st-cycle-panels-cue", body);
+        cue.style.color = v.palette.muted;
+        cue.style.fontSize = `${micro(v)}px`;
+        cue.setAttribute("aria-hidden", "true");
+        cue.textContent = v.t("Cycle_PanelsCue", "Panels {0}–{1} of {2}", "1", String(n), String(n));
         plot.style.overflowY = "scroll";
         g = measure();
+        const grid = g;
+        const step = grid.panelH + GAP;
+        // the panels whose whole row is in view; with no whole row in view, the row at the top
+        const update = () => {
+            const top = plot.scrollTop, h = plot.clientHeight;
+            const firstRow = Math.min(grid.rows - 1, Math.max(0, Math.ceil((top - 0.5) / step)));
+            const lastRow = Math.max(firstRow, Math.min(grid.rows - 1, Math.floor((top + h + 0.5 - grid.panelH) / step)));
+            const a = firstRow * grid.cols + 1;
+            const b = Math.min(n, (lastRow + 1) * grid.cols);
+            cue.textContent = v.t("Cycle_PanelsCue", "Panels {0}–{1} of {2}", String(a), String(b), String(n));
+        };
+        update();
+        v.on(plot, "scroll", update);
     }
     return g;
 }
@@ -293,7 +312,7 @@ export function renderWeekdayPanels(body: HTMLElement, model: CycleModel, v: Cyc
     const quantity = quantityAxis(model, v, 0);
     const axisW = Math.ceil(Math.max(...quantity.texts.map(t => textWidth(t, microFont)))) + 8;
     const labels = model.panels.map(panel => panelLabel(panel, v));
-    const g = layoutPlot(plot, labels, model.buckets.length, axisW, v);
+    const g = layoutPlot(body, plot, labels, model.buckets.length, axisW, v);
     const yOf = (val: number) => scaleTo(val, model.domain, g.svgH - 3, 3);
     axis(plot, quantityAxis(model, v, g.svgH).at(yOf), axisW, g, v);
     mountGrid(plot, grid, v);
@@ -349,7 +368,7 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
     const axisTexts = [v.pct(top), v.pct(0)];
     const axisW = Math.ceil(Math.max(...axisTexts.map(t => textWidth(t, microFont)))) + 8;
     const labels = model.panels.map(panel => panelLabel(panel, v));
-    const g = layoutPlot(plot, labels, nb, axisW, v);
+    const g = layoutPlot(body, plot, labels, nb, axisW, v);
     const yOf = (val: number) => scaleTo(val, domain, g.svgH - 4, 6);
     axis(plot, [[axisTexts[0], yOf(top)], [axisTexts[1], yOf(0)]], axisW, g, v);
     mountGrid(plot, grid, v);
@@ -372,23 +391,34 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
         const base = yOf(0);
         const stubH = Math.max(6, Math.min(14, (base - yOf(top)) * 0.25));
         svg("line", { x1: 2, x2: r1(b.w - 2), y1: r1(base), y2: r1(base), stroke: p.muted, "stroke-width": 1, class: "st-cycle-baseline" }, b.g);
+        const suppressedLook = { fill: "none", stroke: p.muted, "stroke-width": 1, "stroke-dasharray": "2 2" };
+        const barLook = (isFigure: boolean): Record<string, string | number> => p.hc
+            ? (isFigure ? { fill: line } : { fill: p.surface, stroke: line, "stroke-width": 1 })
+            : (isFigure ? { fill: line } : { fill: p.muted, "fill-opacity": 0.45 });
+        // Above the node cap the bars are batched: every normal bar into one path and every suppressed stub into
+        // another, each bar a closed rectangle at the same coordinates the rect form uses. No bar is omitted.
+        let normalPath = "", suppressedPath = "";
+        const rectPath = (x: string, y: string, w: string, h: string) => `M${x} ${y}h${w}v${h}h${(-Number(w)).toString()}Z`;
         shares.forEach((sh, j) => {
             const cx = pad + slot * (j + 0.5);
             if (sh === null) {
                 // a suppressed share is marked, never drawn as 0%: a dashed outline stub standing on the baseline
-                svg("rect", { x: r1(cx - bw / 2), y: r1(base - stubH), width: r1(bw), height: r1(stubH), rx: 1, fill: "none", stroke: p.muted, "stroke-width": 1, "stroke-dasharray": "2 2", class: "st-cycle-suppressed" }, b.g);
+                if (!interactive) { suppressedPath += rectPath(r1(cx - bw / 2), r1(base - stubH), r1(bw), r1(stubH)); return; }
+                svg("rect", { x: r1(cx - bw / 2), y: r1(base - stubH), width: r1(bw), height: r1(stubH), rx: 1, ...suppressedLook, class: "st-cycle-suppressed" }, b.g);
                 return;
             }
             const y = yOf(sh);
             const isFigure = j === fb;
+            if (!interactive && !isFigure) { normalPath += rectPath(r1(cx - bw / 2), r1(y), r1(bw), r1(Math.max(0, base - y))); return; }
             const attrs: Record<string, string | number> = { x: r1(cx - bw / 2), y: r1(y), width: r1(bw), height: r1(Math.max(0, base - y)), rx: 1, class: isFigure ? "st-cycle-bar st-cycle-bar-figure" : "st-cycle-bar" };
-            if (p.hc) Object.assign(attrs, isFigure ? { fill: line } : { fill: p.surface, stroke: line, "stroke-width": 1 });
-            else Object.assign(attrs, isFigure ? { fill: line } : { fill: p.muted, "fill-opacity": 0.45 });
+            Object.assign(attrs, barLook(isFigure));
             svg("rect", attrs, b.g);
             if (!interactive) return;
             const hit = svg("rect", { x: r1(cx - slot / 2), y: 0, width: r1(slot), height: r1(b.h), fill: "transparent", class: "st-cycle-point", tabindex: -1, role: "button", "aria-pressed": "false", "aria-label": pointLabel(model, v, panel, j, v.pct(sh)) }, b.g);
             marks.push({ el: hit, kind: "point", panel: i, bucket: j });
         });
+        if (normalPath) svg("path", { d: normalPath, ...barLook(false), class: "st-cycle-bar st-cycle-bars-batched" }, b.g);
+        if (suppressedPath) svg("path", { d: suppressedPath, ...suppressedLook, class: "st-cycle-suppressed st-cycle-bars-batched" }, b.g);
         if (model.settings.showMean && meanShare !== null) meanLine(b.g, 3, b.w - 3, yOf(meanShare), p.mean);
     });
     return marks;

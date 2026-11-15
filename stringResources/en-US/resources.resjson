@@ -49,6 +49,7 @@
     "Cycle_PanelAriaShare": "{0}: mean share {1}, {2} {3}",
     "Cycle_Pts": "{0} pts",
     "Cycle_RowAria": "{0}: average {1}, {2} {3}, difference {4}",
+    "Cycle_PanelsCue": "Panels {0}–{1} of {2}",
     "Cycle_RowsCue": "Rows {0}–{1} of {2}",
     "Cycle_Share_Capped": "Data limit reached; completeness not verified, so shares of the period total are not shown",
     "Cycle_Share_NeedsSum": "Share-of-month bars need Sum aggregation: shares of a mean do not add up. Set Duplicate bucket aggregation to Sum",
