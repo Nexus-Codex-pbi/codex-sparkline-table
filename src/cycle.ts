@@ -292,34 +292,79 @@ function fsum(values: readonly number[]): number {
     return hi;
 }
 
-/** The exact sum of finite values as (scaled, power): sum = scaled * 2^power. A power-of-two pre-scale is
- *  applied only when n x max|v| could overflow, so ordinary inputs are summed unscaled (no subnormal loss). */
-function scaledSum(values: readonly number[]): { scaled: number; power: number } {
-    let big = 0;
-    for (const v of values) { const a = Math.abs(v); if (a > big) big = a; }
-    if (big === 0 || big * values.length < Number.MAX_VALUE / 4) return { scaled: fsum(values), power: 0 };
-    const power = Math.ceil(Math.log2(big)) + Math.ceil(Math.log2(values.length + 1));
-    const k = Math.pow(2, -power);
-    return { scaled: fsum(values.map(v => v * k)), power };
+/** A finite double as sign x mantissa x 2^exponent, exactly (subnormals included). */
+function bitsOf(v: number): { m: bigint; e: number } {
+    const view = new DataView(new ArrayBuffer(8));
+    view.setFloat64(0, v);
+    const hi = view.getUint32(0), lo = view.getUint32(4);
+    const expBits = (hi >>> 20) & 0x7ff;
+    let m = (BigInt(hi & 0xfffff) << BigInt(32)) | BigInt(lo);
+    let e = -1074;
+    if (expBits !== 0) { m |= BigInt(1) << BigInt(52); e = expBits - 1075; }
+    return { m: hi >>> 31 ? -m : m, e };
 }
 
-function unscale(scaled: number, power: number): number {
-    // two steps: 2^power alone overflows for power 1024
-    return power === 0 ? scaled : (scaled * Math.pow(2, Math.floor(power / 2))) * Math.pow(2, power - Math.floor(power / 2));
+function bitLength(x: bigint): number {
+    return x === BigInt(0) ? 0 : x.toString(2).length;
+}
+
+/** The double nearest to num / den x 2^exp2 (round half to even), for integers num and den > 0. */
+function ratioToDouble(num: bigint, den: bigint, exp2: number): number {
+    if (num === BigInt(0)) return 0;
+    const negative = num < BigInt(0);
+    const a = negative ? -num : num;
+    const one = BigInt(1), two = BigInt(2);
+    // E is the exponent of the result's last mantissa bit: 53 significant bits, never below the subnormal floor
+    let estimate = bitLength(a) - bitLength(den) + exp2;
+    for (;;) {
+        const E = Math.max(estimate - 53, -1074);
+        const shift = exp2 - E;
+        const N = shift >= 0 ? a << BigInt(shift) : a;
+        const D = shift >= 0 ? den : den << BigInt(-shift);
+        let q = N / D;
+        const r = N - q * D;
+        if (q >= (one << BigInt(53)) && E > -1074) { estimate++; continue; }
+        if (q < (one << BigInt(52)) && E > -1074) { estimate--; continue; }
+        if (two * r > D || (two * r === D && (q & one) === one)) q += one;
+        // q <= 2^53 is exact as a number; the product is the representable result (or Infinity past the range)
+        const half = Math.floor(E / 2);
+        const out = (Number(q) * Math.pow(2, half)) * Math.pow(2, E - half);
+        return negative ? -out : out;
+    }
+}
+
+/** The exact rational sum of finite values as num x 2^exp. */
+function exactParts(values: readonly number[]): { num: bigint; exp: number } {
+    const parts = values.map(bitsOf);
+    let exp = Infinity;
+    for (const p of parts) if (p.m !== BigInt(0) && p.e < exp) exp = p.e;
+    if (exp === Infinity) return { num: BigInt(0), exp: 0 };
+    let num = BigInt(0);
+    for (const p of parts) if (p.m !== BigInt(0)) num += p.m << BigInt(p.e - exp);
+    return { num, exp };
+}
+
+/** fsum is exact while no partial can overflow; past that the sum is taken in exact integer arithmetic. */
+function fitsFsum(values: readonly number[]): boolean {
+    let big = 0;
+    for (const v of values) { const a = Math.abs(v); if (a > big) big = a; }
+    return big * values.length < Number.MAX_VALUE / 4;
 }
 
 /** The correctly rounded sum of finite values; Infinity only when the true sum is beyond the float range. */
 export function exactSum(values: readonly number[]): number {
-    const { scaled, power } = scaledSum(values);
-    return unscale(scaled, power);
+    if (fitsFsum(values)) return fsum(values);
+    const { num, exp } = exactParts(values);
+    return ratioToDouble(num, BigInt(1), exp);
 }
 
-/** Equal-weight mean of finite values from the exact sum: finite whenever the inputs are, and exact under
- *  cancellation ([MAX, -MAX, 0] -> 0). */
+/** Equal-weight mean of finite values: the exact sum divided by n, rounded once ([MAX, -MAX, 0] -> 0;
+ *  [1e308, 1e-100, -1e308] -> 1e-100 / 3). Finite whenever the inputs are. */
 export function stableMean(values: readonly number[]): number | null {
     if (values.length === 0) return null;
-    const { scaled, power } = scaledSum(values);
-    return unscale(scaled / values.length, power);
+    if (fitsFsum(values)) return fsum(values) / values.length;
+    const { num, exp } = exactParts(values);
+    return ratioToDouble(num, BigInt(values.length), exp);
 }
 
 /** A number format is a percentage when it carries a % outside quoted text and backslash escapes. */
