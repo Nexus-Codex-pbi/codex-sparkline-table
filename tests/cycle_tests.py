@@ -1415,7 +1415,9 @@ def ra10(rig):
 # Every bar rectangle of every C panel, from either form: a <rect> per bar, or batched <path>s whose d is a run of
 # "M x y h w v h h -w Z" rectangles. `whole` is false if a path carries anything but such rectangles.
 BARS_JS = r"""() => Array.from(document.querySelectorAll('.st-cycle-panel')).map(pn => {
-  const out = { normal: [], figure: [], suppressed: [], paths: 0, rects: 0, whole: true, nodes: pn.querySelectorAll('*').length, style: {} };
+  const base = pn.querySelector('.st-cycle-baseline'); const sv = pn.querySelector('svg');
+  const out = { normal: [], figure: [], suppressed: [], paths: 0, rects: 0, whole: true, nodes: pn.querySelectorAll('*').length, style: {},
+    base: base ? +base.getAttribute('y1') : null, svgH: sv ? sv.getBoundingClientRect().height : null };
   const into = el => el.classList.contains('st-cycle-suppressed') ? 'suppressed' : el.classList.contains('st-cycle-bar-figure') ? 'figure' : 'normal';
   const look = el => ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray'].map(a => el.getAttribute(a));
   for (const r of pn.querySelectorAll('rect.st-cycle-bar, rect.st-cycle-suppressed')) {
@@ -1492,6 +1494,11 @@ def ra11(rig):
         k = max(h[3] for h in hs) / max(shares)
         worst = max(worst, max(abs(h[3] - k * sh) for h, sh in zip(hs, shares)))
     check(worst <= 0.25, f'bar heights not proportional to shares (zero origin): worst {worst:.2f}px')
+    # ... and zero is where the bars stand: every bar bottom on the baseline, the baseline inside the plot
+    feet = [round(r[1] + r[3], 1) for b in bars for r in b['normal'] + b['figure']]
+    check(all(abs(f - b['base']) <= 0.11 for b in bars for f in [round(r[1] + r[3], 1) for r in b['normal'] + b['figure']]),
+          f'bar bottoms {sorted(set(feet))[:4]} vs baselines {sorted(set(b["base"] for b in bars))}')
+    check(all(b['base'] is not None and 0 < b['base'] <= b['svgH'] for b in bars), f'baseline outside the plot: {[(b["base"], b["svgH"]) for b in bars][:3]}')
     return f'7 x 2857 bars kept in {all_nodes} document nodes; rect = batched geometry and styling (light/hc nodes {forms}); zero origin within {worst:.2f}px'
 
 
