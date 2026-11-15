@@ -35,14 +35,15 @@ each change a non-zero number of cases, and a renamed pane slice must make the p
 | `cycle_render.py`, `overlap_check.py` | contact sheets per style x fixture x theme x viewport; text overlap / overflow / bad geometry check |
 | `cycle_pure.cjs` | transpiles `src/cycle.ts` to `$ST_OUT/pure` and evaluates JSON calls from stdin |
 | `cycle_reference.py` | independent reference: exact fractions, own typed keys, UTF-16 text order |
-| `cycle_tests.py` | the 54 named Cycle cases (B01-B20, L21-L24, S25-S34, fix round 1 RA1-RA9, RB1-RB7, RC1-RC2, RD2-RD3; listed in `docs/test_plan.md`) |
-| `cycle_mutations.sh` | 14 one-line defects; each must make its guarding cases fail with a real assertion (`:: FAIL:`, not `ERROR:`); a missing browser, failed build, unfinished case run or failing clean pre-run is a HARNESS ERROR (exit 3); tree restored and checked |
+| `cycle_tests.py` | the 58 named Cycle cases (B01-B20, L21-L24, S25-S34, fix round 1 RA1-RA9, RB1-RB7, RC1-RC2, RD2-RD3, fix round 2 RA10-RA11, RB8, RC3; listed in `docs/test_plan.md`) |
+| `cycle_mutations.sh` | 20 one-line defects; each must make its guarding cases fail with a real assertion (`:: FAIL:`, not `ERROR:`); a missing browser, failed build, unfinished case run, any `ERROR:` line or failing clean pre-run is a HARNESS ERROR (exit 3); tree restored and checked |
+| `mutation_parser_probe.sh` | runs a copy of `cycle_mutations.sh` against synthetic runner output in a throwaway repo: an `ERROR:` line must give exit 3, clean failures exit 0 |
 
 ## Cycle plot cases
 
 ```
-node tests/build.cjs && python3 tests/cycle_tests.py      # CYCLE CASES: 54/54 passed
-bash tests/cycle_mutations.sh                             # MUTATIONS: 14 run, 0 not seen by their cases, 0 harness errors
+node tests/build.cjs && python3 tests/cycle_tests.py      # CYCLE CASES: 58/58 passed
+bash tests/cycle_mutations.sh                             # MUTATIONS: 20 run, 0 not seen by their cases, 0 harness errors
 ```
 
 Expected values come from `cycle_reference.py` or hard-coded literals, never from the production module.

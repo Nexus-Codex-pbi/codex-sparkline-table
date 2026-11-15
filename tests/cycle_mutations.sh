@@ -6,7 +6,8 @@
 #
 # A mutation counts as seen only when the harness itself worked: the build succeeded, the case run printed its
 # "CYCLE CASES:" line, and at least one of the mutation's own cases printed "FAIL <id> ... :: FAIL:" (a real
-# assertion, not "ERROR:"). Anything else is a HARNESS ERROR and the script exits 3, never 0. A clean pre-run of
+# assertion, not "ERROR:"). Any "ERROR:" line in a mutation run, from any case, is a HARNESS ERROR too.
+# Anything else is a HARNESS ERROR and the script exits 3, never 0. A clean pre-run of
 # the same cases on the unmutated source must pass first (skip with ST_MUTATION_NO_PRERUN=1).
 #   bash tests/cycle_mutations.sh [name ...]
 set -u
@@ -56,6 +57,10 @@ PY
   if [ -z "$summary" ]; then
     echo "MUTATION $name: HARNESS ERROR (the case run did not finish)"; echo "$out" | tail -3
     fail=1; harness=$((harness + 1))
+  elif [ -n "$errored" ] || echo "$out" | grep -q ' :: ERROR: '; then
+    # a case that crashed proves nothing about the defect, whichever case it was
+    echo "MUTATION $name: HARNESS ERROR (cases errored instead of failing: [${errored}])"
+    fail=1; harness=$((harness + 1))
   elif [ "$rc" -eq 0 ] || [ "$seen" -eq 0 ]; then
     echo "MUTATION $name: CASES CANNOT SEE THIS DEFECT"; fail=1; blind=$((blind + 1))
   fi
@@ -99,6 +104,18 @@ mutate no-dispatch src/visual.ts 'if (cycleSettings.mode === "cycle") {' 'if (cy
 # 14. numeric labels sort as text ("10" before "9")
 mutate numeric-as-text src/cycle.ts 'if (a.num !== null && b.num !== null && a.num !== b.num && Number.isFinite(a.num) && Number.isFinite(b.num)) return a.num - b.num;' 'if (a.num === -0.5 && b.num === -0.5) return 0;' RD2
 
+# 15. C's share origin moves off zero in the model (the oracle must see it: R4)
+mutate share-origin-model src/cycle.ts 'totals, periodReason, shares, meanShare, domain: [0, hi > 0 ? hi : 1], validPeriods' 'totals, periodReason, shares, meanShare, domain: [0.75, hi > 0 ? hi : 1], validPeriods' S29,RA11
+# 16. C's bars stand on an origin above zero in the renderer
+mutate share-origin-render src/cycleRenderers.ts 'const domain: [number, number] = [0, top];' 'const domain: [number, number] = [top * 0.25, top];' RA11
+# 17. the batched form silently drops every other bar (R5: never omit bars)
+mutate batch-drops-bars src/cycleRenderers.ts 'if (!interactive && !isFigure) { normalPath += rectPath(' 'if (!interactive && !isFigure) { if (j % 2 === 1) return; normalPath += rectPath(' RA11,RA7
+# 18. the exact path drops tiny terms again (R1: [1e308, 1e-100, -1e308] must sum to 1e-100)
+mutate residual-dropped src/cycle.ts 'if (p.m !== BigInt(0)) num += p.m << BigInt(p.e - exp);' 'if (p.m !== BigInt(0) && p.e > -600) num += p.m << BigInt(p.e - exp);' RA10
+# 19. a pointer-opened tooltip is not tracked, so Escape skips it (R3)
+mutate hover-tip-untracked src/visual.ts $'tipFor = m;\n                if (m.kind === "point") e.stopPropagation();' 'if (m.kind === "point") e.stopPropagation();' RC3
+# 20. the panel-range cue stops following the scroll (R6)
+mutate panel-cue-static src/cycleRenderers.ts 'v.on(plot, "scroll", update);' 'void update;' RB8
 echo "MUTATIONS: $ran run, $blind not seen by their cases, $harness harness errors, tree $( [ -z "$(git status --porcelain -- src)" ] && echo clean || echo DIRTY )"
 [ "$harness" -eq 0 ] || exit 3
 exit $fail
