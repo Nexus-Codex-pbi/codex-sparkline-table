@@ -26,6 +26,7 @@ Prints "PADDING CASES: n/m passed"; exit 0 only when every selected case passes.
 import argparse
 import json
 import math
+from fractions import Fraction
 import os
 import shutil
 import subprocess
@@ -468,14 +469,16 @@ def p10(rig):
 
 # ─── T5 ───────────────────────────────────────────────────────────
 
-def rule_axis(start, end, s_exp, e_exp, size, minimum):
-    """The stated starvation rule, written out independently."""
-    flex = (start if s_exp else 0) + (end if e_exp else 0)
-    short = minimum - (size - start - end)
+def rule_axis(start, end, s_exp, e_exp, size, minimum, s_floor=0, e_floor=0):
+    """The stated starvation rule, written out independently (exact fractions): the part of each saved side above
+    its floor (min(saved, automatic)) shrinks in proportion, floored to whole px."""
+    s0, e0 = min(start, s_floor), min(end, e_floor)
+    flex = Fraction(start - s0 if s_exp else 0) + Fraction(end - e0 if e_exp else 0)
+    short = Fraction(minimum) - (Fraction(size) - start - end)
     if short <= 0 or flex <= 0:
         return start, end
-    keep = max(0, flex - short) / flex
-    return (math.floor(start * keep) if s_exp else start), (math.floor(end * keep) if e_exp else end)
+    kept = max(Fraction(0), flex - short)
+    return ((s0 + math.floor((start - s0) * kept / flex)) if s_exp else start), ((e0 + math.floor((end - e0) * kept / flex)) if e_exp else end)
 
 
 @case('P11', 'T5 starvation: saved sides yield before the content minimum (Cycle plot minimum, Table floor / header + row); auto sides never move')
@@ -487,7 +490,7 @@ def p11(rig):
     check((min_w, min_h) == (54, 41), f'reference minimum {min_w}x{min_h}')
     rig.mount(fx, merge(cycle_objects('weekdayPanels'), pad_obj(top=64, bottom=64)), vp=(360, 160))
     p = rig.ev(PADS_JS)
-    want = rule_axis(64, 64, True, True, p['H'], min_h)
+    want = rule_axis(64, 64, True, True, p['H'], min_h, CYCLE_AUTO['top'], CYCLE_AUTO['bottom'])
     check(want == (59, 59), f'reference yield {want} for H={p["H"]}')
     check((p['top'], p['bottom']) == want, f'Cycle 360x160 top/bottom 64: got {p["top"]}/{p["bottom"]}, want {want}')
     check(p['H'] - p['top'] - p['bottom'] >= min_h, 'Cycle content height under the minimum')
@@ -496,13 +499,13 @@ def p11(rig):
     # only top saved: the automatic bottom (6) never yields
     rig.mount(fx, merge(cycle_objects('tableRows'), pad_obj(top=64)), vp=(200, 90))
     p = rig.ev(PADS_JS)
-    want = rule_axis(64, 6, True, False, p['H'], min_h)
+    want = rule_axis(64, 6, True, False, p['H'], min_h, CYCLE_AUTO['top'], CYCLE_AUTO['bottom'])
     check((p['top'], p['bottom']) == want and p['bottom'] == 6, f'Cycle 200x90 top 64: got {p["top"]}/{p["bottom"]}, want {want}')
     out.append(f'Cycle 200x90 top 64 -> {p["top"]:g}, auto bottom {p["bottom"]:g}')
     # sideways: left/right 64 on a 150 px card
     rig.mount(fx, merge(cycle_objects('shareOfMonthBars'), pad_obj(left=64, right=64)), vp=(150, 300))
     p = rig.ev(PADS_JS)
-    want = rule_axis(64, 64, True, True, p['W'], min_w)
+    want = rule_axis(64, 64, True, True, p['W'], min_w, CYCLE_AUTO['left'], CYCLE_AUTO['right'])
     check((p['left'], p['right']) == want, f'Cycle 150 wide left/right 64: got {p["left"]}/{p["right"]}, want {want}')
     out.append(f'Cycle 150 wide 64/64 -> {p["left"]:g}/{p["right"]:g}')
     # no starvation: the same 64s at wide stay 64
@@ -514,7 +517,7 @@ def p11(rig):
     rig.mount(tfx, pad_obj(left=64, right=64), vp='narrow')
     floor = rig.ev("() => parseFloat(document.querySelector('.sparkline-table-container table').style.minWidth)")
     p = rig.ev(PADS_JS)
-    want = rule_axis(64, 64, True, True, p['W'], floor)
+    want = rule_axis(64, 64, True, True, p['W'], floor, 16, 16)
     check((p['left'], p['right']) == want, f'Table narrow 64/64 (floor {floor}, W {p["W"]}): got {p["left"]}/{p["right"]}, want {want}')
     check(want != (64, 64), f'Table narrow case did not starve (floor {floor}, W {p["W"]}): pick a narrower size')
     out.append(f'Table narrow 64/64 floor {floor:g} -> {p["left"]:g}/{p["right"]:g}')
@@ -522,10 +525,36 @@ def p11(rig):
     rig.mount(tfx, pad_obj(top=64, bottom=64), vp=(1024, 120))
     hr = rig.ev("() => { const t = document.querySelector('.sparkline-table-container table'); return t.tHead.offsetHeight + t.tBodies[0].rows[0].offsetHeight; }")
     p = rig.ev(PADS_JS)
-    want = rule_axis(64, 64, True, True, p['H'], hr)
+    want = rule_axis(64, 64, True, True, p['H'], hr, 0, 0)
     check((p['top'], p['bottom']) == want and want != (64, 64), f'Table 1024x120 top/bottom 64 (min {hr}): got {p["top"]}/{p["bottom"]}, want {want}')
     check((p['left'], p['right']) == (16, 16), f'Table auto left/right moved: {p["left"]}/{p["right"]}')
     out.append(f'Table 1024x120 64/64 min {hr} -> {p["top"]:g}/{p["bottom"]:g}, auto sides 16/16')
+    return '; '.join(out)
+
+
+@case('P15', 'T5 floor: a saved side yields no lower than its automatic value (or its saved value when smaller): narrow scrolling Table, Side Padding 30, saved 8, deep Cycle starvation')
+def p15(rig):
+    out = []
+    tfx = render.load_fixtures()['multi']
+    for label, extra, auto, saved in (('Table narrow 64/64', {}, 16, 64),
+                                      ('Table narrow Side Padding 30, 64/64', {'tableSettings': {'sidePadding': 30}}, 30, 64),
+                                      ('Table narrow saved 8/8', {}, 16, 8)):
+        rig.mount(tfx, merge(extra, pad_obj(left=saved, right=saved)), vp='narrow')
+        floor = rig.ev("() => parseFloat(document.querySelector('.sparkline-table-container table').style.minWidth)")
+        p = rig.ev(PADS_JS)
+        check(floor > p['W'] - 2 * auto, f'{label}: the table does not scroll (floor {floor}, W {p["W"]}); pick a narrower size')
+        want = (min(saved, auto), min(saved, auto))
+        check(rule_axis(saved, saved, True, True, p['W'], floor, auto, auto) == want, f'{label}: reference gives {rule_axis(saved, saved, True, True, p["W"], floor, auto, auto)}')
+        check((p['left'], p['right']) == want, f'{label}: got {p["left"]:g}/{p["right"]:g}, want {want} (automatic {auto})')
+        out.append(f'{label} -> {p["left"]:g}/{p["right"]:g} (floor {floor:g} > W {p["W"]})')
+    # Cycle, 120 px wide: the saved 64s yield to the part above 12, not to 0
+    fx = cycle_fixtures()['weekday']
+    rig.mount(fx, merge(cycle_objects('shareOfMonthBars'), pad_obj(left=64, right=64)), vp=(120, 300))
+    p = rig.ev(PADS_JS)
+    min_w = max(40, 12 * 3.6, min(10, 24) * 4 + 14)
+    want = rule_axis(64, 64, True, True, p['W'], min_w, 12, 12)
+    check(want[0] >= 12 and (p['left'], p['right']) == want, f'Cycle 120 wide 64/64: got {p["left"]:g}/{p["right"]:g}, want {want}')
+    out.append(f'Cycle 120 wide 64/64 -> {p["left"]:g}/{p["right"]:g}')
     return '; '.join(out)
 
 
@@ -629,7 +658,7 @@ def p14(rig):
     return 'names from resjson; Table shows 0/16/0/16, saved 100 shows 64, insets/sidePadding shown; Cycle shows 8/12/6/12'
 
 
-N_CASES = 14
+N_CASES = 15
 
 
 def main():
