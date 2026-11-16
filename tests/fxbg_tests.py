@@ -350,9 +350,15 @@ FILL_JS = """() => { const c = document.querySelector('#host .sparkline-table-co
 CLEAR = 'rgba(0, 0, 0, 0)'
 
 
+def unpainted(css):
+    """No fill reaches the screen: transparent, or any colour at alpha 0 (the container has always carried the saved
+    Background colour at alpha 0 when its transparency is 100)."""
+    return css in ('transparent', CLEAR) or (css.startswith('rgba(') and float(css[:-1].split(',')[3]) == 0)
+
+
 def show_matrix():
     """(label, fixture, objects) per mode: Table, Table empty state, each Cycle style; a saved opaque Background."""
-    t, e, cy = table_fx(), render.load_fixtures()['empty-rows'], cycle_fixtures()['weekday']
+    t, e, cy = table_fx(), render.load_fixtures()['no-bucket'], cycle_fixtures()['weekday']
     saved = {'background': {'backgroundColor': {'solid': {'color': '#123456'}}, 'transparency': 0}}
     shapes = [('table', t, {}), ('empty', e, {})] + [(st, cy, cycle_objects(st)) for st in STYLES]
     out = []
@@ -370,12 +376,16 @@ def g01(rig):
             rig.mount(fx, merge(objects, OFF), theme=theme, vp='narrow')
             f = rig.ev(FILL_JS)
             n += 1
-            if f['container'] != CLEAR or f['host'] != CLEAR:
+            # the shape really is what it says (2026-11-16: 'empty-rows' drew a table, so no empty state was measured)
+            shown = rig.ev("() => document.querySelector('.empty-state') ? 'empty' : document.querySelector('.st-cycle-root') ? 'cycle' : 'table'")
+            if shown != {'table': 'table', 'empty': 'empty'}.get(label.split('/')[0], 'cycle'):
+                bad.append(f'off {label}/{theme}: drew a {shown}')
+            if not unpainted(f['container']) or not unpainted(f['host']):
                 bad.append(f'off {label}/{theme}: {f}')
             rig.mount(fx, merge(objects, {'background': {'show': True}}), theme=theme, vp='narrow')
             f = rig.ev(FILL_JS)
             n += 1
-            if f['container'] == CLEAR:
+            if unpainted(f['container']):
                 bad.append(f'on {label}/{theme}: nothing painted')
     # high contrast: the system background stays, DOM and PNG identical with the toggle on and off
     for label, fx, objects in show_matrix()[::4]:
@@ -411,8 +421,8 @@ def g02(rig):
             objects = merge(base, chrome, {'codexTheme': codex} if codex else {})
             # Automatic changes the untouched ink by design (G03), so ink is compared under the forced modes only
             with_ink = bool(codex)
-            on = rig.mount(fx, objects, vp='narrow').ev(FINGERPRINT_JS, with_ink)
-            off = rig.mount(fx, merge(objects, OFF), vp='narrow').ev(FINGERPRINT_JS, with_ink)
+            on = rig.mount(fx, objects, vp='narrow').ev(FINGERPRINT_JS, True)
+            off = rig.mount(fx, merge(objects, OFF), vp='narrow').ev(FINGERPRINT_JS, True)
             n += 2
             if len(on) != len(off):
                 bad.append(f'{shape}/{mname}: {len(on)} elements on, {len(off)} off')
@@ -421,6 +431,9 @@ def g02(rig):
                 diff = sorted(k for k in a if a[k] != b[k])
                 if a['el'].startswith('DIV.sparkline-table-container'):
                     diff = [k for k in diff if k != 'backgroundColor']
+                if not with_ink:
+                    # the ink, and any colour drawn in it (currentColor: cell rules, strokes), may follow the ink
+                    diff = [k for k in diff if not (k == 'color' or (a[k] == a['color'] and b[k] == b['color']))]
                 if diff:
                     bad.append(f'{shape}/{mname} {a["el"][:40]}: {[(k, a[k], b[k]) for k in diff][:3]}')
                     break
@@ -463,7 +476,7 @@ def rgb_of(css):
 
 def ink_sites():
     """(site, fixture, objects, selector, nth): every place an untouched ink is painted."""
-    t, e, cy = table_fx(), render.load_fixtures()['empty-rows'], cycle_fixtures()['weekday']
+    t, e, cy = table_fx(), render.load_fixtures()['no-bucket'], cycle_fixtures()['weekday']
     return [('header text', t, {}, 'thead th', 0), ('table title', t, TITLE, '.sparkline-table-title', 0),
             ('row text', t, {}, 'tbody tr:first-child td.category-cell', 0),
             ('measure text', t, {}, 'tbody tr:first-child td.measure-cell', 1),
