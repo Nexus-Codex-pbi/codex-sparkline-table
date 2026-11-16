@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Table-mode format pane vs main. Builds main's source (git archive main) into $ST_OUT/main-out with this
 harness's build.cjs, mounts every legacy fixture in both bundles with the cycleSettings object absent,
-"table" and "bogus", and compares the full getFormattingModel() JSON. The one intended difference, the new
-Cycle card (uid cycleSettings-card), is removed before comparing; nothing else may differ.
+"table" and "bogus", and compares the full getFormattingModel() JSON. The two intended differences, the new
+Cycle card (uid cycleSettings-card) and the new Content padding card (uid contentPadding-card, 2026-11-16), are
+removed before comparing; nothing else may differ.
 
   python3 tests/pane_check.py        (needs node tests/build.cjs first; builds main on first run)
   PANE_KEEP_CYCLE=1 python3 tests/pane_check.py   (sensitivity proof: keep the Cycle card, must differ
                                                    once the card exists)
+  PANE_KEEP_PADDING=1 python3 tests/pane_check.py (same for the Content padding card)
 Prints "PANE table: N/M formatting models identical to main (Cycle card excluded)".
 """
 import json
@@ -26,6 +28,7 @@ REPO = HERE.parent
 MODEL_JS = """() => {
   const m = ST.instances.host.visual.getFormattingModel();
   if (!window.PANE_KEEP_CYCLE) m.cards = (m.cards || []).filter(c => c.uid !== 'cycleSettings-card');
+  if (!window.PANE_KEEP_PADDING) m.cards = (m.cards || []).filter(c => c.uid !== 'contentPadding-card');
   return JSON.stringify(m);
 }"""
 BASE_SHA = '65abcf8e34b4f9309a9c1d401f4027fbb2317b70'
@@ -63,6 +66,8 @@ def models(browser, bundle, fixtures):
             try:
                 if os.environ.get('PANE_KEEP_CYCLE'):
                     page.evaluate('window.PANE_KEEP_CYCLE = true')
+                if os.environ.get('PANE_KEEP_PADDING'):
+                    page.evaluate('window.PANE_KEEP_PADDING = true')
                 page.evaluate('c => ST.mountVisual(c)', config)
                 page.evaluate('ST.settle()')
                 out[f'{name}/{variant}'] = page.evaluate(MODEL_JS)
@@ -80,7 +85,7 @@ def main():
         b = models(browser, render.OUT_ROOT / 'bundle' / 'visual.js', fixtures)
         browser.close()
     diffs = [k for k in a if a[k] != b.get(k)]
-    print(f'PANE table: {len(a) - len(diffs)}/{len(a)} formatting models identical to main {sha[:7]} (Cycle card excluded: {not os.environ.get("PANE_KEEP_CYCLE")})')
+    print(f'PANE table: {len(a) - len(diffs)}/{len(a)} formatting models identical to main {sha[:7]} (Cycle card excluded: {not os.environ.get("PANE_KEEP_CYCLE")}; Content padding card excluded: {not os.environ.get("PANE_KEEP_PADDING")})')
     for d in diffs[:10]:
         print('PANE DIFF', d)
     sys.exit(0 if not diffs else 1)

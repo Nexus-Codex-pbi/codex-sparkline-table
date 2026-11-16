@@ -1,4 +1,5 @@
-// P2: capabilities.json against main. Roles count, mappings deep-equal, objects +1 exactly (cycleSettings), every
+// P2: capabilities.json against main. Roles count, mappings deep-equal, objects +2 exactly (cycleSettings, and
+// contentPadding since 2026-11-16), every
 // pre-existing object deep-equal, every non-objects top-level key deep-equal; then ajv against the
 // installed API schema. Usage: node tests/schema_check.cjs [baseRef=<base sha>]. The default is the base commit
 // of feat/cycle-plot BY SHA (main 65abcf8 at branch time), so a moved or missing local `main` cannot change it.
@@ -25,4 +26,4 @@ const schema = require(path.join(repo, 'node_modules', 'powerbi-visuals-api', 's
 const valid = ajv.validate(schema, after);
 console.log(`ajv valid ${valid}; errors ${JSON.stringify(ajv.errors)}`);
 process.exitCode = (after.dataRoles.length === before.dataRoles.length && same(before.dataViewMappings, after.dataViewMappings)
-    && added.length === 1 && added[0] === 'cycleSettings' && removed.length === 0 && changed.length === 0 && topChanged.length === 0 && valid) ? 0 : 1;
+    && added.length === 2 && added.includes('cycleSettings') && added.includes('contentPadding') && removed.length === 0 && changed.length === 0 && topChanged.length === 0 && valid) ? 0 : 1;

@@ -37,6 +37,8 @@ each change a non-zero number of cases, and a renamed pane slice must make the p
 | `cycle_reference.py` | independent reference: exact fractions, own typed keys, UTF-16 text order |
 | `cycle_tests.py` | the 59 named Cycle cases (B01-B20, L21-L24, S25-S34, fix round 1 RA1-RA9, RB1-RB7, RC1-RC2, RD2-RD3, fix round 2 RA10-RA11, RB8, RC3, fix round 3 RA12; listed in `docs/test_plan.md`) |
 | `cycle_mutations.sh` | 21 one-line defects; each must make its guarding cases fail with a real assertion (`:: FAIL:`, not `ERROR:`); a missing browser, failed build, unfinished case run, any `ERROR:` line or failing clean pre-run is a HARNESS ERROR (exit 3); tree restored and checked |
+| `padding_tests.py` | the 14 Content padding cases P01-P14 (T1 identity, T2 edges, T3 overflow, T4 right-click, T5 starvation, T6 clamping, T7 composition, pane) |
+| `padding_mutations.sh` | 8 one-line Content padding defects, same harness-error rules as `cycle_mutations.sh` |
 | `mutation_parser_probe.sh` | runs a copy of `cycle_mutations.sh` against synthetic runner output in a throwaway repo: an `ERROR:` line must give exit 3, clean failures exit 0 |
 
 ## Cycle plot cases
@@ -47,5 +49,23 @@ bash tests/cycle_mutations.sh                             # MUTATIONS: 21 run, 0
 ```
 
 Expected values come from `cycle_reference.py` or hard-coded literals, never from the production module.
+
+## Content padding cases (2026-11-16)
+
+Object `contentPadding` (top/right/bottom/left, 0..64 px). An unset side is AUTO, the spacing the mode always had:
+Table 0 top/bottom and `columnResize.insetLeft/insetRight ?? tableSettings.sidePadding ?? 16` left/right; Cycle
+8 / 12 / 6 / 12. A saved side replaces its automatic value (never adds). Starvation: only saved sides yield, in
+proportion and floored, when the content box would drop under the mode's minimum (Table: its column floor across,
+header + one row down; Cycle: the per-panel plot minimum). Odd values: finite numbers round and clamp to 0..64,
+anything else is AUTO. Rule and wiring: `src/contentPadding.ts`.
+
+```
+node tests/build.cjs && python3 tests/padding_tests.py    # PADDING CASES: 14/14 passed
+bash tests/padding_mutations.sh                           # MUTATIONS: 8 run, 0 not seen by their cases, 0 harness errors
+```
+
+`padding_tests.py` builds the pre-change head (`PRE_SHA`, by sha) from `git archive` into `$ST_OUT/pre-pad` for the
+T1 identity cases. `control.sh` / `pane_check.py` / `schema_check.cjs` exclude the Content padding card / object
+the same way they exclude the Cycle card / object (`PANE_KEEP_PADDING=1` keeps it, as a sensitivity proof).
 
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.
