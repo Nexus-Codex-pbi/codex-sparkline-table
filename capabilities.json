@@ -699,6 +699,40 @@
         }
       }
     },
+    "contentPadding": {
+      "displayName": "Content padding",
+      "displayNameKey": "ContentPadding_Card",
+      "properties": {
+        "top": {
+          "displayName": "Top",
+          "displayNameKey": "ContentPadding_Top",
+          "type": {
+            "numeric": true
+          }
+        },
+        "right": {
+          "displayName": "Right",
+          "displayNameKey": "ContentPadding_Right",
+          "type": {
+            "numeric": true
+          }
+        },
+        "bottom": {
+          "displayName": "Bottom",
+          "displayNameKey": "ContentPadding_Bottom",
+          "type": {
+            "numeric": true
+          }
+        },
+        "left": {
+          "displayName": "Left",
+          "displayNameKey": "ContentPadding_Left",
+          "type": {
+            "numeric": true
+          }
+        }
+      }
+    },
     "cycleSettings": {
       "displayName": "Cycle",
       "properties": {

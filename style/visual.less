@@ -160,6 +160,16 @@
     outline-offset: -2px;
 }
 
+// ─── Content padding (2026-11-16) ───────────────────────────────
+// Present only when a Table report saves a Content padding top or bottom: the container keeps painting edge to
+// edge and pads itself; this inner viewport is the scroller, so rows never scroll through the padding strips.
+.sparkline-table-container > .st-content-viewport {
+    height: 100%;
+    overflow: auto;
+    position: relative;
+    box-sizing: border-box;
+}
+
 // ─── Cycle plot (#1139) ─────────────────────────────────────────
 // The Cycle root covers the container's padding box (the Table's side padding does not apply) and lays
 // out title, plot body and notice as a column; only the plot scrolls, and only vertically.

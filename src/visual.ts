@@ -32,14 +32,19 @@ import { applyHighContrast, HighContrastPalette } from "./shared/highContrast";
 // corner-bracket card signature + row-hover elevation lift.
 import { Theme, band, bandColor, accentToken } from "./shared/bandEngine";
 import { surfaceTokens, mix } from "./shared/designTokens";
-import { applyBorder } from "./shared/borderSettings";
+import { applyBorder, resolveBorder } from "./shared/borderSettings";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
 import { applyCardSignature } from "./shared/cardSignatureSettings";
 import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme } from "./shared/codexThemeSettings";
 import { LicenseGate } from "./shared/licensing";
 import { directionColor } from "./shared/bandEngine";
 import { buildCycleModel, isPercentFormat, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
-import { interactivePoints, renderShareBars, renderTableRows, renderWeekdayPanels, panelLabel, CycleMark, CyclePalette, CycleView } from "./cycleRenderers";
+import { interactivePoints, renderShareBars, renderTableRows, renderWeekdayPanels, panelLabel, CycleMark, CyclePalette, CycleView, cycleMinimumPlot } from "./cycleRenderers";
+import { resolvePad, yieldPad, yieldAxis, anyExplicit, cleanSide, CONTENT_PADDING_MAX, Pad } from "./contentPadding";
+
+/** Cycle mode's built-in spacing (the .st-cycle-root stylesheet padding: 8px 12px 6px), the AUTO value of
+ *  each Content padding side in Cycle mode. */
+const CYCLE_AUTO_PAD: Pad = { top: 8, right: 12, bottom: 6, left: 12 };
 
 /** Live state of the Cycle render (#1139): its marks, their lazily built identities and the inks used to
  *  show selection. Empty whenever the Table path drew last. */
@@ -809,10 +814,40 @@ export class Visual implements IVisual {
                 { insetLeft?: number; insetRight?: number } | undefined;
             let insetLeft = Math.max(0, Math.min(400, Number(resizeObj?.insetLeft ?? sidePad)));
             let insetRight = Math.max(0, Math.min(400, Number(resizeObj?.insetRight ?? sidePad)));
+            // Content padding (2026-11-16): a saved side REPLACES the automatic value above (left/right) or
+            // the Table's 0 (top/bottom); an unset side keeps it, so a report without the object is unchanged.
+            // Top/bottom move the table's scroll viewport in from the card edges: the container keeps painting
+            // edge to edge (background, border) and an inner viewport scrolls, so rows never scroll through
+            // the top/bottom padding strip. That viewport exists only when top or bottom is saved.
+            const tablePad = resolvePad(dataView.metadata?.objects?.contentPadding as Record<string, unknown> | undefined,
+                { top: 0, right: insetRight, bottom: 0, left: insetLeft });
+            insetLeft = tablePad.pad.left;
+            insetRight = tablePad.pad.right;
+            let padTop = tablePad.pad.top;
+            let padBottom = tablePad.pad.bottom;
+            const padVertical = tablePad.explicit.top || tablePad.explicit.bottom;
             const applyInsets = () => {
                 this.container.style.paddingLeft = `${insetLeft}px`;
                 this.container.style.paddingRight = `${insetRight}px`;
+                if (padVertical) {
+                    this.container.style.paddingTop = `${padTop}px`;
+                    this.container.style.paddingBottom = `${padBottom}px`;
+                }
             };
+            let contentHost: HTMLElement = this.container;
+            if (padVertical) {
+                this.container.style.overflow = "hidden";
+                const viewport = document.createElement("div");
+                viewport.className = "st-content-viewport";
+                while (this.container.firstChild) viewport.appendChild(this.container.firstChild);
+                this.container.appendChild(viewport);
+                contentHost = viewport;
+            } else {
+                // a previous render with a saved top/bottom left these inline; without one they are not set
+                this.container.style.removeProperty("padding-top");
+                this.container.style.removeProperty("padding-bottom");
+                this.container.style.removeProperty("overflow");
+            }
             applyInsets();
 
             // §8 — the resize handle's hover tint is the last painted surface
@@ -978,10 +1013,23 @@ export class Visual implements IVisual {
             }
             // Outer handles are EDGE handles, handled separately below.
             const persistInsets = () => {
-                this.host.persistProperties({
-                    merge: [{ objectName: "columnResize", selector: null as never,
-                        properties: { insetLeft: Math.round(insetLeft), insetRight: Math.round(insetRight) } }]
-                });
+                if (!tablePad.explicit.left && !tablePad.explicit.right) {
+                    this.host.persistProperties({
+                        merge: [{ objectName: "columnResize", selector: null as never,
+                            properties: { insetLeft: Math.round(insetLeft), insetRight: Math.round(insetRight) } }]
+                    });
+                    return;
+                }
+                // A side with a saved Content padding value owns that edge, so dragging it writes the Content
+                // padding side (0..64); the other side keeps writing its edge inset as before.
+                const inset: Record<string, number> = {};
+                const content: Record<string, number> = {};
+                if (tablePad.explicit.left) content.left = cleanSide(insetLeft); else inset.insetLeft = Math.round(insetLeft);
+                if (tablePad.explicit.right) content.right = cleanSide(insetRight); else inset.insetRight = Math.round(insetRight);
+                const merge: powerbi.VisualObjectInstance[] = [];
+                if (Object.keys(inset).length) merge.push({ objectName: "columnResize", selector: null as never, properties: inset });
+                merge.push({ objectName: "contentPadding", selector: null as never, properties: content });
+                this.host.persistProperties({ merge });
             };
             const addEdgeHandle = (thIndex: number, side: "left" | "right") => {
                 const th = headerThs[thIndex];
@@ -1000,8 +1048,10 @@ export class Visual implements IVisual {
                     // Dragging INWARD grows the inset on that side. Capped at
                     // half the card so the table can never be squeezed to nothing.
                     const cap = Math.max(0, Math.floor((this.container.clientWidth || 200) / 2) - 20);
-                    if (side === "left") insetLeft = Math.max(0, Math.min(cap, insetLeft + deltaPx));
-                    else insetRight = Math.max(0, Math.min(cap, insetRight - deltaPx));
+                    // a saved Content padding side also stays inside its own 0..64 range
+                    const sideCap = tablePad.explicit[side] ? Math.min(cap, CONTENT_PADDING_MAX) : cap;
+                    if (side === "left") insetLeft = Math.max(0, Math.min(sideCap, insetLeft + deltaPx));
+                    else insetRight = Math.max(0, Math.min(sideCap, insetRight - deltaPx));
                     applyInsets();
                 };
                 this.listen(handle, "keydown", (e: KeyboardEvent) => {
@@ -1481,7 +1531,7 @@ export class Visual implements IVisual {
             }
 
             table.appendChild(tbody);
-            this.container.appendChild(table);
+            contentHost.appendChild(table);
             this.applySelection();
 
             // Measure rendered typography, including pill padding, before
@@ -1503,6 +1553,21 @@ export class Visual implements IVisual {
                 })));
             });
             fitTable();
+
+            // Content padding starvation rule: the Table's minimum content box is its own floor across (the sum
+            // of the per-column minimum widths: below it the table scrolls sideways) and the header plus one row
+            // down. When saved sides would leave less, those sides shrink in proportion toward 0 first; the
+            // automatic sides never move. Across runs before the sparks are drawn, so they take the final cell
+            // widths; down runs after them, once the rows have their final height.
+            if (anyExplicit(tablePad)) {
+                const floorW = parseFloat(table.style.minWidth) || 0;
+                const scroller = contentHost;
+                const scrollbar = scroller.offsetWidth - scroller.clientWidth
+                    - (scroller === this.container ? this.borderAcross(this.container) : 0);
+                [insetLeft, insetRight] = yieldAxis(tablePad.pad.left, tablePad.pad.right, tablePad.explicit.left,
+                    tablePad.explicit.right, this.paddingFrame(dataView).width - Math.max(0, scrollbar), floorW);
+                applyInsets();
+            }
 
             // 2nd pass — the table is now laid out, so each spark renders at its
             // cell's REAL width (the flex Trend column, as wide as the card
@@ -1534,6 +1599,13 @@ export class Visual implements IVisual {
                     svg.style.margin = "0 auto";
                 }
                 q.td.appendChild(svg);
+            }
+            if (padVertical) {
+                const firstRow = tbody.rows[0] as HTMLElement | undefined;
+                const floorH = (table.tHead?.offsetHeight ?? 0) + (firstRow?.offsetHeight ?? 0);
+                [padTop, padBottom] = yieldAxis(tablePad.pad.top, tablePad.pad.bottom, tablePad.explicit.top,
+                    tablePad.explicit.bottom, this.paddingFrame(dataView).height, floorH);
+                applyInsets();
             }
 
             // Corner-bracket card signature (01-18 Task 3) — a table has no
@@ -2031,6 +2103,17 @@ export class Visual implements IVisual {
         root.className = "st-cycle-root";
         root.style.color = palette.text;
         this.container.appendChild(root);
+        // Content padding (2026-11-16): the root covers the container's padding box edge to edge and its own
+        // padding is the Cycle inset. Unset sides keep the stylesheet's 8/12/6/12 (no inline style at all when
+        // nothing is saved); saved sides replace them and yield first when the content box would drop under
+        // the per-panel plot minimum (the starvation rule).
+        const cyclePad = resolvePad(dataView?.metadata?.objects?.contentPadding as Record<string, unknown> | undefined, CYCLE_AUTO_PAD);
+        if (anyExplicit(cyclePad)) {
+            const min = cycleMinimumPlot(view.font, model.buckets.length);
+            const frame = this.paddingFrame(dataView);
+            const p = yieldPad(cyclePad, frame.width, frame.height, min.width, min.height);
+            root.style.padding = `${p.top}px ${p.right}px ${p.bottom}px ${p.left}px`;
+        }
         const titleFmt = this.formattingSettings.titleSettings;
         if (titleFmt?.showTitle?.value && titleFmt?.titleText?.value) {
             const titleEl = document.createElement("div");
@@ -2390,6 +2473,61 @@ export class Visual implements IVisual {
     public getFormattingModel(): powerbi.visuals.FormattingModel {
         this.formattingSettings.codexTheme.reveal();
         this.formattingSettings.cycleSettings.reveal();
+        this.revealContentPadding();
         return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
+    }
+
+    /** The box Content padding divides: the target less the visual's own border (resolved from the settings,
+     *  because applyBorder runs at the end of a render). Measured on the target, not the container: a
+     *  border-box container cannot shrink below its own padding, so its size would grow with the padding. */
+    private paddingFrame(dataView: DataView | undefined): { width: number; height: number } {
+        const border = resolveBorder(this.formattingSettings.visualBorder, {
+            hcActive: this.isHighContrast, hcColor: this.hcForeground, palette: this.host.colorPalette,
+            metadataObjects: dataView?.metadata?.objects,
+        });
+        const b = border ? border.width : 0;
+        return { width: Math.max(0, this.target.clientWidth - 2 * b), height: Math.max(0, this.target.clientHeight - 2 * b) };
+    }
+
+    /** The left + right border widths currently painted on an element. */
+    private borderAcross(el: HTMLElement): number {
+        const cs = getComputedStyle(el);
+        return (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    }
+
+    /** Pane-only: the Content padding card shows, per side, the value the visual is using: the saved value
+     *  (cleaned to 0..64) or, for an unset side, the current mode's automatic spacing. Names from
+     *  stringResources. Rendering never reads these slices; it reads the saved objects (resolvePad). */
+    private revealContentPadding(): void {
+        const card = this.formattingSettings.contentPadding;
+        const objects = this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects;
+        const cycleCard = this.formattingSettings.cycleSettings;
+        const cycle = resolveCycleSettings({
+            mode: cycleCard.mode.value?.value, style: cycleCard.style.value?.value,
+            panelOrder: cycleCard.panelOrder.value?.value, bucketAggregation: cycleCard.bucketAggregation.value?.value,
+            showMean: cycleCard.showMean.value
+        }).mode === "cycle";
+        let auto: Pad = CYCLE_AUTO_PAD;
+        if (!cycle) {
+            // the Table's automatic left/right, exactly as update() resolves them
+            const sidePad = Math.max(0, Math.min(40, Number(this.formattingSettings.tableCardSettings.sidePadding.value ?? 16)));
+            const resizeObj = objects?.columnResize as { insetLeft?: number; insetRight?: number } | undefined;
+            auto = {
+                top: 0, bottom: 0,
+                left: Math.max(0, Math.min(400, Number(resizeObj?.insetLeft ?? sidePad))),
+                right: Math.max(0, Math.min(400, Number(resizeObj?.insetRight ?? sidePad)))
+            };
+        }
+        const shown = resolvePad(objects?.contentPadding as Record<string, unknown> | undefined, auto).pad;
+        const describe = this.cycleText("ContentPadding_Description", "Space between the visual's edge and its content, in px (0 to 64). Unset sides keep the built-in spacing; a Left or Right value replaces Side Padding on that side.");
+        card.displayName = this.cycleText("ContentPadding_Card", "Content padding");
+        const sides: Array<[keyof Pad, string, string]> = [
+            ["top", "ContentPadding_Top", "Top"], ["right", "ContentPadding_Right", "Right"],
+            ["bottom", "ContentPadding_Bottom", "Bottom"], ["left", "ContentPadding_Left", "Left"]];
+        for (const [side, key, fallback] of sides) {
+            card[side].value = shown[side];
+            card[side].displayName = this.cycleText(key, fallback);
+            card[side].description = describe;
+        }
     }
 }

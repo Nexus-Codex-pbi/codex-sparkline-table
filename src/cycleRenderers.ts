@@ -154,11 +154,15 @@ function chromeH(v: CycleView, labelLines: number): number {
     return labelLines * Math.ceil(v.font * 1.35) + Math.ceil(micro(v) * 1.35) + 6;
 }
 
+/** The per-panel plot minimum (gridFor's floor). Also the Cycle mode's minimum content size for the Content
+ *  padding starvation rule: saved padding yields before the content box gets smaller than this. */
+export function cycleMinimumPlot(font: number, buckets: number): { width: number; height: number } {
+    return { width: Math.max(40, font * 3.6, Math.min(buckets, 24) * 4 + 14), height: Math.ceil(Math.max(40, font * 3.4)) };
+}
+
 function gridFor(n: number, buckets: number, gridW: number, height: number, v: CycleView, labelLines: number): PanelGrid {
-    const f = v.font;
     // the minimum belongs to the PLOT; the chrome (label lines + figure) is added on top of it
-    const minPlotW = Math.max(40, f * 3.6, Math.min(buckets, 24) * 4 + 14);
-    const minPlotH = Math.ceil(Math.max(40, f * 3.4));
+    const { width: minPlotW, height: minPlotH } = cycleMinimumPlot(v.font, buckets);
     const usable = Math.max(minPlotW, gridW);
     const fit = Math.max(1, Math.min(n, Math.floor((usable + GAP) / (minPlotW + GAP))));
     const rows = Math.ceil(n / fit);

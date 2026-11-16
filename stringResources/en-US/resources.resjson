@@ -69,5 +69,11 @@
     "Cycle_Tip_OfN": "{0} of {1}",
     "Cycle_Tip_PanelMean": "Panel mean",
     "Cycle_Tip_Share": "Share of visible period total",
-    "Cycle_Tip_Sum": "Sum"
+    "Cycle_Tip_Sum": "Sum",
+    "ContentPadding_Card": "Content padding",
+    "ContentPadding_Top": "Top",
+    "ContentPadding_Right": "Right",
+    "ContentPadding_Bottom": "Bottom",
+    "ContentPadding_Left": "Left",
+    "ContentPadding_Description": "Space between the visual's edge and its content, in px (0 to 64). Unset sides keep the built-in spacing; a Left or Right value replaces Side Padding on that side."
 }

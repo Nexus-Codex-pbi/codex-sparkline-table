@@ -471,7 +471,39 @@ class CycleCardSettings extends FormattingSettingsCard {
     }
 }
 
+// Content padding (2026-11-16). Every side defaults to AUTO: the property stays absent and the visual keeps
+// the spacing each mode has always had (Table: 0 top/bottom, Side Padding / dragged edge insets left/right;
+// Cycle: 8 / 12 / 6 / 12). A saved side replaces that side's automatic value (never added to it). The value
+// shown in the pane for an absent side is the automatic value currently in effect (set by visual.ts at
+// getFormattingModel time), so the pane never shows a number the visual is not using. Display names come
+// from stringResources (resolved by visual.ts; the literals below are the en-US fallbacks).
+function paddingSide(name: string, displayName: string): formattingSettings.NumUpDown {
+    return new formattingSettings.NumUpDown({
+        name,
+        displayName,
+        displayNameKey: "ContentPadding_" + name.charAt(0).toUpperCase() + name.slice(1),
+        value: 0,
+        options: {
+            minValue: { type: powerbi.visuals.ValidatorType.Min, value: 0 },
+            maxValue: { type: powerbi.visuals.ValidatorType.Max, value: 64 },
+        },
+    });
+}
+
+export class ContentPaddingCardSettings extends FormattingSettingsCard {
+    top = paddingSide("top", "Top");
+    right = paddingSide("right", "Right");
+    bottom = paddingSide("bottom", "Bottom");
+    left = paddingSide("left", "Left");
+
+    name: string = "contentPadding";
+    displayName: string = "Content padding";
+    displayNameKey: string = "ContentPadding_Card";
+    slices: Array<FormattingSettingsSlice> = [this.top, this.right, this.bottom, this.left];
+}
+
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
+    contentPadding = new ContentPaddingCardSettings();
     cycleSettings = new CycleCardSettings();
     cardSignature = new CardSignatureSettings();
     titleSettings = new TitleSettings();
@@ -507,7 +539,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     // card + its properties stay declared elsewhere for saved-report safety.
     licence = new LicenceSettings();
     cards = [this.titleSettings, this.cycleSettings, this.tableCardSettings, this.sparklineCardSettings, this.sortCardSettings, this.background,
-        this.codexTheme, this.cardSignature, this.visualBorder,
+        this.codexTheme, this.cardSignature, this.visualBorder, this.contentPadding,
         this.licence
     ];
 }
