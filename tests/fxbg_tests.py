@@ -40,7 +40,7 @@ COLOURS = {'Green': 'rgb(0, 128, 0)', 'Orange': 'rgb(255, 165, 0)', 'Red': 'rgb(
            '#008000': 'rgb(0, 128, 0)', '#FFA500': 'rgb(255, 165, 0)', '#D13438': 'rgb(209, 52, 56)'}
 MODES = {'dark': {'mode': 'dark'}, 'neon': {'mode': 'dark', 'neon': True}, 'light': {'mode': 'light'}}
 CASES = []
-N_CASES = 3
+N_CASES = 4
 
 
 def case(cid, title):
@@ -224,6 +224,115 @@ def k03(rig):
     check(not differ['absent'] and not differ['defaults'],
           f"absent {n - len(differ['absent'])}/{n}, defaults {n - len(differ['defaults'])}/{n}: {(differ['absent'] + differ['defaults'])[:6]}")
     return f'absent {n}/{n} and defaults {n}/{n} identical to {START_SHA} (DOM + PNG + receipts)'
+
+
+# ─── pane and capabilities ────────────────────────────────────────
+
+# The properties this work adds, each with the formatting-model slot it occupies: a slice inside its card, or the
+# card's top-level toggle.
+ADDED = [('codexTheme', 'keepReportColours', 'slice')]
+PANE_JS = """() => JSON.stringify(ST.instances.host.visual.getFormattingModel())"""
+
+
+def strip_added(model):
+    """Remove the added properties' slices, top-level toggles and reset descriptors; return (model, removed list)."""
+    removed = []
+    keys = {(o, p) for o, p, _ in ADDED}
+
+    def desc_hit(d):
+        return isinstance(d, dict) and (d.get('objectName'), d.get('propertyName')) in keys
+
+    def slice_hit(e):
+        d = ((e.get('control') or {}).get('properties') or {}).get('descriptor') if isinstance(e, dict) else None
+        return desc_hit(d)
+
+    def walk(x, path):
+        if isinstance(x, list):
+            for i in range(len(x) - 1, -1, -1):
+                e = x[i]
+                if slice_hit(e):
+                    d = e['control']['properties']['descriptor']
+                    removed.append(f"{d['objectName']}.{d['propertyName']} slice @{path}[{i}]")
+                    del x[i]
+                elif desc_hit(e):
+                    removed.append(f"{e['objectName']}.{e['propertyName']} reset @{path}")
+                    del x[i]
+                else:
+                    walk(e, f'{path}[{i}]')
+        elif isinstance(x, dict):
+            t = x.get('topLevelToggle')
+            if t is not None and slice_hit(t):
+                d = t['control']['properties']['descriptor']
+                removed.append(f"{d['objectName']}.{d['propertyName']} toggle @{x.get('uid', path)}")
+                del x['topLevelToggle']
+            for k, v in x.items():
+                walk(v, x.get('uid', path) if k in ('groups', 'slices') else path)
+    walk(model, 'model')
+    return model, sorted(removed)
+
+
+def pane_matrix():
+    out = []
+    for name, fx in render.load_fixtures().items():
+        for mname, codex in (('auto', {}), ('dark', MODES['dark']), ('light', MODES['light']), ('neon', MODES['neon'])):
+            out.append((f'table/{name}/{mname}', fx, {'codexTheme': codex} if codex else {}))
+    for style in STYLES:
+        for mname, codex in (('auto', {}), ('dark', MODES['dark']), ('neon', MODES['neon'])):
+            out.append((f'{style}/weekday/{mname}', cycle_fixtures()['weekday'], merge(cycle_objects(style), {'codexTheme': codex} if codex else {})))
+    return out
+
+
+def expected_removed(forced):
+    """What strip_added must find in one model: every added slice whose card shows it in this mode."""
+    out = []
+    for o, p, slot in ADDED:
+        if o == 'codexTheme' and not forced:
+            continue  # Keep report colours only shows under a forced mode
+        out.append((o, p, slot))
+    return out
+
+
+@case('K04', 'pane vs START_SHA: identical except the added slices (Keep report colours only under a forced mode); capabilities: exactly the added properties')
+def k04(rig):
+    pre = start_bundle()
+    bad, n, held = [], 0, {}
+    for label, fx, objects in pane_matrix():
+        rig.mount(fx, objects, vp='narrow', bundle=pre)
+        a = json.loads(rig.ev(PANE_JS))
+        rig.mount(fx, objects, vp='narrow')
+        b, removed = strip_added(json.loads(rig.ev(PANE_JS)))
+        n += 1
+        # forced = the mode the visual actually reads: the fixture's own objects count, and no DataView means no objects
+        eff = merge(fx.get('objects', {}), objects).get('codexTheme', {}).get('mode', 'auto')
+        forced = eff != 'auto' and not fx.get('noDataView')
+        want = expected_removed(forced)
+        got_props = sorted({(r.split(' ')[0], r.split(' ')[1]) for r in removed})
+        want_props = sorted({(f'{o}.{p}', 'toggle' if slot == 'toggle' else 'slice') for o, p, slot in want})
+        if [g for g in got_props if g[1] != 'reset'] != want_props:
+            bad.append(f'{label}: added slots {got_props}, want {want_props}')
+        for r in removed:
+            held[r.split(' @')[0]] = held.get(r.split(' @')[0], 0) + 1
+        if a != b:
+            bad.append(f'{label}: the rest of the pane differs')
+    # keepReportColours sits right after Surface Transparency in the Codex card (forced Dark, legacy 'multi')
+    rig.mount(table_fx(), {'codexTheme': MODES['dark']}, vp='narrow')
+    names = rig.ev("""() => { const m = ST.instances.host.visual.getFormattingModel();
+      const c = m.cards.find(c => c.uid.startsWith('codexTheme'));
+      return c.groups.flatMap(g => g.slices).map(s => s.control.properties.descriptor.propertyName); }""")
+    if names[:3] != ['mode', 'surfaceTransparency', 'keepReportColours']:
+        bad.append(f'Codex card order {names}')
+    # capabilities: the starting head's objects plus exactly the added properties, nothing else changed or reordered
+    before = json.loads(subprocess.run(['git', '-C', str(REPO), 'show', f'{START_SHA}:capabilities.json'], capture_output=True, text=True, check=True).stdout)
+    after = json.loads((REPO / 'capabilities.json').read_text())
+    for o, p, _ in ADDED:
+        if p not in after['objects'][o]['properties'] or after['objects'][o]['properties'][p]['type'] != {'bool': True}:
+            bad.append(f'capabilities {o}.{p} missing or not bool')
+        else:
+            del after['objects'][o]['properties'][p]
+    if json.dumps(before, sort_keys=False) != json.dumps(after, sort_keys=False):
+        bad.append('capabilities differ beyond the added properties (content or order)')
+    check(not bad, f'{len(bad)} problems: {bad[:5]}')
+    return f'{n} models identical to {START_SHA} after removing {held}; capabilities = {START_SHA} + {[o + "." + p for o, p, _ in ADDED]}'
 
 
 def main():
