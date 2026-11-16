@@ -462,6 +462,11 @@ def g02(rig):
                 bad.append(f'{shape}/{mname}: no border with the fill off ({card["borderTopWidth"]} {card["borderTopStyle"]})')
             if mname == 'neon' and not any(x['filter'] not in ('none', '') or x['boxShadow'] not in ('none', '') for x in off):
                 bad.append(f'{shape}/{mname}: no glow anywhere with the fill off')
+            # Neon is the accent the forced mode keeps: the brackets' own glow is the same with the fill off
+            if mname == 'neon':
+                sig = lambda fp: [x['filter'] for x in fp if x['el'].startswith('DIV.codex-card-signature')]
+                if sig(on) != sig(off) or not any(f not in ('none', '') for f in sig(off)):
+                    bad.append(f'{shape}/{mname}: bracket glow on {sig(on)} off {sig(off)}')
             # right-click and click on empty space / strips / root, with the fill off
             r = rig.ev(STRIPS_JS, [8])
             e = r['edge']

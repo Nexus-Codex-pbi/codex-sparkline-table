@@ -16,7 +16,7 @@ CHROME_BIN="${ST_CHROME:-/usr/bin/google-chrome}"
 [ -x "$CHROME_BIN" ] || { echo "HARNESS ERROR: browser not found or not executable: $CHROME_BIN"; exit 3; }
 WANT=" $* "
 fail=0; ran=0; blind=0; harness=0
-GUARDS="K01,K02,K04,G01,G02,G03"
+GUARDS="K01,K02,K04,K05,G01,G02,G03,G04"
 wanted() { [ "$WANT" = "  " ] || [[ "$WANT" == *" $1 "* ]]; }
 build() {
   node "$HERE/build.cjs" > "$ST_OUT/fxbg-mutation-build.log" 2>&1 && return 0
@@ -76,16 +76,8 @@ mutate measure-unrouted src/visual.ts 'adaptiveInk(tblSettings.measureTextColor.
 mutate keep-visible-in-auto src/settings.ts 'this.keepReportColours.visible = this.currentMode() !== "auto";' 'this.keepReportColours.visible = true;' K04
 # B1. Show Background off still paints the saved Background colour (Automatic)
 mutate fill-painted-off src/visual.ts 'const outerBgTransparencyPct = backgroundOff ? 100 : (background.transparency.value ?? 100);' 'const outerBgTransparencyPct = (background.transparency.value ?? 100);' G01
-# B2. off still paints the forced Codex surface (Table)
-mutate forced-surface-painted-off src/visual.ts 'if (!backgroundOff) this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);' 'this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);' G01
-# B3. off still paints the forced surface behind the Cycle plot
-mutate cycle-surface-painted-off src/visual.ts $'            if (!this.backgroundOff()) this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);\n        }\n        const hostInk' $'            this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);\n        }\n        const hostInk' G01
-# B4. off still paints the forced surface behind the empty state
-mutate empty-surface-painted-off src/visual.ts $'                if (!this.backgroundOff()) this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);\n            }\n            empty.style.color' $'                this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);\n            }\n            empty.style.color' G01
 # B5. Automatic with the fill off ignores the host palette (ink still from the saved Background colour)
 mutate host-ink-ignored src/visual.ts 'return typeof fg === "string" && /^#[0-9a-f]{6}$/i.test(fg) ? fg : undefined;' 'return undefined;' G03
-# B6. the host ink also replaces a forced mode's ink
-mutate host-ink-in-forced src/visual.ts 'if (!this.backgroundOff() || codex.mode !== "auto" || this.isHighContrast) return undefined;' 'if (!this.backgroundOff() || this.isHighContrast) return undefined;' G03
 # B7. the host foreground is painted even where it does not read
 mutate host-ink-unchecked src/visual.ts 'const modeDefault = readableInk(hostInk ?? contrastInk(surface, defaultValue, surfaceTokens("dark").text), surface);' 'const modeDefault = hostInk ?? readableInk(contrastInk(surface, defaultValue, surfaceTokens("dark").text), surface);' G03
 # B8. the toggle is not the card's top-level toggle (not in the pane at all)
@@ -94,6 +86,16 @@ mutate no-top-level-toggle src/settings.ts '    topLevelSlice = this.show;' '' K
 mutate border-dropped-off src/visual.ts $'            this.container.style.boxSizing = "border-box";\n            applyBorder(' $'            this.container.style.boxSizing = "border-box";\n            if (!backgroundOff) applyBorder(' G02
 # B10. off also drops the bracket glow (Table)
 mutate glow-dropped-off src/visual.ts 'glowMix: this.isHighContrast ? 0 : (codex.neon ? codex.glow : (theme === "dark" ? 55 : 0)),' 'glowMix: this.isHighContrast || backgroundOff ? 0 : (codex.neon ? codex.glow : (theme === "dark" ? 55 : 0)),' G02
+# B11. amended rule undone: with the fill off a forced mode keeps its own tone and ink on the bare page
+mutate forced-mode-on-page src/visual.ts 'if (!this.backgroundOff() || r.mode === "auto" || p.hcActive) return r;' 'return r;' G03,G04
+# B12. chrome on the bare page is not lifted to 1.3:1 (track, grid and header rules)
+mutate chrome-not-lifted src/visual.ts '    if (reads(preferred)) return preferred;' '    return preferred;' G04
+# B13. Rows-style text is not re-checked against the lifted stripe
+mutate stripe-text-unchecked src/visual.ts 'const onTrack = (ink: string) => !hc && this.backgroundOff() && settings.style === "tableRows" ? readableInk(ink, track) : ink;' 'const onTrack = (ink: string) => ink;' G04
+# K1. Keep report colours stops at the ink guard: Header Background / Alternate Row Color go through the chrome guard
+mutate keep-chrome-ignored src/visual.ts 'if (inkOverride) return keepInks && userHex !== defHex ? userHex : forcedChrome(' 'if (inkOverride) return forcedChrome(' K05
+# K2. ... and Row Color
+mutate keep-row-ignored src/visual.ts '(keepInks && rowUserSet ? rowColorRaw : forcedChrome(rowColorRaw, tok.card, codex, !rowUserSet))' 'forcedChrome(rowColorRaw, tok.card, codex, !rowUserSet)' K05
 
 # leave the bundle matching the restored source
 build restore >/dev/null 2>&1
