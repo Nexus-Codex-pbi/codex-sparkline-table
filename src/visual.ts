@@ -106,12 +106,13 @@ function readableInk(preferred: string, surface: string): string {
  *  while it still reads >= 4.5:1 on the Codex surface, else falls back to this
  *  surface's own adaptive default — which is what an untouched default (the
  *  `value === defaultValue` sentinel) resolves to in every mode. */
-function adaptiveInk(value: string, defaultValue: string, surface: string, codex: ResolvedCodexTheme, keep = false): string {
+function adaptiveInk(value: string, defaultValue: string, surface: string, codex: ResolvedCodexTheme, keep = false, hostInk?: string): string {
     // Keep report colours (2026-11-16): under a forced mode an explicitly set ink (a static swatch or a rule result,
     // hex or colour name: both arrive on the same field) is painted as set. An untouched default still resolves
     // below; callers keep high contrast ahead of this, and the resolver is always Automatic in high contrast.
     if (keep && codex.mode !== "auto" && value !== defaultValue) return value;
-    const modeDefault = readableInk(contrastInk(surface, defaultValue, surfaceTokens("dark").text), surface);
+    // Show Background off in Automatic: an untouched ink starts from the host palette's foreground (see hostInk).
+    const modeDefault = readableInk(hostInk ?? contrastInk(surface, defaultValue, surfaceTokens("dark").text), surface);
     return forcedInk(value, modeDefault, codex, value === defaultValue);
 }
 
@@ -300,7 +301,10 @@ export class Visual implements IVisual {
             // renders alpha 0 — pixel-identical to "nothing painted" (D-06).
             const background = this.formattingSettings.background;
             const outerBgHex = background.backgroundColor.value?.value ?? "#ffffff";
-            const outerBgTransparencyPct = background.transparency.value ?? 100;
+            // Show Background off (2026-11-16): the fill is fully transparent and the ladder below reads the
+            // surface as unpainted (the report background), so nothing judges ink against a colour never shown.
+            const backgroundOff = this.backgroundOff();
+            const outerBgTransparencyPct = backgroundOff ? 100 : (background.transparency.value ?? 100);
             this.container.style.backgroundColor = this.isHighContrast
                 ? this.hcBackground
                 : toRgba(outerBgHex, outerBgTransparencyPct);
@@ -685,8 +689,10 @@ export class Visual implements IVisual {
                 // painted container fill and the surface every ink below is
                 // judged against (rows composite over it at Row Transparency).
                 visibleBackground = codex.surfaceHex;
-                this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
+                // Show Background off: the forced surface is not painted either; its inks stay the mode's.
+                if (!backgroundOff) this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
             }
+            const hostInk = this.hostInk(codex);
 
             // D-16 adaptive sweep: untouched LIGHT-theme defaults swap to dark
             // tokens on a dark surface so nothing is invisible. HC wins; a
@@ -718,7 +724,7 @@ export class Visual implements IVisual {
             // Retrieve settings values, applying high contrast overrides
             const headerBg = this.isHighContrast ? this.hcBackground : adapt(tblSettings.headerBackground.value.value, "#f8f6f0", "card");
             const headerTextColor = this.isHighContrast ? this.hcForeground
-                : adaptiveInk(tblSettings.headerTextColor.value.value, "#333333", headerBg, codex, keepInks);
+                : adaptiveInk(tblSettings.headerTextColor.value.value, "#333333", headerBg, codex, keepInks, hostInk);
             // Rows follow the surface: an explicit Row Color is honoured; else
             // the rows go dark on a dark background (so the whole table adapts,
             // not just the text) and stay white on light (D-06 parity).
@@ -792,7 +798,7 @@ export class Visual implements IVisual {
                 // Adaptive default (D-16 sentinel): untouched shared-Title navy
                 // swaps to the dark text token on dark surfaces.
                 const setTitle = titleFmt.titleColor?.value?.value || "#1a1a2e";
-                const adaptiveTitle = adaptiveInk(setTitle, "#1a1a2e", visibleBackground, codex, keepInks);
+                const adaptiveTitle = adaptiveInk(setTitle, "#1a1a2e", visibleBackground, codex, keepInks, hostInk);
                 titleEl.style.color = this.isHighContrast
                     ? this.hcForeground
                     : adaptiveTitle;
@@ -1175,9 +1181,9 @@ export class Visual implements IVisual {
                 const rowSurface = this.isHighContrast ? this.hcBackground
                     : compositeOver(rowBaseColor, rowTransparencyPct, visibleBackground);
                 const textColor = this.isHighContrast ? this.hcForeground
-                    : adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks);
+                    : adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk);
                 const measureTextColor = this.isHighContrast ? this.hcForeground
-                    : adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks);
+                    : adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk);
                 tr.style.color = textColor;
                 const rowRestingBg = this.isHighContrast
                     ? rowBaseColor
@@ -1748,7 +1754,8 @@ export class Visual implements IVisual {
         } else {
             const background = this.formattingSettings.background;
             const behind = (this.host.colorPalette as any)?.background?.value ?? "#ffffff";
-            let surface = compositeOver(background.backgroundColor.value.value, background.transparency.value, behind);
+            const emptyTransparency = this.backgroundOff() ? 100 : background.transparency.value;
+            let surface = compositeOver(background.backgroundColor.value.value, emptyTransparency, behind);
             // The empty state resolved the Codex card only in update() — a forced
             // Dark/Light stayed on the user's Background here (#819, left open by
             // the Sparkline Table executor). Same resolver, same rule: the mode
@@ -1756,13 +1763,13 @@ export class Visual implements IVisual {
             const codex = resolveCodexTheme(this.formattingSettings.codexTheme, {
                 hcActive: false, autoTheme: surfaceTone(surface),
                 autoBgHex: background.backgroundColor.value.value,
-                autoTransparencyPct: background.transparency.value, behindHex: behind,
+                autoTransparencyPct: emptyTransparency, behindHex: behind,
             });
             if (codex.mode !== "auto") {
                 surface = codex.surfaceHex;
-                this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
+                if (!this.backgroundOff()) this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
             }
-            empty.style.color = adaptiveInk("#333333", "#333333", surface, codex);
+            empty.style.color = adaptiveInk("#333333", "#333333", surface, codex, false, this.hostInk(codex));
         }
         this.container.appendChild(empty);
         // §8 — the empty state's corner brackets were the one applyCardSignature
@@ -2041,7 +2048,7 @@ export class Visual implements IVisual {
         // Codex mode), so a Cycle card sits on the surface its Table would.
         const background = this.formattingSettings.background;
         const bgHex = background.backgroundColor.value?.value ?? "#ffffff";
-        const bgTransparency = background.transparency.value ?? 100;
+        const bgTransparency = this.backgroundOff() ? 100 : (background.transparency.value ?? 100);
         const behind = (this.host.colorPalette as any)?.background?.value ?? "#ffffff";
         let surface = this.isHighContrast ? this.hcBackground : compositeOver(bgHex, bgTransparency, behind);
         const codex = resolveCodexTheme(this.formattingSettings.codexTheme, {
@@ -2050,8 +2057,9 @@ export class Visual implements IVisual {
         });
         if (codex.mode !== "auto") {
             surface = codex.surfaceHex;
-            this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
+            if (!this.backgroundOff()) this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
         }
+        const hostInk = this.hostInk(codex);
         const theme = codex.theme;
         const tok = surfaceTokens(theme);
         const hc = this.isHighContrast;
@@ -2059,7 +2067,7 @@ export class Visual implements IVisual {
         const palette: CyclePalette = hc
             ? { hc, surface, text: fg, muted: fg, mean: fg, track: surface, up: fg, down: fg }
             : {
-                hc, surface, text: readableInk(tok.text, surface), muted: readableInk(tok.muted, surface),
+                hc, surface, text: readableInk(hostInk ?? tok.text, surface), muted: readableInk(tok.muted, surface),
                 mean: readableInk(tok.muted, surface), track: tok.track,
                 // judged against both row fills (the striped track and the surface) so it reads on either
                 up: readableInk(readableInk(directionColor(1, theme), surface), tok.track),
@@ -2131,7 +2139,7 @@ export class Visual implements IVisual {
             titleEl.style.fontStyle = titleFmt.titleItalic?.value ? "italic" : "normal";
             titleEl.style.textDecoration = titleFmt.titleUnderline?.value ? "underline" : "none";
             titleEl.style.textAlign = textAlignFor(titleFmt.titleAlign?.value as string);
-            titleEl.style.color = hc ? fg : adaptiveInk(titleFmt.titleColor?.value?.value || "#1a1a2e", "#1a1a2e", surface, codex, this.formattingSettings.codexTheme.keepsReportColours());
+            titleEl.style.color = hc ? fg : adaptiveInk(titleFmt.titleColor?.value?.value || "#1a1a2e", "#1a1a2e", surface, codex, this.formattingSettings.codexTheme.keepsReportColours(), hostInk);
             root.appendChild(titleEl);
         }
         const body = document.createElement("div");
@@ -2473,6 +2481,22 @@ export class Visual implements IVisual {
         this.container?.remove();
         this.container = null;
         this.target = null;
+    }
+
+    /** Show Background (2026-11-16): true only when the report saved it off; absent = on = today. */
+    private backgroundOff(): boolean {
+        return this.formattingSettings?.background?.show?.value === false;
+    }
+
+    /** Show Background off in Automatic: with no fill the surface is whatever the host puts behind the visual, so an
+     *  untouched ink starts from the host palette's foreground (judged against colorPalette.background, which the
+     *  theme ladder then reads as the surface) instead of from the saved Background Colour that is not painted.
+     *  Forced Dark / Light / Neon keep their own ink; high contrast keeps its own rule. Undefined = today's ink.
+     *  Not detectable: a page colour set on the report canvas that differs from the theme's background. */
+    private hostInk(codex: ResolvedCodexTheme): string | undefined {
+        if (!this.backgroundOff() || codex.mode !== "auto" || this.isHighContrast) return undefined;
+        const fg = (this.host.colorPalette as any)?.foreground?.value;
+        return typeof fg === "string" && /^#[0-9a-f]{6}$/i.test(fg) ? fg : undefined;
     }
 
     public getFormattingModel(): powerbi.visuals.FormattingModel {

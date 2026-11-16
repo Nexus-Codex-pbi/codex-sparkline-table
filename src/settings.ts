@@ -502,6 +502,18 @@ export class ContentPaddingCardSettings extends FormattingSettingsCard {
     slices: Array<FormattingSettingsSlice> = [this.top, this.right, this.bottom, this.left];
 }
 
+// Show Background (2026-11-16, owner: "the actual background needs an on off toggle too"): the shared Background
+// card plus a top-level toggle, extended here so src/shared stays untouched. Default on = today. Off: no fill is
+// painted (the Background colour, and a forced Codex surface), whatever Colour / Transparency say.
+export class SparklineBackgroundSettings extends BackgroundSettings {
+    show = new formattingSettings.ToggleSwitch({
+        name: "show",
+        displayName: "Show Background",
+        value: true
+    });
+    topLevelSlice = this.show;
+}
+
 // Keep report colours (2026-11-16, owner's Desktop finding): the shared Codex Theme card extended here, not in
 // src/shared. A conditional-formatting rule result and a static swatch arrive on the same metadata.objects field,
 // so the forced-mode contrast guard (forcedInk) cannot exempt a rule on its own; this opt-in keeps every colour the
@@ -543,7 +555,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     tableCardSettings = new TableCardSettings();
     sparklineCardSettings = new SparklineCardSettings();
     sortCardSettings = new SortCardSettings();
-    background = new BackgroundSettings();
+    background = new SparklineBackgroundSettings();
     codexTheme = new SparklineCodexThemeSettings();
     visualBorder = new BorderSettings();
 

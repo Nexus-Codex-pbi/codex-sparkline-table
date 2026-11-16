@@ -30,7 +30,7 @@ REPO = HERE.parent
 # top-level toggle slot and their reset-to-default descriptors are removed from this branch's model before comparing
 # (main has none); everything else must still be identical. The number removed is printed, so the filter is never
 # silently idle. PANE_KEEP_ADDED=1 keeps them (sensitivity proof).
-ADDED = [['codexTheme', 'keepReportColours']]
+ADDED = [['codexTheme', 'keepReportColours'], ['background', 'show']]
 MODEL_JS = """([added]) => {
   const m = ST.instances.host.visual.getFormattingModel();
   if (!window.PANE_KEEP_CYCLE) m.cards = (m.cards || []).filter(c => c.uid !== 'cycleSettings-card');

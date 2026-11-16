@@ -15,7 +15,7 @@ const same = (a, b) => { try { assert.deepStrictEqual(a, b); return true; } catc
 // Properties added to PRE-EXISTING objects on purpose (2026-11-16, Keep report colours / Show Background). Each must
 // exist as a bool; it is removed from a copy before the pre-existing objects are compared, so nothing else in those
 // objects may change. Key ORDER is compared too (objects and each object's properties), not only content.
-const ADDED_PROPS = [['codexTheme', 'keepReportColours']];
+const ADDED_PROPS = [['codexTheme', 'keepReportColours'], ['background', 'show']];
 const addedPropsOk = ADDED_PROPS.every(([o, p]) => after.objects[o] && after.objects[o].properties[p]
     && same(after.objects[o].properties[p].type, { bool: true }));
 const afterCmp = JSON.parse(JSON.stringify(after));
