@@ -23,6 +23,7 @@ The pre-change bundle is built from `git archive PRE_SHA` (by sha, like pane_che
       [--only P04,P11] [--json OUT]
 Prints "PADDING CASES: n/m passed"; exit 0 only when every selected case passes.
 """
+import re
 import argparse
 import json
 import math
@@ -614,6 +615,104 @@ def p16(rig):
     return '; '.join(out)
 
 
+# PA1 (ported from pbiKpiSparklineCard 3cc58fb): stroke boxes = the visual border (the card container's CSS border)
+# and each corner-signature element's painted edges, its fill, or (Glass Tube) each painted arm inside it; content
+# boxes = every visible text run (Range rects, glyphs only) and every SVG mark, each clipped to the scrollers it sits
+# in (a row scrolled out of view is not on screen, so it cannot sit under a stroke).
+PA1_PROBE = """() => {
+  const h = document.querySelector('#host');
+  const card = h.querySelector('.sparkline-table-container');
+  const px = v => parseFloat(v) || 0;
+  const visible = e => { for (let x = e; x && x !== h; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false; } return true; };
+  const painted = cs => cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || cs.backgroundImage !== 'none';
+  const strokes = [];
+  for (const e of [card, ...h.querySelectorAll('.codex-card-signature, .codex-card-signature *')]) {
+    if (!visible(e)) continue;
+    const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+    const kind = e === card ? 'border' : 'bracket';
+    const t = px(cs.borderTopWidth), rr = px(cs.borderRightWidth), b = px(cs.borderBottomWidth), l = px(cs.borderLeftWidth);
+    if (t) strokes.push([kind + ' top', r.left, r.top, r.right, r.top + t]);
+    if (b) strokes.push([kind + ' bottom', r.left, r.bottom - b, r.right, r.bottom]);
+    if (l) strokes.push([kind + ' left', r.left, r.top, r.left + l, r.bottom]);
+    if (rr) strokes.push([kind + ' right', r.right - rr, r.top, r.right, r.bottom]);
+    if (kind === 'bracket' && !t && !b && !l && !rr && painted(cs) && r.width > 0 && r.height > 0) strokes.push([kind + ' fill', r.left, r.top, r.right, r.bottom]);
+  }
+  const clip = (e, box) => {
+    let [l, t, r, b] = box;
+    for (let x = e.parentElement; x && x !== h; x = x.parentElement) {
+      const cs = getComputedStyle(x);
+      if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+      const q = x.getBoundingClientRect();
+      l = Math.max(l, q.left + px(cs.borderLeftWidth)); t = Math.max(t, q.top + px(cs.borderTopWidth));
+      r = Math.min(r, q.left + px(cs.borderLeftWidth) + x.clientWidth); b = Math.min(b, q.top + px(cs.borderTopWidth) + x.clientHeight);
+    }
+    return r - l > 0.5 && b - t > 0.5 ? [l, t, r, b] : null;
+  };
+  const boxes = [];
+  const tw = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    if (!n.textContent.trim() || !visible(n.parentElement) || n.parentElement.closest('svg title')) continue;
+    const rg = document.createRange(); rg.selectNodeContents(n);
+    for (const r of rg.getClientRects()) {
+      const c = r.width > 0 && r.height > 0 ? clip(n.parentElement.closest('svg') || n.parentElement, [r.left, r.top, r.right, r.bottom]) : null;
+      if (c) boxes.push(['text "' + n.textContent.trim().slice(0, 14) + '"', ...c]);
+    }
+  }
+  for (const m of card.querySelectorAll('svg path, svg circle, svg rect, svg line, svg polyline, svg polygon')) {
+    if (!visible(m) || m.closest('defs, clipPath, mask, marker')) continue;
+    const r = m.getBoundingClientRect();
+    const c = (r.width > 0 || r.height > 0) ? clip(m.closest('svg'), [r.left, r.top, r.right, r.bottom]) : null;
+    if (c) boxes.push(['mark ' + m.tagName + (m.getAttribute('class') ? '.' + m.getAttribute('class').split(' ')[0] : ''), ...c]);
+  }
+  const hits = [];
+  for (const s of strokes) for (const c of boxes) {
+    const ox = Math.min(s[3], c[3]) - Math.max(s[1], c[1]), oy = Math.min(s[4], c[4]) - Math.max(s[2], c[2]);
+    if (ox > 0.5 && oy > 0.5) hits.push(c[0] + ' x ' + s[0] + ' (' + ox.toFixed(1) + 'x' + oy.toFixed(1) + ')');
+  }
+  return { strokes: strokes.map(s => s[0]), hits, boxes: boxes.length };
+}"""
+
+
+@case('P17', 'PA1: at Content padding 0 with the visual border (2, 8 px) and corner signature on (Corner Brackets, Glass Tube, Accent Bar), no text or mark box intersects a border or bracket stroke (Table, three Cycle styles, empty state; light/dark/hc; narrow/wide)')
+def p17(rig):
+    shapes = [('table', render.load_fixtures()['multi'], {}), ('empty', render.load_fixtures()['no-bucket'], {}), ('cycle empty', render.load_fixtures()['empty-rows'], cycle_objects('weekdayPanels'))]
+    shapes += [(st, cycle_fixtures()['weekday'], cycle_objects(st)) for st in STYLES]
+    title = {'titleSettings': {'showTitle': True, 'titleText': 'Margin bridge North'}}
+    n, bad = 0, []
+    for name, fx, objs in shapes:
+        for vp in ('narrow', 'wide'):
+            for th in ('light', 'dark', 'hc'):
+                for w in (2, 8):
+                    for style in ('cornerBracket', 'glassTube', 'flatBar'):
+                        extra = merge(objs, title, all_sides(0), {
+                            'visualBorder': {'show': True, 'width': w, 'color': {'solid': {'color': '#aa0000'}}},
+                            'cardSignature': {'show': True, 'style': style}})
+                        rig.mount(fx, extra, theme=th, vp=vp)
+                        r = rig.ev(PA1_PROBE)
+                        n += 1
+                        kinds = {k.split(' ')[0] for k in r['strokes']}
+                        # the empty/setup states do not paint the visual border (renderEmpty never calls
+                        # applyBorder, as at the pre-change head), so there only the bracket strokes exist
+                        want = {'bracket'} if 'empty' in name else {'border', 'bracket'}
+                        if r['hits'] or kinds != want or r['boxes'] == 0:
+                            bad.append(f'{name} {vp} {th} w{w} {style}: strokes {sorted(kinds)} boxes {r["boxes"]} hits {r["hits"][:3]}')
+    groups = {}
+    for b in bad:
+        head = re.split(r' w[28] ', b.split(':')[0])[0]
+        why = 'hit' if "hits ['" in b else 'no border stroke' if "'border'" not in b else 'no bracket stroke' if "'bracket'" not in b else 'no boxes'
+        key = (head.rsplit(' ', 2)[0], why)
+        groups[key] = groups.get(key, 0) + 1
+    check(not bad, f'{len(bad)} of {n} renders; by shape/reason {sorted(groups.items())}; first: '
+          + ' | '.join([b for b in bad if "hits ['" in b][:4] or bad[:4]))
+    # detector control: a run planted over the top-left bracket (inside a 2 px border) must be reported
+    rig.mount(shapes[0][1], merge(title, all_sides(0), {'visualBorder': {'show': True, 'width': 2}, 'cardSignature': {'show': True}}))
+    rig.ev("""() => { const s = document.createElement('span'); s.textContent = 'Margin'; s.style.cssText = 'position:absolute;left:0;top:0;font:12px sans-serif';
+      document.querySelector('.sparkline-table-container').appendChild(s); }""")
+    planted = rig.ev(PA1_PROBE)['hits']
+    check(any('"Margin"' in x and 'bracket' in x for x in planted), f'control: a planted run over the bracket is not caught: {planted[:3]}')
+    return f'{n} renders: border and bracket strokes found in each, no text or mark box intersects one; a planted run over the bracket is caught'
+
+
 # ─── T6 ───────────────────────────────────────────────────────────
 
 @case('P12', 'T6 odd values: -5 -> 0, 100 -> 64, 12.6 -> 13, 7.5 -> 8; NaN / Infinity / text / null / object -> auto (Table + Cycle)')
@@ -714,7 +813,7 @@ def p14(rig):
     return 'names from resjson; Table shows 0/16/0/16, saved 100 shows 64, insets/sidePadding shown; Cycle shows 8/12/6/12'
 
 
-N_CASES = 16
+N_CASES = 17
 
 
 def main():
