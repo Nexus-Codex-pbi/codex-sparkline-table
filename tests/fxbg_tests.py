@@ -12,10 +12,16 @@
   K04  pane and capabilities vs START_SHA: only the added slices / properties differ
   G01  background.show off: no fill is painted (saved Background colour, forced Codex surface, empty state), in
        Table and Cycle; on paints as before; high contrast identical on and off
-  G02  off keeps border, corner brackets, glow, edge-to-edge root and right-click / click on empty space; every
-       other computed style identical to on (forced modes and the default Background)
-  G03  ink with the fill off: forced Dark / Light / Neon keep the mode's ink at every site; Automatic takes the host
-       palette foreground judged against the palette background, not the saved Background colour
+  G02  off keeps border, corner brackets, glow, edge-to-edge root and right-click / click on empty space; in
+       Automatic every other computed style is identical to on
+  G03  ink with the fill off (amended 2026-11-16): the page is the surface in EVERY mode, so forced Dark / Light /
+       Neon paint the same ink as Automatic; Automatic takes the host palette foreground judged against the palette
+       background, not the saved Background colour
+  G04  contrast on the bare page: light page #e8f0e0 and dark page #101020 x Automatic / Light / Dark / Neon x
+       Table, setup state and three Cycle styles: every text run >= 4.5:1 and every chrome stroke / track >= 1.3:1
+       against what is really behind it
+  K05  Keep report colours on: a set Header Background / Row Color / Alternate Row Color (the chrome-guarded fills)
+       is painted verbatim in Dark / Light / Neon even where the 1.3:1 guard would replace it
 
 Expected colours are literals (the CSS computed value of the colour that was set), never read from the
 production module.
@@ -47,7 +53,7 @@ COLOURS = {'Green': 'rgb(0, 128, 0)', 'Orange': 'rgb(255, 165, 0)', 'Red': 'rgb(
            '#008000': 'rgb(0, 128, 0)', '#FFA500': 'rgb(255, 165, 0)', '#D13438': 'rgb(209, 52, 56)'}
 MODES = {'dark': {'mode': 'dark'}, 'neon': {'mode': 'dark', 'neon': True}, 'light': {'mode': 'light'}}
 CASES = []
-N_CASES = 7
+N_CASES = 9
 
 
 def case(cid, title):
@@ -419,15 +425,16 @@ def g02(rig):
     for shape, fx, base in [('table', t, {})] + [(st, cy, cycle_objects(st)) for st in STYLES]:
         for mname, codex in (('auto-default', {}), ('dark', MODES['dark']), ('light', MODES['light']), ('neon', MODES['neon'])):
             objects = merge(base, chrome, {'codexTheme': codex} if codex else {})
-            # Automatic changes the untouched ink by design (G03), so ink is compared under the forced modes only
-            with_ink = bool(codex)
+            # with the fill off a forced mode reads the page as Automatic does (G03/G04), so its chrome and ink change by
+            # design: identity is asserted in Automatic, where only the ink (and colours drawn in it) may follow the page
+            with_ink = False
             on = rig.mount(fx, objects, vp='narrow').ev(FINGERPRINT_JS, True)
             off = rig.mount(fx, merge(objects, OFF), vp='narrow').ev(FINGERPRINT_JS, True)
             n += 2
             if len(on) != len(off):
                 bad.append(f'{shape}/{mname}: {len(on)} elements on, {len(off)} off')
                 continue
-            for a, b in zip(on, off):
+            for a, b in zip(on, off) if not codex else ():
                 diff = sorted(k for k in a if a[k] != b[k])
                 if a['el'].startswith('DIV.sparkline-table-container'):
                     diff = [k for k in diff if k != 'backgroundColor']
@@ -456,7 +463,7 @@ def g02(rig):
             if r['out']['root']['menus'] != 1 or r['out']['emptySpaceClick'] != {'clears': 1, 'selects': 0}:
                 bad.append(f'{shape}/{mname}: root {r["out"]["root"]} empty click {r["out"]["emptySpaceClick"]}')
     check(not bad, f'{len(bad)} problems: {bad[:5]}')
-    return f'{n} renders (4 shapes x 4 modes, on/off): only the card fill differs; border, brackets, neon glow present; {menus} edge right-clicks reached showContextMenu, root + empty-space click as today'
+    return f'{n} renders (4 shapes x 4 modes, on/off): Automatic identical but the fill and ink; border, brackets, neon glow present in every mode; {menus} edge right-clicks reached showContextMenu, root + empty-space click as today'
 
 
 def contrast(a, b):
@@ -485,25 +492,27 @@ def ink_sites():
             ('cycle title', cy, merge(cycle_objects('weekdayPanels'), TITLE), '.st-cycle-title', 0)]
 
 
-@case('G03', 'ink with the fill off: forced modes keep the mode ink; Automatic takes the palette foreground judged against the palette background')
+@case('G03', 'ink with the fill off: the page is the surface in every mode, so forced modes paint the Automatic ink; Automatic takes the palette foreground judged against the palette background')
 def g03(rig):
     bad, n = [], 0
     saved_white = {'background': {'backgroundColor': {'solid': {'color': '#ffffff'}}, 'transparency': 0}}
     saved_black = {'background': {'backgroundColor': {'solid': {'color': '#000000'}}, 'transparency': 0}}
     for site, fx, objects, sel, nth in ink_sites():
-        # forced: off == on, untouched and explicitly set (a set colour only where the site has a picker)
-        for mname, codex in MODES.items():
-            for setc in (None, '#D13438'):
-                o = merge(objects, saved_white, {'codexTheme': codex})
-                if setc and site in ('header text', 'row text', 'measure text'):
-                    o = merge(o, {'tableSettings': {{'header text': 'headerTextColor', 'row text': 'textColor', 'measure text': 'measureTextColor'}[site]: {'solid': {'color': setc}}}})
-                elif setc:
-                    continue
-                a = ink(rig.mount(fx, o, vp='narrow'), sel, nth)
-                b = ink(rig.mount(fx, merge(o, OFF), vp='narrow'), sel, nth)
-                n += 2
-                if a != b:
-                    bad.append(f'forced {mname} {site} set={setc}: on {a} off {b}')
+        # forced, fill off: the page is the surface, so every mode paints Automatic's ink (untouched and set)
+        for setc in (None, '#D13438'):
+            o = merge(objects, saved_white, OFF)
+            if setc and site in ('header text', 'row text', 'measure text'):
+                o = merge(o, {'tableSettings': {{'header text': 'headerTextColor', 'row text': 'textColor', 'measure text': 'measureTextColor'}[site]: {'solid': {'color': setc}}}})
+            elif setc:
+                continue
+            for page in ({}, {'pageBackground': '#1b1a2e', 'paletteForeground': '#f0f0f0'}):
+                want = ink(rig.mount(fx, o, vp='narrow', **page), sel, nth)
+                n += 1
+                for mname, codex in MODES.items():
+                    got = ink(rig.mount(fx, merge(o, {'codexTheme': codex}), vp='narrow', **page), sel, nth)
+                    n += 1
+                    if got != want or got is None:
+                        bad.append(f'forced {mname} {site} set={setc} page={page.get("pageBackground", "#ffffff")}: off {got}, Automatic off {want}')
         # Automatic, dark page whose palette foreground is light; a saved WHITE Background that is not painted
         dark_page = {'pageBackground': '#1b1a2e', 'paletteForeground': '#f0f0f0'}
         on = ink(rig.mount(fx, merge(objects, saved_white), vp='narrow', **dark_page), sel, nth)
@@ -539,7 +548,107 @@ def g03(rig):
     if got != 'rgb(209, 52, 56)':
         bad.append(f'auto set ink with fill off: {got}')
     check(not bad, f'{len(bad)} of {n} renders wrong: {bad[:5]}')
-    return f'{n} renders: forced inks identical off/on ({len(ink_sites())} sites x 3 modes); Automatic off = palette foreground on dark and light pages whatever Background colour was saved; unreadable foreground corrected'
+    return f'{n} renders: with the fill off every forced mode paints the Automatic ink on white and dark pages ({len(ink_sites())} sites x 3 modes); Automatic off = palette foreground on dark and light pages whatever Background colour was saved; unreadable foreground corrected'
+
+
+# Everything painted on the bare page, judged against what is really behind it (each ancestor's background
+# composited over the page colour, alpha included): text runs (the parent's colour, or fill inside SVG) and chrome
+# (CSS borders that are drawn, and the Cycle chrome marks: zero / baseline / grid / mean strokes and track fills).
+CONTRAST_JS = """([page]) => {
+  const parse = c => { const m = /rgba?\\(([^)]+)\\)/.exec(c || ''); if (!m) return null; const p = m[1].split(',').map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  const over = (t, u) => [0, 1, 2].map(i => t[i] * t[3] + u[i] * (1 - t[3])).concat(1);
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const host = document.getElementById('host');
+  const base = parse(page).slice(0, 3).concat(1);
+  const bgOf = e => { const chain = []; for (let x = e; x && x !== host.parentElement; x = x.parentElement) chain.push(x);
+    let c = base; for (const x of chain.reverse()) { const b = parse(getComputedStyle(x).backgroundColor); if (b && b[3] > 0) c = over(b, c); } return c; };
+  const shown = e => { for (let x = e; x && x !== host; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false; } return true; };
+  const out = [];
+  const tw = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    const e = n.parentElement;
+    if (!n.textContent.trim() || !shown(e) || e.closest('title, .codex-card-signature')) continue;
+    const r = document.createRange(); r.selectNodeContents(n); if (!r.getClientRects().length) continue;
+    const cs = getComputedStyle(e), svg = e.closest('svg');
+    const ink = parse(svg ? cs.fill : cs.color); if (!ink || ink[3] === 0) continue;
+    const behind = bgOf(svg ? svg : e);
+    out.push(['text', n.textContent.trim().slice(0, 18) + ' <' + (e.getAttribute('class') || e.tagName) + '>', ratio(over(ink, behind), behind)]);
+  }
+  for (const e of host.querySelectorAll('*')) {
+    if (!shown(e) || e.closest('.codex-card-signature') || e.closest('svg')) continue;
+    const cs = getComputedStyle(e);
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      if (cs['border' + side + 'Style'] === 'none' || !(parseFloat(cs['border' + side + 'Width']) > 0)) continue;
+      const col = parse(cs['border' + side + 'Color']); if (!col || col[3] === 0) continue;
+      const behind = bgOf(e.parentElement);
+      out.push(['chrome', 'border-' + side.toLowerCase() + ' <' + (e.getAttribute('class') || e.tagName) + '>', ratio(over(col, behind), behind)]);
+    }
+  }
+  for (const e of host.querySelectorAll('.st-cycle-zero, .st-cycle-baseline, .st-cycle-grid, .st-cycle-mean, .st-cycle-track')) {
+    if (!shown(e)) continue;
+    const cs = getComputedStyle(e), track = e.classList.contains('st-cycle-track');
+    const col = parse(track && cs.fill !== 'none' ? cs.fill : cs.stroke); if (!col) continue;
+    col[3] *= parseFloat(track && cs.fill !== 'none' ? cs.fillOpacity : cs.strokeOpacity) || 1;
+    const behind = bgOf(e.closest('svg'));
+    out.push(['chrome', (e.getAttribute('class') || '').split(' ')[0], ratio(over(col, behind), behind)]);
+  }
+  return out;
+}"""
+
+PAGES = {'light page #e8f0e0': {'pageBackground': '#e8f0e0', 'paletteForeground': '#14141f'},
+         'dark page #101020': {'pageBackground': '#101020', 'paletteForeground': '#f0f0f0'}}
+
+
+@case('G04', 'Show Background off: on a light (#e8f0e0) and a dark (#101020) page, every mode and display mode keeps text >= 4.5:1 and chrome >= 1.3:1 against the bare page')
+def g04(rig):
+    bad, n, worst = [], 0, {'text': 99.0, 'chrome': 99.0}
+    t, e, cy = table_fx(), render.load_fixtures()['no-bucket'], cycle_fixtures()['weekday']
+    saved = {'background': {'show': False, 'backgroundColor': {'solid': {'color': '#123456'}}, 'transparency': 0}}
+    shapes = [('table', t, {}), ('setup state', e, {})] + [(st, cy, cycle_objects(st)) for st in STYLES]
+    for pname, page in PAGES.items():
+        for shape, fx, base in shapes:
+            for mname, codex in (('auto', {}), ('light', MODES['light']), ('dark', MODES['dark']), ('neon', MODES['neon'])):
+                rig.mount(fx, merge(base, TITLE, saved, {'codexTheme': codex} if codex else {}), vp='wide', **page)
+                hx = page['pageBackground']
+                rows = rig.ev(CONTRAST_JS, ['rgb(%d, %d, %d)' % tuple(int(hx[i:i + 2], 16) for i in (1, 3, 5))])
+                n += 1
+                kinds = {k for k, _, _ in rows}
+                if 'text' not in kinds:
+                    bad.append(f'{pname} {shape} {mname}: no text measured')
+                for kind, label, r in rows:
+                    worst[kind] = min(worst[kind], r)
+                    if r < (4.5 if kind == 'text' else 1.3) - 1e-6:
+                        bad.append(f'{pname} {shape} {mname}: {kind} {label} {r:.2f}:1')
+    check(not bad, f'{len(bad)} measurements under the floor in {n} renders: ' + ' | '.join(bad[:6]))
+    return f'{n} renders (2 pages x 5 shapes x 4 modes): lowest text {worst["text"]:.2f}:1, lowest chrome {worst["chrome"]:.2f}:1'
+
+
+# Header Background / Row Color / Alternate Row Color reach forcedChrome (the 1.3:1 visibility guard); a colour a
+# hair off the mode surface is the one the guard replaces.
+NEAR_SURFACE = {'dark': '#101028', 'neon': '#101028', 'light': '#fafafa'}
+FILLS_JS = """() => { const q = s => { const e = document.querySelector('#host ' + s); return e ? getComputedStyle(e).backgroundColor : null; };
+  return { header: q('thead th'), row: q('tbody tr:nth-child(1)'), alt: q('tbody tr:nth-child(2)') }; }"""
+
+
+@case('K05', 'Keep report colours on: a set Header Background / Row Color / Alternate Row Color passes the chrome guard verbatim in Dark / Light / Neon; off, the guard still replaces it')
+def k05(rig):
+    bad, n = [], 0
+    for mname, codex in MODES.items():
+        c = NEAR_SURFACE[mname]
+        want = 'rgb(%d, %d, %d)' % tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
+        objs = {'tableSettings': {'headerBackground': {'solid': {'color': c}}, 'rowColor': {'solid': {'color': c}},
+                                  'alternateRowColor': {'solid': {'color': c}}, 'rowTransparency': 0}}
+        on = rig.mount(table_fx(), merge(objs, {'codexTheme': dict(codex, keepReportColours=True)}), vp='wide').ev(FILLS_JS)
+        off = rig.mount(table_fx(), merge(objs, {'codexTheme': codex}), vp='wide').ev(FILLS_JS)
+        n += 2
+        for k in ('header', 'row', 'alt'):
+            if on[k] != want:
+                bad.append(f'{mname} {k}: keep on painted {on[k]}, want {want}')
+            if off[k] == want:
+                bad.append(f'{mname} {k}: keep off also painted {want} (the guard did not act; the case cannot see it)')
+    check(not bad, f'{len(bad)} problems: {bad[:6]}')
+    return f'{n} renders: 3 chrome-guarded fills kept verbatim with the toggle on in Dark / Light / Neon; replaced with it off'
 
 
 def main():
