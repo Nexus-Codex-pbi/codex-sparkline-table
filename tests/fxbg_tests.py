@@ -441,6 +441,18 @@ def g02(rig):
                 if not with_ink:
                     # the ink, and any colour drawn in it (currentColor: cell rules, strokes), may follow the ink
                     diff = [k for k in diff if not (k == 'color' or (a[k] == a['color'] and b[k] == b['color']))]
+                    # the bare-page chrome (grid / header rules, Cycle track and Rows head rule) is lifted to 1.3:1
+                    # with the fill off; G04 owns those colours
+                    if a['el'].startswith(('TD.', 'TH.', 'DIV.st-cycle-rows-head')):
+                        diff = [k for k in diff if k not in ('borderBottomColor',)]
+                    if a['el'].startswith('rect.st-cycle-track'):
+                        diff = [k for k in diff if k != 'fill']
+                    # Rows stripes are the track; Cycle rule strokes are drawn in the muted ink, which is re-checked
+                    # against the lifted stripe
+                    if a['el'].startswith('DIV.st-cycle-row '):
+                        diff = [k for k in diff if k != 'backgroundColor']
+                    if a['el'].startswith('line.st-cycle-'):
+                        diff = [k for k in diff if k != 'stroke']
                 if diff:
                     bad.append(f'{shape}/{mname} {a["el"][:40]}: {[(k, a[k], b[k]) for k in diff][:3]}')
                     break

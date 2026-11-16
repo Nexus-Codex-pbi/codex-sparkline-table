@@ -35,7 +35,7 @@ import { surfaceTokens, mix } from "./shared/designTokens";
 import { applyBorder, resolveBorder } from "./shared/borderSettings";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
 import { applyCardSignature } from "./shared/cardSignatureSettings";
-import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme } from "./shared/codexThemeSettings";
+import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme, CodexThemeInput } from "./shared/codexThemeSettings";
 import { LicenseGate } from "./shared/licensing";
 import { directionColor } from "./shared/bandEngine";
 import { buildCycleModel, isPercentFormat, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
@@ -96,6 +96,20 @@ function readableInk(preferred: string, surface: string): string {
     for (let amount = 0.05; amount < 1; amount += 0.05) {
         const candidate = mix(preferred, best, amount);
         if (contrastRatio(candidate, surface) >= 4.6) return candidate;
+    }
+    return best;
+}
+
+/** Show Background off (amended 2026-11-16): chrome on the bare page must still separate from what is behind it.
+ *  Returns `preferred` when, painted at `opacity` over `surface`, it reaches 1.3:1 (aimed at 1.35, so rounding in
+ *  the compositor cannot drop it under); otherwise mixes it toward the surface's contrast ink in 5% steps. */
+function visibleChrome(preferred: string, surface: string, opacity = 1): string {
+    const reads = (c: string) => contrastRatio(compositeOver(c, Math.round((1 - opacity) * 100), surface), surface) >= 1.35;
+    if (reads(preferred)) return preferred;
+    const best = contrastInk(surface, "#000000", "#ffffff");
+    for (let amount = 0.05; amount < 1; amount += 0.05) {
+        const candidate = mix(preferred, best, amount);
+        if (reads(candidate)) return candidate;
     }
     return best;
 }
@@ -674,13 +688,14 @@ export class Visual implements IVisual {
             //           stay the user's.
             // High contrast already collapsed to Auto inside the resolver —
             // no HC branch is added here.
-            const codex = resolveCodexTheme(this.formattingSettings.codexTheme, {
+            const codexIn: CodexThemeInput = {
                 hcActive: this.isHighContrast,
                 autoTheme,
                 autoBgHex: outerBgHex,
                 autoTransparencyPct: outerBgTransparencyPct,
                 behindHex: reportThemeBg ?? "#ffffff",
-            });
+            };
+            const codex = this.onPage(resolveCodexTheme(this.formattingSettings.codexTheme, codexIn), codexIn);
             const theme: Theme = codex.theme;
             const inkOverride = codex.mode !== "auto";
             const keepInks = this.formattingSettings.codexTheme.keepsReportColours();
@@ -689,8 +704,8 @@ export class Visual implements IVisual {
                 // painted container fill and the surface every ink below is
                 // judged against (rows composite over it at Row Transparency).
                 visibleBackground = codex.surfaceHex;
-                // Show Background off: the forced surface is not painted either; its inks stay the mode's.
-                if (!backgroundOff) this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
+                // (Show Background off never reaches here: onPage resolves every mode as Automatic on the page.)
+                this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
             }
             const hostInk = this.hostInk(codex);
 
@@ -717,7 +732,8 @@ export class Visual implements IVisual {
             const dk = surfaceTokens("dark");
             const tok = surfaceTokens(theme);
             const adapt = (userHex: string, defHex: string, tokenKey: "card" | "canvas"): string => {
-                if (inkOverride) return forcedChrome(userHex, tok[tokenKey], codex, userHex === defHex);
+                // Keep report colours: a set fill passes the chrome guard verbatim too, not only the ink guard
+                if (inkOverride) return keepInks && userHex !== defHex ? userHex : forcedChrome(userHex, tok[tokenKey], codex, userHex === defHex);
                 return (userHex === defHex && theme === "dark") ? dk[tokenKey] : userHex;
             };
 
@@ -735,7 +751,7 @@ export class Visual implements IVisual {
             // "not at its default" sentinel (:594), so a deliberately chosen row
             // fill survives a forced mode when it separates from the surface.
             const rowColor = this.isHighContrast ? this.hcBackground
-                : (inkOverride ? forcedChrome(rowColorRaw, tok.card, codex, !rowUserSet)
+                : (inkOverride ? (keepInks && rowUserSet ? rowColorRaw : forcedChrome(rowColorRaw, tok.card, codex, !rowUserSet))
                     : (rowUserSet ? rowColorRaw : (theme === "dark" ? dk.card : "#ffffff")));
             const altRowColor = this.isHighContrast ? this.hcBackground : adapt(tblSettings.alternateRowColor.value.value, "#faf9f5", "canvas");
 
@@ -953,6 +969,9 @@ export class Visual implements IVisual {
                     th.style.borderBottomColor = this.hcForeground;
                 } else if (inkOverride) {
                     th.style.borderBottomColor = tok.border;
+                } else if (backgroundOff) {
+                    // fill off: the header rule must still read on the header band (stylesheet #d0cdc4)
+                    th.style.borderBottomColor = visibleChrome("#d0cdc4", headerBg);
                 }
                 headerRow.appendChild(th);
             };
@@ -1461,6 +1480,12 @@ export class Visual implements IVisual {
                     for (const cell of Array.from(tr.cells)) {
                         (cell as HTMLElement).style.borderBottomColor = tok.border;
                     }
+                } else if (backgroundOff && showGrid) {
+                    // fill off: the grid rule (stylesheet #e8e5dc) must still read on this row
+                    const rule = visibleChrome("#e8e5dc", rowSurface);
+                    for (const cell of Array.from(tr.cells)) {
+                        (cell as HTMLElement).style.borderBottomColor = rule;
+                    }
                 }
 
                 // Tooltip on row hover
@@ -1761,14 +1786,15 @@ export class Visual implements IVisual {
             // Dark/Light stayed on the user's Background here (#819, left open by
             // the Sparkline Table executor). Same resolver, same rule: the mode
             // owns the surface and the ink is judged against it.
-            const codex = resolveCodexTheme(this.formattingSettings.codexTheme, {
+            const emptyIn: CodexThemeInput = {
                 hcActive: false, autoTheme: surfaceTone(surface),
                 autoBgHex: background.backgroundColor.value.value,
                 autoTransparencyPct: emptyTransparency, behindHex: behind,
-            });
+            };
+            const codex = this.onPage(resolveCodexTheme(this.formattingSettings.codexTheme, emptyIn), emptyIn);
             if (codex.mode !== "auto") {
                 surface = codex.surfaceHex;
-                if (!this.backgroundOff()) this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
+                this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
             }
             empty.style.color = adaptiveInk("#333333", "#333333", surface, codex, false, this.hostInk(codex));
         }
@@ -2052,27 +2078,34 @@ export class Visual implements IVisual {
         const bgTransparency = this.backgroundOff() ? 100 : (background.transparency.value ?? 100);
         const behind = (this.host.colorPalette as any)?.background?.value ?? "#ffffff";
         let surface = this.isHighContrast ? this.hcBackground : compositeOver(bgHex, bgTransparency, behind);
-        const codex = resolveCodexTheme(this.formattingSettings.codexTheme, {
+        const cycleIn: CodexThemeInput = {
             hcActive: this.isHighContrast, autoTheme: surfaceTone(surface),
             autoBgHex: bgHex, autoTransparencyPct: bgTransparency, behindHex: behind,
-        });
+        };
+        const codex = this.onPage(resolveCodexTheme(this.formattingSettings.codexTheme, cycleIn), cycleIn);
         if (codex.mode !== "auto") {
             surface = codex.surfaceHex;
-            if (!this.backgroundOff()) this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
+            this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
         }
         const hostInk = this.hostInk(codex);
         const theme = codex.theme;
         const tok = surfaceTokens(theme);
         const hc = this.isHighContrast;
         const fg = this.hcForeground;
+        // Fill off: the striped track sits on the bare page, so it must separate from it at its lighter stripe
+        // (fill-opacity 0.45), and the text on a striped row (Rows style only: elsewhere the muted ink also fills
+        // marks) must read on the lifted stripe too.
+        // On: the token and today's inks exactly.
+        const track = !hc && this.backgroundOff() ? visibleChrome(tok.track, surface, 0.45) : tok.track;
+        const onTrack = (ink: string) => !hc && this.backgroundOff() && settings.style === "tableRows" ? readableInk(ink, track) : ink;
         const palette: CyclePalette = hc
             ? { hc, surface, text: fg, muted: fg, mean: fg, track: surface, up: fg, down: fg }
             : {
-                hc, surface, text: readableInk(hostInk ?? tok.text, surface), muted: readableInk(tok.muted, surface),
-                mean: readableInk(tok.muted, surface), track: tok.track,
+                hc, surface, text: onTrack(readableInk(hostInk ?? tok.text, surface)), muted: onTrack(readableInk(tok.muted, surface)),
+                mean: readableInk(tok.muted, surface), track,
                 // judged against both row fills (the striped track and the surface) so it reads on either
-                up: readableInk(readableInk(directionColor(1, theme), surface), tok.track),
-                down: readableInk(readableInk(directionColor(-1, theme), surface), tok.track)
+                up: readableInk(readableInk(directionColor(1, theme), surface), track),
+                down: readableInk(readableInk(directionColor(-1, theme), surface), track)
             };
 
         // Observation colour per panel: a per-category fx / instance colour, else a user-set Sparkline
@@ -2489,10 +2522,22 @@ export class Visual implements IVisual {
         return this.formattingSettings?.background?.show?.value === false;
     }
 
-    /** Show Background off in Automatic: with no fill the surface is whatever the host puts behind the visual, so an
-     *  untouched ink starts from the host palette's foreground (judged against colorPalette.background, which the
-     *  theme ladder then reads as the surface) instead of from the saved Background Colour that is not painted.
-     *  Forced Dark / Light / Neon keep their own ink; high contrast keeps its own rule. Undefined = today's ink.
+    /** Show Background off (amended 2026-11-16): with no fill, the bare page is the surface in EVERY mode, so the
+     *  resolution is Automatic's (tone, surface, ink and chrome from the host palette, exactly as Automatic) and the
+     *  forced mode keeps only its accent: the Neon flare colour and glow. Without this a forced Dark / Neon ink stayed
+     *  near white on a light page. On, or Automatic, or high contrast: the resolver's answer unchanged. */
+    private onPage(r: ResolvedCodexTheme, p: CodexThemeInput): ResolvedCodexTheme {
+        if (!this.backgroundOff() || r.mode === "auto" || p.hcActive) return r;
+        return {
+            ...r, mode: "auto", theme: p.autoTheme, bgHex: p.autoBgHex, transparencyPct: p.autoTransparencyPct,
+            surfaceHex: compositeOver(p.autoBgHex, p.autoTransparencyPct, p.behindHex),
+        };
+    }
+
+    /** Show Background off: with no fill the surface is whatever the host puts behind the visual, so an untouched ink
+     *  starts from the host palette's foreground (judged against colorPalette.background, which the theme ladder then
+     *  reads as the surface) instead of from the saved Background Colour that is not painted. Every mode reaches here
+     *  as Automatic (onPage); high contrast keeps its own rule. Undefined = today's ink.
      *  Not detectable: a page colour set on the report canvas that differs from the theme's background. */
     private hostInk(codex: ResolvedCodexTheme): string | undefined {
         if (!this.backgroundOff() || codex.mode !== "auto" || this.isHighContrast) return undefined;
