@@ -68,8 +68,10 @@ mutate cycle-sides-swapped src/visual.ts 'root.style.padding = `${p.top}px ${p.r
 mutate table-top-from-bottom src/visual.ts 'this.container.style.paddingTop = `${padTop}px`;' 'this.container.style.paddingTop = `${padBottom}px`;' P04
 # T3 3. the Table viewport loses its box (no height / scroller): rows run through the bottom padding
 mutate viewport-unbounded src/visual.ts 'viewport.className = "st-content-viewport";' 'viewport.className = "st-content-viewport-off";' P09
-# T3 4. the Cycle root stops being border-box: its padding pushes the content past the card
-mutate cycle-root-content-box style/visual.less $'    box-sizing: border-box;\n    padding: 8px 12px 6px;' $'    box-sizing: content-box;\n    padding: 8px 12px 6px;' P08
+# T3 4. the Cycle root is sized by width/height as a content box: its padding pushes the content past the card.
+# (box-sizing alone is an equivalent mutant: the root is absolute with inset 0 and auto size, so CSS solves its
+# width as the card minus padding either way; measured 2026-11-16, P08 passed it, which proved nothing.)
+mutate cycle-root-sized-content-box style/visual.less $'    box-sizing: border-box;\n    padding: 8px 12px 6px;' $'    box-sizing: content-box; inset: 0 auto auto 0; width: 100%; height: 100%;\n    padding: 8px 12px 6px;' P08
 # T4 5. the padding goes on options.element as margin (the 1180.2.5 dead zone)
 mutate padding-on-target src/visual.ts 'root.style.padding = `${p.top}px ${p.right}px ${p.bottom}px ${p.left}px`;' 'this.target.style.margin = `${p.top}px ${p.right}px ${p.bottom}px ${p.left}px`;' P10
 # T5 6. saved padding never yields

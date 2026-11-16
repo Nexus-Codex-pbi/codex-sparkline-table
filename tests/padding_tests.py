@@ -178,6 +178,19 @@ TABLE_CROSS_JS = """() => {
   const table = card.querySelector('table');
   let boxes = 0;
   if (table) {
+    // behavioural, not by class name: the nearest ancestor that clips the table (overflow not visible) must clip
+    // at the padded box, or rows show through the padding strips (a renamed / unstyled viewport leaves the card,
+    // whose clip edge is its padding box, as the clipper)
+    let clip = table.parentElement;
+    while (clip && clip !== card && getComputedStyle(clip).overflowY === 'visible') clip = clip.parentElement;
+    if (clip) {
+      const k = clip.getBoundingClientRect(), ks = getComputedStyle(clip);
+      const kb = { left: k.left + parseFloat(ks.borderLeftWidth), top: k.top + parseFloat(ks.borderTopWidth),
+                   right: k.left + parseFloat(ks.borderLeftWidth) + clip.clientWidth, bottom: k.top + parseFloat(ks.borderTopWidth) + clip.clientHeight };
+      if (clip === card) { kb.right = kb.left + card.clientWidth; kb.bottom = kb.top + card.clientHeight; }
+      const dk = [kb.left - box.left, box.right - kb.right, kb.top - box.top, box.bottom - kb.bottom];
+      if (dk[2] < -0.5 || dk[3] < -0.5) problems.push('rows clip outside the padded box ' + JSON.stringify(dk.map(n => Math.round(n * 10) / 10)));
+    }
     const scroller = vp || card;
     const t = table.getBoundingClientRect();
     if (scroller.scrollWidth <= scroller.clientWidth + 1 && (t.left < box.left - 0.5 || t.right > box.right + 0.5)) problems.push('table crosses the padded box sideways');
