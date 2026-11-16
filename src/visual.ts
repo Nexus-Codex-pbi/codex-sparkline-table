@@ -45,6 +45,9 @@ import { resolvePad, yieldPad, yieldAxis, anyExplicit, cleanSide, CONTENT_PADDIN
 /** Cycle mode's built-in spacing (the .st-cycle-root stylesheet padding: 8px 12px 6px), the AUTO value of
  *  each Content padding side in Cycle mode. */
 const CYCLE_AUTO_PAD: Pad = { top: 8, right: 12, bottom: 6, left: 12 };
+/** The least box an empty/setup message keeps when saved Content padding yields: one 14 px italic line of a
+ *  few words (the message wraps anywhere, so narrower boxes still show it, just on more lines). */
+const EMPTY_MIN = { width: 64, height: 20 };
 
 /** Live state of the Cycle render (#1139): its marks, their lazily built identities and the inks used to
  *  show selection. Empty whenever the Table path drew last. */
@@ -1799,6 +1802,7 @@ export class Visual implements IVisual {
             empty.style.color = adaptiveInk("#333333", "#333333", surface, codex, false, this.hostInk(codex));
         }
         this.container.appendChild(empty);
+        this.padEmptyState(empty);
         // §8 — the empty state's corner brackets were the one applyCardSignature
         // call site that passed no high-contrast parameters, so they kept
         // painting the brand violet on a high-contrast canvas. Found by the
@@ -2562,6 +2566,29 @@ export class Visual implements IVisual {
         });
         const b = border ? border.width : 0;
         return { width: Math.max(0, this.target.clientWidth - 2 * b), height: Math.max(0, this.target.clientHeight - 2 * b) };
+    }
+
+    /** Content padding on an empty/setup state (2026-11-16). Absent (or no side saved): untouched, so the
+     *  message keeps today's place. Otherwise the message covers the container's padding box edge to edge and
+     *  centres in the padded box: each side's AUTOMATIC value is today's distance from the inside of the border
+     *  to the message box (the container's computed padding plus the message's own stylesheet padding), a saved
+     *  side replaces it, and saved sides yield (starvation rule) before the message drops under EMPTY_MIN. */
+    private padEmptyState(empty: HTMLElement): void {
+        const saved = this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.contentPadding as Record<string, unknown> | undefined;
+        const box = getComputedStyle(this.container), own = getComputedStyle(empty);
+        const auto: Pad = { top: 0, right: 0, bottom: 0, left: 0 };
+        for (const side of ["top", "right", "bottom", "left"] as const) {
+            auto[side] = (parseFloat(box.getPropertyValue(`padding-${side}`)) || 0) + (parseFloat(own.getPropertyValue(`padding-${side}`)) || 0);
+        }
+        const r = resolvePad(saved, auto);
+        if (!anyExplicit(r)) return;
+        // the message box is the container's padding box (inside whatever border the container carries now;
+        // the empty state does not repaint the border, so the settings may not describe it)
+        const p = yieldPad(r, this.container.clientWidth, this.container.clientHeight, EMPTY_MIN.width, EMPTY_MIN.height);
+        empty.style.position = "absolute";
+        empty.style.inset = "0";
+        empty.style.width = empty.style.height = "auto";
+        empty.style.padding = `${p.top}px ${p.right}px ${p.bottom}px ${p.left}px`;
     }
 
     /** The left + right border widths currently painted on an element. */

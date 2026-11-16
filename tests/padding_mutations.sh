@@ -16,7 +16,7 @@ CHROME_BIN="${ST_CHROME:-/usr/bin/google-chrome}"
 [ -x "$CHROME_BIN" ] || { echo "HARNESS ERROR: browser not found or not executable: $CHROME_BIN"; exit 3; }
 WANT=" $* "
 fail=0; ran=0; blind=0; harness=0
-GUARDS="P04,P05,P06,P07,P08,P09,P10,P11,P12,P13,P15"
+GUARDS="P04,P05,P06,P07,P08,P09,P10,P11,P12,P13,P15,P16"
 wanted() { [ "$WANT" = "  " ] || [[ "$WANT" == *" $1 "* ]]; }
 build() {
   node "$HERE/build.cjs" > "$ST_OUT/padding-mutation-build.log" 2>&1 && return 0
@@ -82,6 +82,8 @@ mutate no-clamp src/contentPadding.ts 'return Math.max(0, Math.min(CONTENT_PADDI
 mutate double-padding src/contentPadding.ts 'if (v !== null) { pad[side] = v; explicit[side] = true; }' 'if (v !== null) { pad[side] += v; explicit[side] = true; }' P13
 # T5 9. saved sides yield all the way to 0 again, below the automatic value (2026-11-16 floor rule)
 mutate yield-below-auto src/contentPadding.ts 'for (const side of SIDES) floor[side] = Math.min(pad[side], auto[side]);' 'for (const side of SIDES) floor[side] = 0;' P15
+# 10. empty/setup states ignore Content padding again (2026-11-16)
+mutate empty-unpadded src/visual.ts '        this.padEmptyState(empty);' '' P16
 
 # leave the bundle matching the restored source
 build restore >/dev/null 2>&1
