@@ -14,8 +14,11 @@
 // Infinity, text, null, an object) is treated as absent, i.e. AUTO.
 //
 // Starvation: only EXPLICIT sides yield. On each axis, when the box left for the content would be smaller
-// than the mode's minimum content size, the explicit sides on that axis shrink in proportion toward 0 until
-// the minimum fits (or they reach 0). AUTO sides never move, so a report that never set the card is unchanged.
+// than the mode's minimum content size, the explicit sides on that axis shrink in proportion until the minimum
+// fits, but each stops at its FLOOR: that side's automatic value, or its saved value when that is smaller
+// (2026-11-16: on a narrow scrolling Table a saved 64 used to fall to 0, below the 16 the untouched card has).
+// So starved content always gets at least the room the untouched card gives it, and padding never goes below
+// what the mode always had. AUTO sides never move, so a report that never set the card is unchanged.
 
 export const CONTENT_PADDING_MAX = 64;
 
@@ -23,7 +26,8 @@ export type Side = "top" | "right" | "bottom" | "left";
 export const SIDES: Side[] = ["top", "right", "bottom", "left"];
 
 export interface Pad { top: number; right: number; bottom: number; left: number }
-export interface ResolvedPad { pad: Pad; explicit: Record<Side, boolean> }
+/** `floor` is how far each explicit side may yield (see Starvation above); for an AUTO side it equals `pad`. */
+export interface ResolvedPad { pad: Pad; explicit: Record<Side, boolean>; floor: Pad }
 
 /** A saved side value -> integer px in 0..64, or null for AUTO (absent or unusable). */
 export function cleanSide(raw: unknown): number | null {
@@ -39,25 +43,30 @@ export function resolvePad(saved: Record<string, unknown> | undefined | null, au
         const v = cleanSide(saved ? saved[side] : undefined);
         if (v !== null) { pad[side] = v; explicit[side] = true; }
     }
-    return { pad, explicit };
+    const floor = { ...pad };
+    for (const side of SIDES) floor[side] = Math.min(pad[side], auto[side]);
+    return { pad, explicit, floor };
 }
 
-/** The starvation rule for one axis. `size` is the outer length on that axis, `min` the content minimum.
+/** The starvation rule for one axis. `size` is the outer length on that axis, `min` the content minimum,
+ *  `startFloor` / `endFloor` the least each explicit side may yield to (ResolvedPad.floor).
  *  Returns the [start, end] padding after the explicit sides have yielded. */
 export function yieldAxis(start: number, end: number, startExplicit: boolean, endExplicit: boolean,
-    size: number, min: number): [number, number] {
-    const flex = (startExplicit ? start : 0) + (endExplicit ? end : 0);
+    size: number, min: number, startFloor = 0, endFloor = 0): [number, number] {
+    const s0 = Math.min(start, Math.max(0, startFloor)), e0 = Math.min(end, Math.max(0, endFloor));
+    const flex = (startExplicit ? start - s0 : 0) + (endExplicit ? end - e0 : 0);
     const shortBy = min - (size - start - end);
     if (!(shortBy > 0) || flex <= 0) return [start, end];
-    const keep = Math.max(0, flex - shortBy) / flex;
-    // floored to whole px so the content always gets at least its minimum
-    return [startExplicit ? Math.floor(start * keep) : start, endExplicit ? Math.floor(end * keep) : end];
+    const kept = Math.max(0, flex - shortBy);
+    // the part above the floor shrinks in proportion (multiplied before dividing, so an exact share stays exact),
+    // floored to whole px so the content gets at least its minimum
+    return [startExplicit ? s0 + Math.floor((start - s0) * kept / flex) : start, endExplicit ? e0 + Math.floor((end - e0) * kept / flex) : end];
 }
 
 /** Apply the starvation rule on both axes. */
 export function yieldPad(r: ResolvedPad, width: number, height: number, minW: number, minH: number): Pad {
-    const [left, right] = yieldAxis(r.pad.left, r.pad.right, r.explicit.left, r.explicit.right, width, minW);
-    const [top, bottom] = yieldAxis(r.pad.top, r.pad.bottom, r.explicit.top, r.explicit.bottom, height, minH);
+    const [left, right] = yieldAxis(r.pad.left, r.pad.right, r.explicit.left, r.explicit.right, width, minW, r.floor.left, r.floor.right);
+    const [top, bottom] = yieldAxis(r.pad.top, r.pad.bottom, r.explicit.top, r.explicit.bottom, height, minH, r.floor.top, r.floor.bottom);
     return { top, right, bottom, left };
 }
 

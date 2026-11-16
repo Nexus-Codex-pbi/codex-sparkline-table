@@ -1576,7 +1576,8 @@ export class Visual implements IVisual {
                 const scrollbar = scroller.offsetWidth - scroller.clientWidth
                     - (scroller === this.container ? this.borderAcross(this.container) : 0);
                 [insetLeft, insetRight] = yieldAxis(tablePad.pad.left, tablePad.pad.right, tablePad.explicit.left,
-                    tablePad.explicit.right, this.paddingFrame(dataView).width - Math.max(0, scrollbar), floorW);
+                    tablePad.explicit.right, this.paddingFrame(dataView).width - Math.max(0, scrollbar), floorW,
+                    tablePad.floor.left, tablePad.floor.right);
                 applyInsets();
             }
 
@@ -1615,7 +1616,7 @@ export class Visual implements IVisual {
                 const firstRow = tbody.rows[0] as HTMLElement | undefined;
                 const floorH = (table.tHead?.offsetHeight ?? 0) + (firstRow?.offsetHeight ?? 0);
                 [padTop, padBottom] = yieldAxis(tablePad.pad.top, tablePad.pad.bottom, tablePad.explicit.top,
-                    tablePad.explicit.bottom, this.paddingFrame(dataView).height, floorH);
+                    tablePad.explicit.bottom, this.paddingFrame(dataView).height, floorH, tablePad.floor.top, tablePad.floor.bottom);
                 applyInsets();
             }
 
