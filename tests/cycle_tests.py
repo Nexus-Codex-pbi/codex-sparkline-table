@@ -454,10 +454,17 @@ def b02(rig):
     return f'table/bogus identical; Cycle->Table DOM equals the baseline (declaration order differs: {order_only}), no stale Cycle listener'
 
 
-@case('B03', 'capabilities/card parity: +1 object; Cycle slices hidden in Table, five in Cycle; reset covers them')
+B03_TITLE = 'capabilities/card parity: +1 object; Cycle slices hidden in Table, five in Cycle; reset covers them'
+
+
+@case('B03', B03_TITLE)
 def b03(rig):
     out = subprocess.run(['node', str(HERE / 'schema_check.cjs')], capture_output=True, text=True, cwd=REPO)
     check(out.returncode == 0, f'schema_check exit {out.returncode}: {out.stdout[-300:]}')
+    # the title states what the case measures (2026-11-16: it said "+1 object" while schema_check accepted two)
+    added = re.search(r'added \[([^\]]*)\]', out.stdout).group(1).split(',')
+    claim = f'+{len(added)} objects ({", ".join(sorted(added))})'
+    check(claim in B03_TITLE, f'title {B03_TITLE!r} does not state the measured {claim!r}')
     caps = json.loads((REPO / 'capabilities.json').read_text())
     props = caps['objects']['cycleSettings']['properties']
     check(sorted(props) == ['bucketAggregation', 'mode', 'panelOrder', 'showMean', 'style'], f'cycleSettings properties {sorted(props)}')
@@ -467,6 +474,9 @@ def b03(rig):
     check(c is not None, 'no cycleSettings-card in the formatting model')
     names = [sl.get('uid', '') for sl in slices_of(c)]
     check(len(names) == 1, f'Table mode shows {len(names)} Cycle slices: {names}')
+    shown = slices_of(c)[0]['control']['properties']['descriptor']['propertyName']
+    check(shown == 'mode' and 'Table mode shows only the Mode slice' in B03_TITLE,
+          f'title {B03_TITLE!r} vs the one Table-mode slice {shown!r}')
     rig.mount(fixture, obj())
     c = card(rig.model())
     names = [sl.get('uid', '') for sl in slices_of(c)]
