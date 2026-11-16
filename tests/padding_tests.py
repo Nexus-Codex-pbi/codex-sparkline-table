@@ -558,6 +558,62 @@ def p15(rig):
     return '; '.join(out)
 
 
+# Empty/setup state geometry: the message's text box, the padded box it should centre in (the container's padding
+# box inset by the message element's own padding), and the distances from the inside of the border to the text.
+EMPTY_JS = """() => {
+  const card = document.querySelector('.sparkline-table-container');
+  const e = document.querySelector('.empty-state');
+  if (!e) return null;
+  const rg = document.createRange(); rg.selectNodeContents(e);
+  const t = rg.getBoundingClientRect();
+  const c = card.getBoundingClientRect(), cs = getComputedStyle(card), es = getComputedStyle(e), er = e.getBoundingClientRect();
+  const r = n => Math.round(n * 10) / 10;
+  const box = { left: er.left + parseFloat(es.borderLeftWidth) + parseFloat(es.paddingLeft),
+                right: er.right - parseFloat(es.borderRightWidth) - parseFloat(es.paddingRight),
+                top: er.top + parseFloat(es.paddingTop), bottom: er.bottom - parseFloat(es.paddingBottom) };
+  const inL = c.left + parseFloat(cs.borderLeftWidth), inT = c.top + parseFloat(cs.borderTopWidth);
+  return { text: [r(t.left - c.left), r(t.top - c.top), r(t.width), r(t.height)],
+           box: { left: r(box.left - inL), top: r(box.top - inT), right: r(inL + card.clientWidth - box.right), bottom: r(inT + card.clientHeight - box.bottom) },
+           dx: r((t.left + t.right) / 2 - (box.left + box.right) / 2), dy: r((t.top + t.bottom) / 2 - (box.top + box.bottom) / 2),
+           cycle: !!document.querySelector('.st-cycle-root'), W: card.clientWidth, H: card.clientHeight };
+}"""
+
+
+@case('P16', 'empty/setup states take Content padding: the message centres in the padded box measured from inside the border; saved = automatic values reproduce the absent pixels; starved sides stop at their automatic value (Table empty, Cycle empty)')
+def p16(rig):
+    out = []
+    shapes = (('Table empty', render.load_fixtures()['no-bucket'], {}),
+              ('Cycle empty', render.load_fixtures()['empty-rows'], cycle_objects('weekdayPanels')))
+    for label, fx, objs in shapes:
+        for vp in ('narrow', 'wide'):
+            rig.mount(fx, objs, vp=vp)
+            base = rig.ev(EMPTY_JS)
+            check(base is not None and not base['cycle'], f'{label} {vp}: no empty state rendered')
+            auto = base['box']
+            # saved values equal to the automatic ones: the same text box as absent (default pixels unchanged)
+            rig.mount(fx, merge(objs, pad_obj(**{k: round(v) for k, v in auto.items()})), vp=vp)
+            same = rig.ev(EMPTY_JS)
+            check(same['text'] == base['text'], f'{label} {vp}: saved = automatic {auto} moved the text {base["text"]} -> {same["text"]}')
+            for sides in ({'top': 0, 'right': 0, 'bottom': 0, 'left': 0}, {'left': 48}, {'left': 64, 'right': 0}, {'top': 40, 'bottom': 0}):
+                rig.mount(fx, merge(objs, pad_obj(**sides)), vp=vp)
+                g = rig.ev(EMPTY_JS)
+                want = {k: sides.get(k, auto[k]) for k in SIDES}
+                check(all(abs(g['box'][k] - want[k]) <= 0.5 for k in SIDES), f'{label} {vp} {sides}: padded box {g["box"]}, want {want}')
+                check(abs(g['dx']) <= 1 and abs(g['dy']) <= 1, f'{label} {vp} {sides}: text off centre of the padded box by {g["dx"]}/{g["dy"]}')
+            out.append(f'{label} {vp}: automatic {auto["top"]:g}/{auto["right"]:g}/{auto["bottom"]:g}/{auto["left"]:g}')
+        # starvation: a 110 x 60 card with 64 all round keeps each side at its automatic value, not 0
+        rig.mount(fx, merge(objs, all_sides(64)), vp=(110, 60))
+        g = rig.ev(EMPTY_JS)
+        rig.mount(fx, objs, vp=(110, 60))
+        a = rig.ev(EMPTY_JS)['box']
+        want_lr = rule_axis(64, 64, True, True, g['W'], 64, round(a['left']), round(a['right']))
+        want_tb = rule_axis(64, 64, True, True, g['H'], 20, round(a['top']), round(a['bottom']))
+        got = (g['box']['left'], g['box']['right'], g['box']['top'], g['box']['bottom'])
+        check(got == want_lr + want_tb, f'{label} 110x60 all 64: got {got}, want {want_lr + want_tb} (automatic {a})')
+        out.append(f'{label} 110x60 all 64 -> l/r {got[0]:g}/{got[1]:g} t/b {got[2]:g}/{got[3]:g}')
+    return '; '.join(out)
+
+
 # ─── T6 ───────────────────────────────────────────────────────────
 
 @case('P12', 'T6 odd values: -5 -> 0, 100 -> 64, 12.6 -> 13, 7.5 -> 8; NaN / Infinity / text / null / object -> auto (Table + Cycle)')
@@ -658,7 +714,7 @@ def p14(rig):
     return 'names from resjson; Table shows 0/16/0/16, saved 100 shows 64, insets/sidePadding shown; Cycle shows 8/12/6/12'
 
 
-N_CASES = 15
+N_CASES = 16
 
 
 def main():
