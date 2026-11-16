@@ -9,6 +9,13 @@
        new properties absent, and saved at their defaults (keepReportColours false, show true), DOM, PNG and host
        receipts identical; Cycle styles x fixtures x light/dark/hc x overlap sizes, plus every legacy fixture and
        every Cycle style under forced Dark / Light / Neon
+  K04  pane and capabilities vs START_SHA: only the added slices / properties differ
+  G01  background.show off: no fill is painted (saved Background colour, forced Codex surface, empty state), in
+       Table and Cycle; on paints as before; high contrast identical on and off
+  G02  off keeps border, corner brackets, glow, edge-to-edge root and right-click / click on empty space; every
+       other computed style identical to on (forced modes and the default Background)
+  G03  ink with the fill off: forced Dark / Light / Neon keep the mode's ink at every site; Automatic takes the host
+       palette foreground judged against the palette background, not the saved Background colour
 
 Expected colours are literals (the CSS computed value of the colour that was set), never read from the
 production module.
@@ -30,7 +37,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render  # noqa: E402
 from cycle_fixtures import cycle_objects, fixtures as cycle_fixtures  # noqa: E402
-from padding_tests import Rig, Fail, check, merge, OVERLAP_SIZES, STYLES  # noqa: E402
+from padding_tests import Rig, Fail, check, merge, OVERLAP_SIZES, STYLES, STRIPS_JS  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -40,7 +47,7 @@ COLOURS = {'Green': 'rgb(0, 128, 0)', 'Orange': 'rgb(255, 165, 0)', 'Red': 'rgb(
            '#008000': 'rgb(0, 128, 0)', '#FFA500': 'rgb(255, 165, 0)', '#D13438': 'rgb(209, 52, 56)'}
 MODES = {'dark': {'mode': 'dark'}, 'neon': {'mode': 'dark', 'neon': True}, 'light': {'mode': 'light'}}
 CASES = []
-N_CASES = 4
+N_CASES = 7
 
 
 def case(cid, title):
@@ -230,7 +237,7 @@ def k03(rig):
 
 # The properties this work adds, each with the formatting-model slot it occupies: a slice inside its card, or the
 # card's top-level toggle.
-ADDED = [('codexTheme', 'keepReportColours', 'slice')]
+ADDED = [('codexTheme', 'keepReportColours', 'slice'), ('background', 'show', 'toggle')]
 PANE_JS = """() => JSON.stringify(ST.instances.host.visual.getFormattingModel())"""
 
 
@@ -333,6 +340,193 @@ def k04(rig):
         bad.append('capabilities differ beyond the added properties (content or order)')
     check(not bad, f'{len(bad)} problems: {bad[:5]}')
     return f'{n} models identical to {START_SHA} after removing {held}; capabilities = {START_SHA} + {[o + "." + p for o, p, _ in ADDED]}'
+
+
+# ─── Show Background ──────────────────────────────────────────────
+
+OFF = {'background': {'show': False}}
+FILL_JS = """() => { const c = document.querySelector('#host .sparkline-table-container');
+  return { container: getComputedStyle(c).backgroundColor, host: getComputedStyle(document.getElementById('host')).backgroundColor }; }"""
+CLEAR = 'rgba(0, 0, 0, 0)'
+
+
+def show_matrix():
+    """(label, fixture, objects) per mode: Table, Table empty state, each Cycle style; a saved opaque Background."""
+    t, e, cy = table_fx(), render.load_fixtures()['empty-rows'], cycle_fixtures()['weekday']
+    saved = {'background': {'backgroundColor': {'solid': {'color': '#123456'}}, 'transparency': 0}}
+    shapes = [('table', t, {}), ('empty', e, {})] + [(st, cy, cycle_objects(st)) for st in STYLES]
+    out = []
+    for shape, fx, base in shapes:
+        for mname, codex in (('auto', {}), ('dark', MODES['dark']), ('light', MODES['light']), ('neon', MODES['neon'])):
+            out.append((f'{shape}/{mname}', fx, merge(base, saved, {'codexTheme': codex} if codex else {})))
+    return out
+
+
+@case('G01', 'Show Background off: no fill painted (saved colour, forced surface, empty state; Table and Cycle); on paints; high contrast identical on/off')
+def g01(rig):
+    bad, n = [], 0
+    for label, fx, objects in show_matrix():
+        for theme in ('light', 'dark'):
+            rig.mount(fx, merge(objects, OFF), theme=theme, vp='narrow')
+            f = rig.ev(FILL_JS)
+            n += 1
+            if f['container'] != CLEAR or f['host'] != CLEAR:
+                bad.append(f'off {label}/{theme}: {f}')
+            rig.mount(fx, merge(objects, {'background': {'show': True}}), theme=theme, vp='narrow')
+            f = rig.ev(FILL_JS)
+            n += 1
+            if f['container'] == CLEAR:
+                bad.append(f'on {label}/{theme}: nothing painted')
+    # high contrast: the system background stays, DOM and PNG identical with the toggle on and off
+    for label, fx, objects in show_matrix()[::4]:
+        on = (rig.mount(fx, objects, theme='hc', vp='narrow').ev('stSerialize()'), rig.page.screenshot())
+        off = (rig.mount(fx, merge(objects, OFF), theme='hc', vp='narrow').ev('stSerialize()'), rig.page.screenshot())
+        n += 2
+        if on != off:
+            bad.append(f'hc {label}: on and off differ')
+    check(not bad, f'{len(bad)} of {n} renders wrong: {bad[:5]}')
+    return f'{n} renders: off paints nothing in {len(show_matrix())} shape/mode cells x light/dark pages, on paints, hc identical (5 shapes)'
+
+
+FINGERPRINT_JS = """(withInk) => {
+  const host = document.getElementById('host');
+  const els = [host, ...host.querySelectorAll('*')];
+  const props = ['borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor',
+    'borderRadius', 'boxShadow', 'filter', 'outlineStyle', 'opacity', 'backgroundColor', 'fill', 'stroke', 'padding', 'margin'];
+  if (withInk) props.push('color');
+  return els.map(e => { const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+    const o = { el: e.tagName + '.' + (e.getAttribute('class') || ''), rect: [r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10) };
+    for (const p of props) o[p] = cs[p];
+    return o; });
+}"""
+
+
+@case('G02', 'off keeps border, corner brackets, glow, edge-to-edge root and right-click / click on empty space; all else identical to on')
+def g02(rig):
+    bad, n, menus = [], 0, 0
+    chrome = {'visualBorder': {'show': True, 'width': 2}, 'cardSignature': {'show': True}}
+    t, cy = table_fx(), cycle_fixtures()['weekday']
+    for shape, fx, base in [('table', t, {})] + [(st, cy, cycle_objects(st)) for st in STYLES]:
+        for mname, codex in (('auto-default', {}), ('dark', MODES['dark']), ('light', MODES['light']), ('neon', MODES['neon'])):
+            objects = merge(base, chrome, {'codexTheme': codex} if codex else {})
+            # Automatic changes the untouched ink by design (G03), so ink is compared under the forced modes only
+            with_ink = bool(codex)
+            on = rig.mount(fx, objects, vp='narrow').ev(FINGERPRINT_JS, with_ink)
+            off = rig.mount(fx, merge(objects, OFF), vp='narrow').ev(FINGERPRINT_JS, with_ink)
+            n += 2
+            if len(on) != len(off):
+                bad.append(f'{shape}/{mname}: {len(on)} elements on, {len(off)} off')
+                continue
+            for a, b in zip(on, off):
+                diff = sorted(k for k in a if a[k] != b[k])
+                if a['el'].startswith('DIV.sparkline-table-container'):
+                    diff = [k for k in diff if k != 'backgroundColor']
+                if diff:
+                    bad.append(f'{shape}/{mname} {a["el"][:40]}: {[(k, a[k], b[k]) for k in diff][:3]}')
+                    break
+            # the chrome is really there: a border on the card, two painted brackets
+            card = next(x for x in off if x['el'].startswith('DIV.sparkline-table-container'))
+            if card['borderTopWidth'] != '2px' or card['borderTopStyle'] == 'none':
+                bad.append(f'{shape}/{mname}: no border with the fill off ({card["borderTopWidth"]} {card["borderTopStyle"]})')
+            if mname == 'neon' and not any(x['filter'] not in ('none', '') or x['boxShadow'] not in ('none', '') for x in off):
+                bad.append(f'{shape}/{mname}: no glow anywhere with the fill off')
+            # right-click and click on empty space / strips / root, with the fill off
+            r = rig.ev(STRIPS_JS, [8])
+            e = r['edge']
+            if not (e['targetPadding'] == '0px' and e['targetMargin'] == '0px' and e['cardMatchesTarget']):
+                bad.append(f'{shape}/{mname}: root not edge to edge {e}')
+            for side in ('top', 'right', 'bottom', 'left'):
+                s_ = r['out'][side]
+                menus += s_['menus']
+                if not s_['inside'] or s_['menus'] != 1:
+                    bad.append(f'{shape}/{mname} {side}: {s_}')
+            if r['out']['root']['menus'] != 1 or r['out']['emptySpaceClick'] != {'clears': 1, 'selects': 0}:
+                bad.append(f'{shape}/{mname}: root {r["out"]["root"]} empty click {r["out"]["emptySpaceClick"]}')
+    check(not bad, f'{len(bad)} problems: {bad[:5]}')
+    return f'{n} renders (4 shapes x 4 modes, on/off): only the card fill differs; border, brackets, neon glow present; {menus} edge right-clicks reached showContextMenu, root + empty-space click as today'
+
+
+def contrast(a, b):
+    def lum(rgb):
+        def ch(c):
+            c = c / 255
+            return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+        r, g, b_ = rgb
+        return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b_)
+    la, lb = sorted((lum(a), lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def rgb_of(css):
+    return tuple(int(float(x)) for x in css[css.index('(') + 1:css.index(')')].split(',')[:3])
+
+
+def ink_sites():
+    """(site, fixture, objects, selector, nth): every place an untouched ink is painted."""
+    t, e, cy = table_fx(), render.load_fixtures()['empty-rows'], cycle_fixtures()['weekday']
+    return [('header text', t, {}, 'thead th', 0), ('table title', t, TITLE, '.sparkline-table-title', 0),
+            ('row text', t, {}, 'tbody tr:first-child td.category-cell', 0),
+            ('measure text', t, {}, 'tbody tr:first-child td.measure-cell', 1),
+            ('empty state', e, {}, '.empty-state', 0),
+            ('cycle text', cy, cycle_objects('weekdayPanels'), '.st-cycle-root', 0),
+            ('cycle title', cy, merge(cycle_objects('weekdayPanels'), TITLE), '.st-cycle-title', 0)]
+
+
+@case('G03', 'ink with the fill off: forced modes keep the mode ink; Automatic takes the palette foreground judged against the palette background')
+def g03(rig):
+    bad, n = [], 0
+    saved_white = {'background': {'backgroundColor': {'solid': {'color': '#ffffff'}}, 'transparency': 0}}
+    saved_black = {'background': {'backgroundColor': {'solid': {'color': '#000000'}}, 'transparency': 0}}
+    for site, fx, objects, sel, nth in ink_sites():
+        # forced: off == on, untouched and explicitly set (a set colour only where the site has a picker)
+        for mname, codex in MODES.items():
+            for setc in (None, '#D13438'):
+                o = merge(objects, saved_white, {'codexTheme': codex})
+                if setc and site in ('header text', 'row text', 'measure text'):
+                    o = merge(o, {'tableSettings': {{'header text': 'headerTextColor', 'row text': 'textColor', 'measure text': 'measureTextColor'}[site]: {'solid': {'color': setc}}}})
+                elif setc:
+                    continue
+                a = ink(rig.mount(fx, o, vp='narrow'), sel, nth)
+                b = ink(rig.mount(fx, merge(o, OFF), vp='narrow'), sel, nth)
+                n += 2
+                if a != b:
+                    bad.append(f'forced {mname} {site} set={setc}: on {a} off {b}')
+        # Automatic, dark page whose palette foreground is light; a saved WHITE Background that is not painted
+        dark_page = {'pageBackground': '#1b1a2e', 'paletteForeground': '#f0f0f0'}
+        on = ink(rig.mount(fx, merge(objects, saved_white), vp='narrow', **dark_page), sel, nth)
+        off = ink(rig.mount(fx, merge(objects, saved_white, OFF), vp='narrow', **dark_page), sel, nth)
+        n += 2
+        if off != 'rgb(240, 240, 240)':
+            bad.append(f'auto dark page {site}: off {off}, want the palette foreground rgb(240, 240, 240)')
+        if on == off:
+            bad.append(f'auto dark page {site}: on also {on} (the case cannot see the saved white)')
+        # Automatic, light page with the harness's dark foreground; a saved BLACK Background that is not painted
+        on = ink(rig.mount(fx, merge(objects, saved_black), vp='narrow'), sel, nth)
+        off = ink(rig.mount(fx, merge(objects, saved_black, OFF), vp='narrow'), sel, nth)
+        n += 2
+        if off != 'rgb(20, 20, 31)':
+            bad.append(f'auto light page {site}: off {off}, want the palette foreground rgb(20, 20, 31)')
+        if on == off:
+            bad.append(f'auto light page {site}: on also {on}')
+        # a palette foreground that does not read on the palette background is never painted as is
+        weak = {'pageBackground': '#07071a', 'paletteForeground': '#333333'}
+        off = ink(rig.mount(fx, merge(objects, OFF), vp='narrow', **weak), sel, nth)
+        n += 1
+        if off is None:
+            bad.append(f'auto weak foreground {site}: no {sel} element to read')
+            continue
+        if site not in ('header text', 'row text', 'measure text') and contrast(rgb_of(off), (7, 7, 26)) < 4.5:
+            bad.append(f'auto weak foreground {site}: {off} reads {contrast(rgb_of(off), (7, 7, 26)):.2f}:1 on the page')
+        if off == 'rgb(51, 51, 51)':
+            bad.append(f'auto weak foreground {site}: painted the unreadable foreground as is')
+    # an explicitly set ink in Automatic with the fill off is painted as set
+    t = table_fx()
+    got = ink(rig.mount(t, merge({'tableSettings': {'textColor': {'solid': {'color': '#D13438'}}}}, OFF), vp='narrow'), 'tbody tr:first-child td.category-cell', 0)
+    n += 1
+    if got != 'rgb(209, 52, 56)':
+        bad.append(f'auto set ink with fill off: {got}')
+    check(not bad, f'{len(bad)} of {n} renders wrong: {bad[:5]}')
+    return f'{n} renders: forced inks identical off/on ({len(ink_sites())} sites x 3 modes); Automatic off = palette foreground on dark and light pages whatever Background colour was saved; unreadable foreground corrected'
 
 
 def main():
