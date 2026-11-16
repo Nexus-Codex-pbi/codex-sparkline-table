@@ -355,6 +355,12 @@ def p03(rig):
 
 # ─── T2 ───────────────────────────────────────────────────────────
 
+# PA1: the default corner signature (Corner Brackets, both corners, 4 px stroke, no visual border) holds a saved side
+# at least this far in, so a saved 0 sits 4 px in and a saved 8 / 32 sits at 8 / 32 (literal, from shared/cardSignature)
+DEFAULT_CLEAR = 4
+NO_SIG = {'cardSignature': {'show': False}}
+
+
 def side_moves(rig, mode, vp):
     fixture, base = mode_fixture(mode)
     report = []
@@ -365,7 +371,8 @@ def side_moves(rig, mode, vp):
             edges[n] = rig.ev(EDGES_JS)
         for n in (8, 32):
             moved = edges[n][side] - edges[0][side]
-            check(abs(moved - n) < 0.01, f'{mode} {vp} {side}={n}: {side} edge moved {moved:.2f}, want {n}')
+            want = max(n, DEFAULT_CLEAR) - max(0, DEFAULT_CLEAR)
+            check(abs(moved - want) < 0.01, f'{mode} {vp} {side}={n}: {side} edge moved {moved:.2f}, want {want} (0 held at {DEFAULT_CLEAR})')
             for other in SIDES:
                 if other != side:
                     d = edges[n][other] - edges[0][other]
@@ -374,22 +381,22 @@ def side_moves(rig, mode, vp):
     return report
 
 
-@case('P04', 'T2 Table: each side 0/8/32 moves its content edge by exactly N; the other three stay (wide)')
+@case('P04', 'T2 Table: each side 0/8/32 sits N in from the inside of the default brackets (0 held at 4, so it moves +4/+28); the other three stay (wide)')
 def p04(rig):
     return '; '.join(side_moves(rig, 'table', 'wide'))
 
 
-@case('P05', 'T2 Cycle weekdayPanels: each side 0/8/32 moves its edge by exactly N; others stay (narrow + wide)')
+@case('P05', 'T2 Cycle weekdayPanels: each side 0/8/32 sits N in from the inside of the default brackets (0 held at 4: +4/+28); others stay (narrow + wide)')
 def p05(rig):
     return ' | '.join('; '.join(side_moves(rig, 'weekdayPanels', vp)) for vp in ('narrow', 'wide'))
 
 
-@case('P06', 'T2 Cycle tableRows: each side 0/8/32 moves its edge by exactly N; others stay (narrow + wide)')
+@case('P06', 'T2 Cycle tableRows: each side 0/8/32 sits N in from the inside of the default brackets (0 held at 4: +4/+28); others stay (narrow + wide)')
 def p06(rig):
     return ' | '.join('; '.join(side_moves(rig, 'tableRows', vp)) for vp in ('narrow', 'wide'))
 
 
-@case('P07', 'T2 Cycle shareOfMonthBars: each side 0/8/32 moves its edge by exactly N; others stay (narrow + wide)')
+@case('P07', 'T2 Cycle shareOfMonthBars: each side 0/8/32 sits N in from the inside of the default brackets (0 held at 4: +4/+28); others stay (narrow + wide)')
 def p07(rig):
     return ' | '.join('; '.join(side_moves(rig, 'shareOfMonthBars', vp)) for vp in ('narrow', 'wide'))
 
@@ -598,7 +605,9 @@ def p16(rig):
             for sides in ({'top': 0, 'right': 0, 'bottom': 0, 'left': 0}, {'left': 48}, {'left': 64, 'right': 0}, {'top': 40, 'bottom': 0}):
                 rig.mount(fx, merge(objs, pad_obj(**sides)), vp=vp)
                 g = rig.ev(EMPTY_JS)
-                want = {k: sides.get(k, auto[k]) for k in SIDES}
+                # PA1: a saved side stops at the inside of the default corner brackets (4 px stroke, both corners;
+                # the empty state paints no border), so a saved 0 sits 4 px in
+                want = {k: max(sides[k], 4) if k in sides else auto[k] for k in SIDES}
                 check(all(abs(g['box'][k] - want[k]) <= 0.5 for k in SIDES), f'{label} {vp} {sides}: padded box {g["box"]}, want {want}')
                 check(abs(g['dx']) <= 1 and abs(g['dy']) <= 1, f'{label} {vp} {sides}: text off centre of the padded box by {g["dx"]}/{g["dy"]}')
             out.append(f'{label} {vp}: automatic {auto["top"]:g}/{auto["right"]:g}/{auto["bottom"]:g}/{auto["left"]:g}')
@@ -715,7 +724,7 @@ def p17(rig):
 
 # ─── T6 ───────────────────────────────────────────────────────────
 
-@case('P12', 'T6 odd values: -5 -> 0, 100 -> 64, 12.6 -> 13, 7.5 -> 8; NaN / Infinity / text / null / object -> auto (Table + Cycle)')
+@case('P12', 'T6 odd values (brackets off; on, the clamped 0 is held at 4): -5 -> 0, 100 -> 64, 12.6 -> 13, 7.5 -> 8; NaN / Infinity / text / null / object -> auto (Table + Cycle)')
 def p12(rig):
     tfx = render.load_fixtures()['multi']
     cfx = cycle_fixtures()['weekday']
@@ -724,13 +733,17 @@ def p12(rig):
                                  ('cycle', cfx, cycle_objects('tableRows'), CYCLE_AUTO)):
         rig.mount(fx, merge(base, pad_obj(top=-5, right=100, bottom=12.6, left=7.5)), vp='wide')
         p = rig.ev(PADS_JS)
-        check([p[s] for s in SIDES] == [0, 64, 13, 8], f'{mode} clamp: {[p[s] for s in SIDES]}')
+        # default brackets on: the clamped 0 is held at the stroke's inside (PA1); brackets off: the bare clamp
+        check([p[s] for s in SIDES] == [DEFAULT_CLEAR, 64, 13, 8], f'{mode} clamp (brackets on): {[p[s] for s in SIDES]}')
+        rig.mount(fx, merge(base, NO_SIG, pad_obj(top=-5, right=100, bottom=12.6, left=7.5)), vp='wide')
+        p = rig.ev(PADS_JS)
+        check([p[s] for s in SIDES] == [0, 64, 13, 8], f'{mode} clamp (brackets off): {[p[s] for s in SIDES]}')
         for bad in ('@@NaN', '@@Inf', '@@-Inf', 'twelve', None, {'x': 1}, True):
             rig.mount(fx, merge(base, pad_obj(top=bad, right=bad, bottom=bad, left=bad)), vp='wide')
             p = rig.ev(PADS_JS)
             check([p[s] for s in SIDES] == [auto[s] for s in SIDES], f'{mode} {bad!r}: {[p[s] for s in SIDES]} want auto {auto}')
             check(not p['viewport'], f'{mode} {bad!r}: an unusable value created the Table viewport')
-        rows.append(f'{mode} [-5,100,12.6,7.5] -> [0,64,13,8]; 7 unusable values -> auto')
+        rows.append(f'{mode} [-5,100,12.6,7.5] -> [0,64,13,8] (top held at {DEFAULT_CLEAR} under the default brackets); 7 unusable values -> auto')
     return '; '.join(rows)
 
 

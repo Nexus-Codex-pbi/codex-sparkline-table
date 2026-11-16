@@ -70,6 +70,22 @@ export function yieldPad(r: ResolvedPad, width: number, height: number, minW: nu
     return { top, right, bottom, left };
 }
 
+/** PA1 (2026-11-16): Content padding is measured from the INSIDE of the strokes the visual draws at its edge, so a
+ *  saved 0 means "touching the stroke", never "under it". `clear` is, per side, how far a stroke reaches into the
+ *  box the padding divides (the corner-bracket thickness less the border the box already sits inside). Each SAVED
+ *  side is held at least that far in, and its starvation floor with it, so yielding never pushes content back
+ *  under a stroke. AUTO sides are untouched, so a report without the object keeps today's pixels. */
+export function holdPad(r: ResolvedPad, clear: Pad): ResolvedPad {
+    const pad = { ...r.pad }, floor = { ...r.floor };
+    for (const side of SIDES) {
+        if (!r.explicit[side]) continue;
+        const c = Math.max(0, Math.ceil(clear[side] || 0));
+        pad[side] = Math.max(pad[side], c);
+        floor[side] = Math.max(floor[side], c);
+    }
+    return { pad, explicit: r.explicit, floor };
+}
+
 export function anyExplicit(r: ResolvedPad): boolean {
     return r.explicit.top || r.explicit.right || r.explicit.bottom || r.explicit.left;
 }

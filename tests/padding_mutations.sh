@@ -16,7 +16,7 @@ CHROME_BIN="${ST_CHROME:-/usr/bin/google-chrome}"
 [ -x "$CHROME_BIN" ] || { echo "HARNESS ERROR: browser not found or not executable: $CHROME_BIN"; exit 3; }
 WANT=" $* "
 fail=0; ran=0; blind=0; harness=0
-GUARDS="P04,P05,P06,P07,P08,P09,P10,P11,P12,P13,P15,P16"
+GUARDS="P04,P05,P06,P07,P08,P09,P10,P11,P12,P13,P15,P16,P17"
 wanted() { [ "$WANT" = "  " ] || [[ "$WANT" == *" $1 "* ]]; }
 build() {
   node "$HERE/build.cjs" > "$ST_OUT/padding-mutation-build.log" 2>&1 && return 0
@@ -84,6 +84,10 @@ mutate double-padding src/contentPadding.ts 'if (v !== null) { pad[side] = v; ex
 mutate yield-below-auto src/contentPadding.ts 'for (const side of SIDES) floor[side] = Math.min(pad[side], auto[side]);' 'for (const side of SIDES) floor[side] = 0;' P15
 # 10. empty/setup states ignore Content padding again (2026-11-16)
 mutate empty-unpadded src/visual.ts '        this.padEmptyState(empty);' '' P16
+# 11. PA1: saved sides are no longer held clear of the border and bracket strokes
+mutate strokes-not-cleared src/contentPadding.ts 'const c = Math.max(0, Math.ceil(clear[side] || 0));' 'const c = 0;' P17
+# 12. PA1: Glass Tube held as if it were a 4 px bracket
+mutate tube-as-bracket src/visual.ts 'const w = sig.variant === "glassTube" ? thickness + 3 : thickness;' 'const w = thickness;' P17
 
 # leave the bundle matching the restored source
 build restore >/dev/null 2>&1

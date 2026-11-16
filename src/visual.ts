@@ -34,13 +34,13 @@ import { Theme, band, bandColor, accentToken } from "./shared/bandEngine";
 import { surfaceTokens, mix } from "./shared/designTokens";
 import { applyBorder, resolveBorder } from "./shared/borderSettings";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
-import { applyCardSignature } from "./shared/cardSignatureSettings";
+import { applyCardSignature, resolveCardSignature } from "./shared/cardSignatureSettings";
 import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme, CodexThemeInput } from "./shared/codexThemeSettings";
 import { LicenseGate } from "./shared/licensing";
 import { directionColor } from "./shared/bandEngine";
 import { buildCycleModel, isPercentFormat, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
 import { interactivePoints, renderShareBars, renderTableRows, renderWeekdayPanels, panelLabel, CycleMark, CyclePalette, CycleView, cycleMinimumPlot } from "./cycleRenderers";
-import { resolvePad, yieldPad, yieldAxis, anyExplicit, cleanSide, CONTENT_PADDING_MAX, Pad } from "./contentPadding";
+import { resolvePad, holdPad, yieldPad, yieldAxis, anyExplicit, cleanSide, CONTENT_PADDING_MAX, Pad } from "./contentPadding";
 
 /** Cycle mode's built-in spacing (the .st-cycle-root stylesheet padding: 8px 12px 6px), the AUTO value of
  *  each Content padding side in Cycle mode. */
@@ -849,8 +849,8 @@ export class Visual implements IVisual {
             // Top/bottom move the table's scroll viewport in from the card edges: the container keeps painting
             // edge to edge (background, border) and an inner viewport scrolls, so rows never scroll through
             // the top/bottom padding strip. That viewport exists only when top or bottom is saved.
-            const tablePad = resolvePad(dataView.metadata?.objects?.contentPadding as Record<string, unknown> | undefined,
-                { top: 0, right: insetRight, bottom: 0, left: insetLeft });
+            const tablePad = holdPad(resolvePad(dataView.metadata?.objects?.contentPadding as Record<string, unknown> | undefined,
+                { top: 0, right: insetRight, bottom: 0, left: insetLeft }), this.strokeClearance(this.settingsBorderWidth(dataView)));
             insetLeft = tablePad.pad.left;
             insetRight = tablePad.pad.right;
             let padTop = tablePad.pad.top;
@@ -2158,7 +2158,8 @@ export class Visual implements IVisual {
         // padding is the Cycle inset. Unset sides keep the stylesheet's 8/12/6/12 (no inline style at all when
         // nothing is saved); saved sides replace them and yield first when the content box would drop under
         // the per-panel plot minimum (the starvation rule).
-        const cyclePad = resolvePad(dataView?.metadata?.objects?.contentPadding as Record<string, unknown> | undefined, CYCLE_AUTO_PAD);
+        const cyclePad = holdPad(resolvePad(dataView?.metadata?.objects?.contentPadding as Record<string, unknown> | undefined, CYCLE_AUTO_PAD),
+            this.strokeClearance(this.settingsBorderWidth(dataView)));
         if (anyExplicit(cyclePad)) {
             const min = cycleMinimumPlot(view.font, model.buckets.length);
             const frame = this.paddingFrame(dataView);
@@ -2560,11 +2561,7 @@ export class Visual implements IVisual {
      *  because applyBorder runs at the end of a render). Measured on the target, not the container: a
      *  border-box container cannot shrink below its own padding, so its size would grow with the padding. */
     private paddingFrame(dataView: DataView | undefined): { width: number; height: number } {
-        const border = resolveBorder(this.formattingSettings.visualBorder, {
-            hcActive: this.isHighContrast, hcColor: this.hcForeground, palette: this.host.colorPalette,
-            metadataObjects: dataView?.metadata?.objects,
-        });
-        const b = border ? border.width : 0;
+        const b = this.settingsBorderWidth(dataView);
         return { width: Math.max(0, this.target.clientWidth - 2 * b), height: Math.max(0, this.target.clientHeight - 2 * b) };
     }
 
@@ -2580,7 +2577,8 @@ export class Visual implements IVisual {
         for (const side of ["top", "right", "bottom", "left"] as const) {
             auto[side] = (parseFloat(box.getPropertyValue(`padding-${side}`)) || 0) + (parseFloat(own.getPropertyValue(`padding-${side}`)) || 0);
         }
-        const r = resolvePad(saved, auto);
+        // the empty state does not repaint the border, so the clearance uses the border the container carries now
+        const r = holdPad(resolvePad(saved, auto), this.strokeClearance(parseFloat(box.borderLeftWidth) || 0));
         if (!anyExplicit(r)) return;
         // the message box is the container's padding box (inside whatever border the container carries now;
         // the empty state does not repaint the border, so the settings may not describe it)
@@ -2589,6 +2587,38 @@ export class Visual implements IVisual {
         empty.style.inset = "0";
         empty.style.width = empty.style.height = "auto";
         empty.style.padding = `${p.top}px ${p.right}px ${p.bottom}px ${p.left}px`;
+    }
+
+    /** The visual border's width as the settings resolve it (0 when off): applyBorder paints it at the end of a
+     *  render, so layout reads it from the settings. */
+    private settingsBorderWidth(dataView: DataView | undefined): number {
+        const border = resolveBorder(this.formattingSettings.visualBorder, {
+            hcActive: this.isHighContrast, hcColor: this.hcForeground, palette: this.host.colorPalette,
+            metadataObjects: dataView?.metadata?.objects,
+        });
+        return border ? border.width : 0;
+    }
+
+    /** PA1: per side, how far the corner signature's strokes reach past a border of width `borderWidth` into the
+     *  box Content padding divides. The brackets are drawn on the target at its edges (shared/cardSignature,
+     *  default thickness 4, never overridden here): Corner Brackets cover top + left (+ bottom + right with Both
+     *  Corners) with a 4 px stroke, Glass Tube the same sides with a 7 px tube (thickness + 3), Accent Bar the
+     *  left side with 4 px. The border is the container's own (border-box), so content already sits inside it. */
+    private strokeClearance(borderWidth: number): Pad {
+        const reach: Pad = { top: 0, right: 0, bottom: 0, left: 0 };
+        const card = this.formattingSettings?.cardSignature;
+        const sig = resolveCardSignature(card, { autoHex: "#8f8ab8" });
+        if (sig.visible) {
+            const thickness = 4;
+            if (sig.variant === "flatBar") reach.left = thickness;
+            else {
+                const w = sig.variant === "glassTube" ? thickness + 3 : thickness;
+                reach.top = reach.left = w;
+                if (card ? card.mirrorCorners.value : true) reach.bottom = reach.right = w;
+            }
+        }
+        for (const side of ["top", "right", "bottom", "left"] as const) reach[side] = Math.max(0, reach[side] - borderWidth);
+        return reach;
     }
 
     /** The left + right border widths currently painted on an element. */
