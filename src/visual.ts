@@ -106,7 +106,11 @@ function readableInk(preferred: string, surface: string): string {
  *  while it still reads >= 4.5:1 on the Codex surface, else falls back to this
  *  surface's own adaptive default — which is what an untouched default (the
  *  `value === defaultValue` sentinel) resolves to in every mode. */
-function adaptiveInk(value: string, defaultValue: string, surface: string, codex: ResolvedCodexTheme): string {
+function adaptiveInk(value: string, defaultValue: string, surface: string, codex: ResolvedCodexTheme, keep = false): string {
+    // Keep report colours (2026-11-16): under a forced mode an explicitly set ink (a static swatch or a rule result,
+    // hex or colour name: both arrive on the same field) is painted as set. An untouched default still resolves
+    // below; callers keep high contrast ahead of this, and the resolver is always Automatic in high contrast.
+    if (keep && codex.mode !== "auto" && value !== defaultValue) return value;
     const modeDefault = readableInk(contrastInk(surface, defaultValue, surfaceTokens("dark").text), surface);
     return forcedInk(value, modeDefault, codex, value === defaultValue);
 }
@@ -675,6 +679,7 @@ export class Visual implements IVisual {
             });
             const theme: Theme = codex.theme;
             const inkOverride = codex.mode !== "auto";
+            const keepInks = this.formattingSettings.codexTheme.keepsReportColours();
             if (inkOverride) {
                 // The Codex surface replaces the user's Background as BOTH the
                 // painted container fill and the surface every ink below is
@@ -713,7 +718,7 @@ export class Visual implements IVisual {
             // Retrieve settings values, applying high contrast overrides
             const headerBg = this.isHighContrast ? this.hcBackground : adapt(tblSettings.headerBackground.value.value, "#f8f6f0", "card");
             const headerTextColor = this.isHighContrast ? this.hcForeground
-                : adaptiveInk(tblSettings.headerTextColor.value.value, "#333333", headerBg, codex);
+                : adaptiveInk(tblSettings.headerTextColor.value.value, "#333333", headerBg, codex, keepInks);
             // Rows follow the surface: an explicit Row Color is honoured; else
             // the rows go dark on a dark background (so the whole table adapts,
             // not just the text) and stay white on light (D-06 parity).
@@ -787,7 +792,7 @@ export class Visual implements IVisual {
                 // Adaptive default (D-16 sentinel): untouched shared-Title navy
                 // swaps to the dark text token on dark surfaces.
                 const setTitle = titleFmt.titleColor?.value?.value || "#1a1a2e";
-                const adaptiveTitle = adaptiveInk(setTitle, "#1a1a2e", visibleBackground, codex);
+                const adaptiveTitle = adaptiveInk(setTitle, "#1a1a2e", visibleBackground, codex, keepInks);
                 titleEl.style.color = this.isHighContrast
                     ? this.hcForeground
                     : adaptiveTitle;
@@ -1170,9 +1175,9 @@ export class Visual implements IVisual {
                 const rowSurface = this.isHighContrast ? this.hcBackground
                     : compositeOver(rowBaseColor, rowTransparencyPct, visibleBackground);
                 const textColor = this.isHighContrast ? this.hcForeground
-                    : adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex);
+                    : adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks);
                 const measureTextColor = this.isHighContrast ? this.hcForeground
-                    : adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex);
+                    : adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks);
                 tr.style.color = textColor;
                 const rowRestingBg = this.isHighContrast
                     ? rowBaseColor
@@ -2126,7 +2131,7 @@ export class Visual implements IVisual {
             titleEl.style.fontStyle = titleFmt.titleItalic?.value ? "italic" : "normal";
             titleEl.style.textDecoration = titleFmt.titleUnderline?.value ? "underline" : "none";
             titleEl.style.textAlign = textAlignFor(titleFmt.titleAlign?.value as string);
-            titleEl.style.color = hc ? fg : adaptiveInk(titleFmt.titleColor?.value?.value || "#1a1a2e", "#1a1a2e", surface, codex);
+            titleEl.style.color = hc ? fg : adaptiveInk(titleFmt.titleColor?.value?.value || "#1a1a2e", "#1a1a2e", surface, codex, this.formattingSettings.codexTheme.keepsReportColours());
             root.appendChild(titleEl);
         }
         const body = document.createElement("div");

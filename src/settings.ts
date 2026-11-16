@@ -502,6 +502,39 @@ export class ContentPaddingCardSettings extends FormattingSettingsCard {
     slices: Array<FormattingSettingsSlice> = [this.top, this.right, this.bottom, this.left];
 }
 
+// Keep report colours (2026-11-16, owner's Desktop finding): the shared Codex Theme card extended here, not in
+// src/shared. A conditional-formatting rule result and a static swatch arrive on the same metadata.objects field,
+// so the forced-mode contrast guard (forcedInk) cannot exempt a rule on its own; this opt-in keeps every colour the
+// report set. Shown only when a mode is forced (the guard does nothing in Automatic). Absent or false = today.
+export class SparklineCodexThemeSettings extends CodexThemeSettings {
+    keepReportColours = new formattingSettings.ToggleSwitch({
+        name: "keepReportColours",
+        displayName: "Keep report colours",
+        description: "In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones",
+        value: false,
+    });
+
+    slices: FormattingSettingsSlice[] = [
+        this.mode,
+        this.surfaceTransparency,
+        this.keepReportColours,
+        this.neon,
+        this.neonColor,
+        this.neonScope,
+        this.glowStrength,
+    ];
+
+    reveal(): void {
+        super.reveal();
+        this.keepReportColours.visible = this.currentMode() !== "auto";
+    }
+
+    /** True when an explicitly set ink must be painted as set under a forced mode. */
+    keepsReportColours(): boolean {
+        return this.currentMode() !== "auto" && this.keepReportColours.value === true;
+    }
+}
+
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     contentPadding = new ContentPaddingCardSettings();
     cycleSettings = new CycleCardSettings();
@@ -511,7 +544,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     sparklineCardSettings = new SparklineCardSettings();
     sortCardSettings = new SortCardSettings();
     background = new BackgroundSettings();
-    codexTheme = new CodexThemeSettings();
+    codexTheme = new SparklineCodexThemeSettings();
     visualBorder = new BorderSettings();
 
     constructor() {

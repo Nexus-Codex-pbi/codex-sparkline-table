@@ -9,6 +9,7 @@ removed before comparing; nothing else may differ.
   PANE_KEEP_CYCLE=1 python3 tests/pane_check.py   (sensitivity proof: keep the Cycle card, must differ
                                                    once the card exists)
   PANE_KEEP_PADDING=1 python3 tests/pane_check.py (same for the Content padding card)
+  PANE_KEEP_ADDED=1 python3 tests/pane_check.py   (same for the properties added to existing cards, ADDED)
 Prints "PANE table: N/M formatting models identical to main (Cycle card excluded)".
 """
 import json
@@ -25,11 +26,28 @@ import render  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-MODEL_JS = """() => {
+# Properties added to PRE-EXISTING cards (2026-11-16, Keep report colours / Show Background): their slices, a card's
+# top-level toggle slot and their reset-to-default descriptors are removed from this branch's model before comparing
+# (main has none); everything else must still be identical. The number removed is printed, so the filter is never
+# silently idle. PANE_KEEP_ADDED=1 keeps them (sensitivity proof).
+ADDED = [['codexTheme', 'keepReportColours']]
+MODEL_JS = """([added]) => {
   const m = ST.instances.host.visual.getFormattingModel();
   if (!window.PANE_KEEP_CYCLE) m.cards = (m.cards || []).filter(c => c.uid !== 'cycleSettings-card');
   if (!window.PANE_KEEP_PADDING) m.cards = (m.cards || []).filter(c => c.uid !== 'contentPadding-card');
-  return JSON.stringify(m);
+  let removed = 0;
+  if (!window.PANE_KEEP_ADDED) {
+    const hit = d => !!d && added.some(([o, p]) => d.objectName === o && d.propertyName === p);
+    const sliceHit = e => !!e && hit(e.control && e.control.properties && e.control.properties.descriptor);
+    const walk = x => {
+      if (Array.isArray(x)) { for (let i = x.length - 1; i >= 0; i--) {
+          if (sliceHit(x[i]) || hit(x[i])) { x.splice(i, 1); removed++; } else walk(x[i]); } }
+      else if (x && typeof x === 'object') {
+        if (sliceHit(x.topLevelToggle)) { delete x.topLevelToggle; removed++; }
+        for (const k in x) walk(x[k]); } };
+    walk(m);
+  }
+  return [JSON.stringify(m), removed];
 }"""
 BASE_SHA = '65abcf8e34b4f9309a9c1d401f4027fbb2317b70'
 VARIANTS = (('absent', {}), ('table', {'cycleSettings': {'mode': 'table'}}), ('bogus', {'cycleSettings': {'mode': 'bogus'}}))
@@ -57,6 +75,9 @@ def main_bundle():
     return bundle, sha
 
 
+REMOVED = [0]
+
+
 def models(browser, bundle, fixtures):
     out = {}
     for name, fx in fixtures.items():
@@ -68,9 +89,12 @@ def models(browser, bundle, fixtures):
                     page.evaluate('window.PANE_KEEP_CYCLE = true')
                 if os.environ.get('PANE_KEEP_PADDING'):
                     page.evaluate('window.PANE_KEEP_PADDING = true')
+                if os.environ.get('PANE_KEEP_ADDED'):
+                    page.evaluate('window.PANE_KEEP_ADDED = true')
                 page.evaluate('c => ST.mountVisual(c)', config)
                 page.evaluate('ST.settle()')
-                out[f'{name}/{variant}'] = page.evaluate(MODEL_JS)
+                out[f'{name}/{variant}'], n = page.evaluate(MODEL_JS, [ADDED])
+                REMOVED[0] += n
             finally:
                 ctx.close()
     return out
@@ -82,10 +106,11 @@ def main():
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'])
         a = models(browser, mb, fixtures)
+        REMOVED[0] = 0  # main never holds them; count only this branch's models
         b = models(browser, render.OUT_ROOT / 'bundle' / 'visual.js', fixtures)
         browser.close()
     diffs = [k for k in a if a[k] != b.get(k)]
-    print(f'PANE table: {len(a) - len(diffs)}/{len(a)} formatting models identical to main {sha[:7]} (Cycle card excluded: {not os.environ.get("PANE_KEEP_CYCLE")}; Content padding card excluded: {not os.environ.get("PANE_KEEP_PADDING")})')
+    print(f'PANE table: {len(a) - len(diffs)}/{len(a)} formatting models identical to main {sha[:7]} (Cycle card excluded: {not os.environ.get("PANE_KEEP_CYCLE")}; Content padding card excluded: {not os.environ.get("PANE_KEEP_PADDING")}; added slots removed: {REMOVED[0]} {[".".join(x) for x in ADDED]})')
     for d in diffs[:10]:
         print('PANE DIFF', d)
     sys.exit(0 if not diffs else 1)

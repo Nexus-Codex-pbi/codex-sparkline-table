@@ -546,6 +546,13 @@
             "numeric": true
           }
         },
+        "keepReportColours": {
+          "displayName": "Keep report colours",
+          "description": "In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones",
+          "type": {
+            "bool": true
+          }
+        },
         "neon": {
           "displayName": "Neon Glow",
           "type": {
