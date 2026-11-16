@@ -454,7 +454,7 @@ def b02(rig):
     return f'table/bogus identical; Cycle->Table DOM equals the baseline (declaration order differs: {order_only}), no stale Cycle listener'
 
 
-B03_TITLE = 'capabilities/card parity: +1 object; Cycle slices hidden in Table, five in Cycle; reset covers them'
+B03_TITLE = 'capabilities/card parity: +2 objects (contentPadding, cycleSettings); Table mode shows only the Mode slice, Cycle mode five; reset covers them'
 
 
 @case('B03', B03_TITLE)

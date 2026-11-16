@@ -110,7 +110,7 @@ one-line defects. The legacy Table control is `bash tests/control.sh` (see tests
 
 - [ ] B01 old report without cycleSettings renders Table identical to the legacy baseline
 - [ ] B02 mode table / bogus keep the Table; Cycle -> Table switch leaves no Cycle node or listener
-- [ ] B03 capabilities/card parity: +1 object; Cycle slices hidden in Table, five in Cycle; reset covers them
+- [ ] B03 capabilities/card parity: +2 objects (contentPadding, cycleSettings); Table mode shows only the Mode slice, Cycle mode five; reset covers them
 - [ ] B04 Category + Bucket + Sparkline Value, no Measure/Text Column: Cycle draws all styles; Table keeps its guard
 - [ ] B05 missing / multiple singular roles and field removal give the stated diagnostics
 - [ ] B06 typed keys: 1 vs "1" vs null vs "" stay apart; equal dates are one bucket

@@ -119,6 +119,8 @@ mutate panel-cue-static src/cycleRenderers.ts 'v.on(plot, "scroll", update);' 'v
 # 21. C paints the figure bar inside the bar loop again, so the batched paths (above the cap) and later stubs (below
 #     it) cover the highlight (round-3 P2)
 mutate figure-under-batch src/cycleRenderers.ts $'if (isFigure) figureBar = attrs;\n            else svg("rect", attrs, b.g);' 'svg("rect", attrs, b.g);' RA12
+# 22. B03's title goes back to the claim it did not measure ("+1 object"; 2026-11-16)
+mutate b03-title-stale tests/cycle_tests.py "B03_TITLE = 'capabilities/card parity: +2 objects (contentPadding, cycleSettings); Table mode shows only the Mode slice, Cycle mode five; reset covers them'" "B03_TITLE = 'capabilities/card parity: +1 object; Cycle slices hidden in Table, five in Cycle; reset covers them'" B03
 echo "MUTATIONS: $ran run, $blind not seen by their cases, $harness harness errors, tree $( [ -z "$(git status --porcelain -- src)" ] && echo clean || echo DIRTY )"
 [ "$harness" -eq 0 ] || exit 3
 exit $fail
