@@ -180,11 +180,24 @@ def model(triples, aggregation='sum', order='model', segment=False, percent=Fals
         observed = [c['value'] for c in cells if c['value'] is not None]
         m = mean(observed)
         latest = cells[-1]['value']
+        latest_at = nb - 1 if latest is not None else -1
         panels.append({
             'key': pk, 'label': label(raw_of[pk]), 'blank': pk[0] == 'blank', 'rows': rows_of[pk], 'cells': cells,
-            'mean': m, 'observed': len(observed), 'latest': latest,
+            'mean': m, 'observed': len(observed), 'latest': latest, 'latestAt': latest_at,
             'diff': (latest - m) if latest is not None and m is not None else None,
         })
+    # partitioned (Desktop fix round 1): no bucket is observed in two panels -> Latest is a panel's own last reading
+    per_bucket = [sum(1 for p in panels if p['cells'][j]['value'] is not None) for j in range(nb)]
+    partitioned = len(panels) > 1 and max(per_bucket, default=0) <= 1 and any(p['observed'] > 1 for p in panels)
+    if partitioned:
+        for p in panels:
+            at = max([j for j, c in enumerate(p['cells']) if c['value'] is not None], default=-1)
+            p['latestAt'] = at
+            p['latest'] = p['cells'][at]['value'] if at >= 0 else None
+            p['diff'] = (p['latest'] - p['mean']) if p['latest'] is not None and p['mean'] is not None else None
+    order_source = 'delivered'
+    if order == 'model':
+        panels, order_source = model_order(panels, triples)
     if order != 'model':
         blank = [p for p in panels if p['blank']]
         rest = sorted([p for p in panels if not p['blank']], key=lambda p: order_key(p['key']), reverse=(order == 'descending'))
@@ -207,8 +220,73 @@ def model(triples, aggregation='sum', order='model', segment=False, percent=Fals
         'diag': None, 'panels': panels, 'buckets': [label(bucket_raw[k]) for k in bucket_keys], 'chronological': chronological,
         'extent': (lo, hi), 'domain': domain, 'excluded': excluded, 'points': len(readings),
         'completeness': completeness, 'rawNegative': negative, 'rawNonFinite': nonfinite,
-        'shares': shares(panels, nb, aggregation, completeness, percent, negative, nonfinite),
+        'partitioned': partitioned, 'orderSource': order_source,
+        'periods': periods_of(bucket_keys, chronological),
+        'shares': shares(fold(panels, periods_of(bucket_keys, chronological)), len(periods_of(bucket_keys, chronological)), aggregation, completeness, percent, negative, nonfinite),
     }
+
+
+WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+
+
+def model_order(panels, triples):
+    """Panel order 'model' (Desktop fix round 1), written from the rule, not the code: a Row Category whose rows
+    arrive in one block each keeps first-seen order; otherwise the order Power BI used inside each bucket (rows
+    that share a bucket and follow each other) decides, when it decides every place; otherwise weekday or month
+    names go in calendar order (Monday first); otherwise first-seen order wins every tie."""
+    seq = [key(r) for r, _, _ in triples]
+    runs = [k for i, k in enumerate(seq) if i == 0 or seq[i - 1] != k]
+    if len(runs) == len(set(runs)) or len(panels) < 2:
+        return panels, 'delivered'
+    pk = [p['key'] for p in panels]
+    edges = set()
+    for i in range(1, len(triples)):
+        if key(triples[i][1]) == key(triples[i - 1][1]) and seq[i] != seq[i - 1]:
+            edges.add((seq[i - 1], seq[i]))
+    left, out, unique = list(pk), [], True
+    while left:
+        free = [k for k in left if not any(b == k and a in left for a, b in edges)]
+        if not free:
+            return panels, 'delivered'
+        unique = unique and len(free) == 1
+        out.append(free[0])
+        left.remove(free[0])
+    by = {p['key']: p for p in panels}
+    if unique:
+        return [by[k] for k in out], 'recovered'
+    for names in (WEEKDAYS, MONTHS):
+        def rank(p):
+            t = p['label'].strip().lower()
+            hits = [i for i, n in enumerate(names) if len(t) >= 3 and (t == n or t == n[:3])]
+            return hits[0] if hits else None
+        ranks = [rank(p) for p in panels]
+        if all(r is not None for r in ranks) and len(set(ranks)) == len(ranks):
+            return sorted(panels, key=rank), 'calendar'
+    return [by[k] for k in out], 'delivered'
+
+
+def periods_of(bucket_keys, chronological):
+    """C's periods: date buckets finer than a month fold into calendar months; else one per bucket."""
+    if chronological:
+        months = [(date(1970, 1, 1) + __import__('datetime').timedelta(days=k[1])).strftime('%Y-%m') for k in bucket_keys]
+        if len(set(months)) < len(months):
+            out = {}
+            for j, m in enumerate(months):
+                out.setdefault(m, []).append(j)
+            return list(out.values())
+    return [[j] for j in range(len(bucket_keys))]
+
+
+def fold(panels, periods):
+    out = []
+    for p in panels:
+        cells = []
+        for per in periods:
+            vals = [p['cells'][j]['value'] for j in per if p['cells'][j]['value'] is not None]
+            cells.append({'value': sum(vals, Fraction(0)) if vals else None})
+        out.append({'cells': cells})
+    return out
 
 
 def shares(panels, nb, aggregation, completeness, percent=False, negative=0, nonfinite=0):

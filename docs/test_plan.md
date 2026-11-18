@@ -175,7 +175,7 @@ domain-order injections (inside RD2). R2 is `tests/mutation_parser_probe.sh`: a 
 
 - [ ] RA10 exact sums across exponent ranges: [1e308, 1e-100, -1e308] Sum 1e-100, duplicate-bucket Mean and panel mean 1e-100/3
 - [ ] RA11 C above the node cap: bars batch into a few paths per panel, every bar kept, geometry and styling equal to the rect form; bars start at zero
-- [ ] RB8 A and C: when the panel rows scroll, a "Panels n–m of N" cue names the panels fully in view and follows the scroll; none when all fit
+- [ ] RB8 A and C: when the panels do not fit they page (no scroll); "Panels n–m of N" names the panels shown, all fully in view; none when all fit (Desktop fix round 1 replaced the scroll cue)
 - [ ] RC3 mixed keyboard and pointer: Escape dismisses a hover tooltip first, then the selection, then reaches the host (A, B, C)
 
 Fix round 3 (Codex re-check of 3e16894, 2026-11-15): P2 C paint order. Dense bars are wider than their slot, so
@@ -183,6 +183,19 @@ whatever paints after the figure bar covers it: the batched paths above the node
 follow the figure below it. The figure bar now paints after every other bar and stub (mutation figure-under-batch).
 
 - [ ] RA12 C dense, above and below the node cap, light/dark/hc: the figure bar paints over every other bar and stub
+
+Desktop fix round 1 (owner's Power BI Desktop test of c9bccbe, 2026-11-19; 90 daily rows 1 Jan - 31 Mar 2025, Date
+delivered as ISO strings of local midnight). Owner rule: the Cycle plot never shows a scrollbar; it sheds the key line
+and notices (kept in tooltips and the accessible description), then pages at the readable panel minimum, then shrinks
+to the compact minimum on cards too small for one readable row. RB7 and RB8 changed contract with this rule.
+`tests/scrollbar_gate.py` is the permanent real-scrollbar gate (Chrome without --hide-scrollbars).
+
+- [ ] RE1 dates Desktop-shaped (ISO string / Date / epoch) in three time zones print in the column format on their local day: legend, B header, aria, tooltip
+- [ ] RE2 Share-of-month bars on daily dates under Weekday: periods are local calendar months, shares are the reference, in three zones and both row orders
+- [ ] RE3 lines, not dots, and Mon..Sun "Model order" for both Desktop row orders; Latest is each panel's own last reading; order recovered from monthly data
+- [ ] RE4 no scrollable box at the Desktop sizes (560x233, 400x300, 300x200, 200x150, 90x60): key and notices shed into tooltip and description, then panels page; title one line
+- [ ] RE5 B header: the Row Category display name as spelled ("MonthOfYear"), not upper-cased, never cut at 400x300 / 700x400
+- [ ] RE6 a point tooltip is anchored on the point (not the pointer), inside the card, top row included; panel tooltips stay at the pointer, clamped to the card
 
 Manual, Power BI Desktop (G7, not automated here): real selection propagation and cross-filtering with
 two grouping fields plus a Text Column, model Sort by Column, date hierarchy vs raw dates, slicers/RLS

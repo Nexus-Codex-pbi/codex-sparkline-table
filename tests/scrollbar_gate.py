@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Real-scrollbar gate (Desktop fix round 1, 2026-11-19; permanent).
+
+The owner's rule: the Cycle plot never shows a scrollbar. Headless Chrome hides scrollbars by default
+(--hide-scrollbars), which is how a 4 px strut and a scrolling panel grid reached Desktop unseen; this gate
+launches Chrome WITHOUT that flag, so a scrollbar takes real width, and asserts on every render:
+
+  * scrollWidth <= clientWidth and scrollHeight <= clientHeight on the visual's element (#host) and every
+    ancestor up to <html>;
+  * no element inside the visual shows a scrollbar (offsetWidth/Height - clientWidth/Height - borders > 0).
+
+Matrix: 24 sizes 120x80 .. 1280x720 x quirks and standards page x Content padding 0/16/32 x title on/off x the
+three Cycle styles (the owner's 90-day Weekday table, and the 30-panel fixture), plus Table mode (the 30-row
+'many' fixture), whose results are REPORTED, never asserted (the owner is deciding Table mode's scrolling).
+
+  python3 tests/scrollbar_gate.py [--bundle PATH] [--plant] [--quick]
+
+--plant proves the gate: it plants a scrolling box inside a Cycle render and a 4 px inline-svg strut under the
+visual, and requires the gate to flag both. Exit 0 only when every asserted render is clean (and, with --plant,
+both plants are caught).
+"""
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import render  # noqa: E402
+import cycle_tests as ct  # noqa: E402
+from cycle_fixtures import fixtures as cycle_fixtures  # noqa: E402
+
+SIZES = [(120, 80), (150, 100), (200, 150), (240, 160), (280, 180), (300, 200), (320, 240), (360, 300), (400, 300),
+         (480, 270), (520, 360), (560, 233), (600, 400), (640, 360), (720, 480), (800, 450), (800, 600), (900, 520),
+         (960, 540), (1024, 576), (1024, 768), (1120, 630), (1200, 675), (1280, 720)]
+STYLES = ('weekdayPanels', 'shareOfMonthBars', 'tableRows')
+PADS = (0, 16, 32)
+
+MEASURE = """() => { const out = { ancestors: [], bars: [] };
+  let e = document.getElementById('host');
+  while (e) { const sw = e.scrollWidth, sh = e.scrollHeight, cw = e.clientWidth, ch = e.clientHeight;
+    if (sw > cw || sh > ch) out.ancestors.push(`${e.id ? '#' + e.id : e.tagName.toLowerCase()} ${sw}x${sh}>${cw}x${ch}`); e = e.parentElement; }
+  for (const x of document.getElementById('host').querySelectorAll('*')) {
+    if (!(x instanceof HTMLElement)) continue; const cs = getComputedStyle(x);
+    const bx = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth), by = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    const vbar = x.offsetWidth - x.clientWidth - bx, hbar = x.offsetHeight - x.clientHeight - by;
+    if ((vbar > 0.5 && x.clientWidth > 0) || (hbar > 0.5 && x.clientHeight > 0)) out.bars.push(`${(x.className || x.tagName).toString().split(' ')[0]} v${Math.round(vbar)} h${Math.round(hbar)} ${x.scrollHeight}>${x.clientHeight}`); }
+  const strut = document.getElementById('host').scrollHeight - document.getElementById('host').clientHeight;
+  out.strut = strut; return out; }"""
+
+
+def objects(kind, style, pad, title):
+    o = {} if kind == 'table' else ct.obj(style)
+    if pad:
+        o['contentPadding'] = {'top': pad, 'right': pad, 'bottom': pad, 'left': pad}
+    o['titleSettings'] = {'showTitle': True, 'titleText': 'Codex Sparkline Table'} if title else {'showTitle': False}
+    return o
+
+
+def matrix(quick):
+    sizes = SIZES[::4] if quick else SIZES
+    owner = ct.owner_fixture()
+    many_panels = cycle_fixtures()['many-panels']
+    table_many = render.load_fixtures()['many']
+    for doc in ('quirks', 'standards'):
+        for vp in sizes:
+            for pad in PADS:
+                for title in (True, False):
+                    for style in STYLES:
+                        yield doc, vp, pad, title, 'cycle', style, 'owner', owner
+                    yield doc, vp, pad, title, 'table', '-', 'many', table_many
+            # the 30-panel fixture: every style at padding 0, title on
+            for style in STYLES:
+                yield doc, vp, 0, True, 'cycle', style, 'many-panels', many_panels
+
+
+def mount(browser, bundle, doc, vp, fixture, objs, tz='Australia/Adelaide'):
+    os.environ['ST_DOCTYPE'] = '1' if doc == 'standards' else '0'
+    config = render.config_for(fixture, 'light', vp, objs)
+    ctx, page, errors = render.make_page(browser, vp[0], vp[1], bundle, tz)
+    page.evaluate('c => ST.mountVisual(c)', config)
+    page.evaluate('ST.settle()')
+    return ctx, page, errors
+
+
+def plant(browser, bundle):
+    """The gate must catch (a) a scrolling box inside the visual and (b) a 4 px strut that scrolls #host."""
+    owner = ct.owner_fixture()
+    caught = {}
+    ctx, page, _ = mount(browser, bundle, 'standards', (400, 300), owner, objects('cycle', 'weekdayPanels', 0, True))
+    clean = page.evaluate(MEASURE)
+    page.evaluate("() => { const p = document.querySelector('.st-cycle-plot'); p.style.overflowY = 'auto'; const x = document.createElement('div'); x.style.height = '2000px'; p.appendChild(x); }")
+    a = page.evaluate(MEASURE)
+    caught['scrolling plot'] = (not clean['ancestors'] and not clean['bars'], bool(a['bars']), a['bars'][:2])
+    ctx.close()
+    ctx, page, _ = mount(browser, bundle, 'standards', (400, 300), owner, objects('cycle', 'weekdayPanels', 0, True))
+    page.evaluate("""() => { const h = document.getElementById('host'); h.style.overflow = 'auto'; const c = h.firstElementChild;
+      c.style.height = h.clientHeight + 'px'; c.style.position = 'relative';
+      const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('height', '1'); s.setAttribute('width', '1'); s.style.display = 'inline'; h.appendChild(s); }""")
+    b = page.evaluate(MEASURE)
+    caught['inline svg strut'] = (True, bool(b['ancestors']) or bool(b['bars']), (b['ancestors'] + b['bars'])[:2])
+    ctx.close()
+    return caught
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--bundle', default=str(render.OUT_ROOT / 'bundle' / 'visual.js'))
+    ap.add_argument('--plant', action='store_true')
+    ap.add_argument('--quick', action='store_true')
+    ap.add_argument('--json', default=None)
+    args = ap.parse_args()
+    bundle = Path(args.bundle)
+    t0 = time.time()
+    rows, failures, table = [], [], []
+    with sync_playwright() as runner:
+        # NO --hide-scrollbars: Playwright adds it by default; scrollbars must take real width here
+        browser = runner.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'],
+                                         ignore_default_args=['--hide-scrollbars'])
+        probe_ctx = browser.new_context(viewport={'width': 200, 'height': 100})
+        pp = probe_ctx.new_page()
+        pp.set_content('<!doctype html><div id=d style="width:100px;height:50px;overflow:scroll"></div>')
+        bar = pp.evaluate("() => { const d = document.getElementById('d'); return d.offsetWidth - d.clientWidth; }")
+        probe_ctx.close()
+        print(f'scrollbar width in this Chrome: {bar}px (0 would mean scrollbars are hidden and the gate is blind)')
+        if bar <= 0:
+            print('GATE ERROR: scrollbars are hidden')
+            sys.exit(3)
+        for doc, vp, pad, title, kind, style, fname, fixture in matrix(args.quick):
+            ctx, page, errors = mount(browser, bundle, doc, vp, fixture, objects(kind, style, pad, title))
+            m = page.evaluate(MEASURE)
+            ctx.close()
+            bad = bool(m['ancestors'] or m['bars'] or errors)
+            row = {'doc': doc, 'vp': vp, 'pad': pad, 'title': title, 'kind': kind, 'style': style, 'fixture': fname,
+                   'ancestors': m['ancestors'], 'bars': m['bars'], 'strut': m['strut'], 'errors': errors}
+            rows.append(row)
+            if kind == 'table':
+                table.append(row)
+            elif bad:
+                failures.append(row)
+        caught = plant(browser, bundle) if args.plant else None
+        browser.close()
+    cyc = [r for r in rows if r['kind'] == 'cycle']
+    print(f'CYCLE renders: {len(cyc)}; clean {len(cyc) - len(failures)}; with a scrollbar or overflow {len(failures)}')
+    for r in failures[:25]:
+        print(f"  FAIL {r['doc']} {r['vp'][0]}x{r['vp'][1]} pad {r['pad']} title {r['title']} {r['style']} {r['fixture']}: {r['ancestors'][:2]} {r['bars'][:2]} {r['errors'][:1]}")
+    by_style = {}
+    for r in failures:
+        by_style[r['style']] = by_style.get(r['style'], 0) + 1
+    if failures:
+        print(f'  failures by style: {by_style}')
+    tbars = [r for r in table if r['bars'] or r['ancestors']]
+    print(f'TABLE renders (reported, not asserted): {len(table)}; with a scrollbar or overflow {len(tbars)}')
+    for want in ((400, 300), (300, 200), (200, 150)):
+        for doc in ('quirks', 'standards'):
+            for r in table:
+                if tuple(r['vp']) == want and r['doc'] == doc and r['pad'] == 0 and r['title']:
+                    print(f"  TABLE {doc} {want[0]}x{want[1]} pad 0 title on: scrollbars {r['bars'] or 'none'}; ancestor overflow {r['ancestors'] or 'none'}; #host strut {r['strut']}px")
+    struts = sorted({(r['doc'], r['strut']) for r in table if r['strut'] > 0})
+    print(f'  TABLE #host overflow (strut) values seen: {struts or "none"}')
+    ok = not failures
+    if caught is not None:
+        for k, (control, hit, detail) in caught.items():
+            print(f'PLANT {k}: control clean {control}; caught {hit} {detail}')
+            ok = ok and control and hit
+    if args.json:
+        Path(args.json).write_text(json.dumps(rows))
+    print(f'GATE {"PASS" if ok else "FAIL"} in {time.time() - t0:.0f}s')
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == '__main__':
+    main()

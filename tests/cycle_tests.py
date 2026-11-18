@@ -127,8 +127,9 @@ def ref_model(fixture, aggregation='sum', order='model'):
 
 # ─── pure side ──────────────────────────────────────────────────────
 
-def pure(calls):
-    out = subprocess.run(['node', str(HERE / 'cycle_pure.cjs')], input=json.dumps(calls), capture_output=True, text=True)
+def pure(calls, tz=None):
+    env = dict(__import__('os').environ, TZ=tz) if tz else None
+    out = subprocess.run(['node', str(HERE / 'cycle_pure.cjs')], input=json.dumps(calls), capture_output=True, text=True, env=env)
     if out.returncode != 0:
         raise Fail(f'cycle_pure.cjs exit {out.returncode}: {out.stderr[-400:]}')
     results = json.loads(out.stdout)
@@ -141,7 +142,8 @@ def pure(calls):
 def cycle_input(fixture):
     def col(c):
         data = [r.get(c['key']) for r in fixture['rows']]
-        return {'roles': {r: True for r in c['roles']}, 'values': data, 'displayName': c.get('name', c['key']), 'format': c.get('format', '#,0')}
+        return {'roles': {r: True for r in c['roles']}, 'values': data, 'displayName': c.get('name', c['key']), 'format': c.get('format', '#,0'),
+                'isDate': c.get('type') == 'date'}
     return {'categories': [col(c) for c in fixture['columns'] if c['place'] == 'category'],
             'values': [col(c) for c in fixture['columns'] if c['place'] == 'value'],
             'segment': bool(fixture.get('segment'))}
@@ -228,11 +230,16 @@ def compare(prod, want, where='model'):
         bad.append(f"{where} domain out of order {m['domain']}")
     if not (len(sh['domain']) == 2 and num(sh['domain'][0]) == 0 and num(sh['domain'][1]) > 0):
         bad.append(f"{where} share domain {sh['domain']}: origin must be 0 and the top above it")
-    for name, n_want in (('totals', nb), ('periodReason', nb), ('shares', len(want['panels'])), ('meanShare', len(want['panels']))):
+    npd = len(want['periods'])
+    if m.get('partitioned') != want['partitioned'] or m.get('orderSource') != want['orderSource']:
+        bad.append(f"{where} partitioned/orderSource {m.get('partitioned')}/{m.get('orderSource')} vs {want['partitioned']}/{want['orderSource']}")
+    if [p['buckets'] for p in m.get('periods', [])] != want['periods']:
+        bad.append(f"{where} share periods {[p['buckets'] for p in m.get('periods', [])][:4]} vs {want['periods'][:4]}")
+    for name, n_want in (('totals', npd), ('periodReason', npd), ('shares', len(want['panels'])), ('meanShare', len(want['panels']))):
         if len(sh[name]) != n_want:
             bad.append(f"{where} shares.{name}: {len(sh[name])} entries vs {n_want}")
-    if any(len(row) != nb for row in sh['shares']):
-        bad.append(f"{where} shares rows of {[len(r) for r in sh['shares']][:4]} vs {nb}")
+    if any(len(row) != npd for row in sh['shares']):
+        bad.append(f"{where} shares rows of {[len(r) for r in sh['shares']][:4]} vs {npd}")
     if m.get('rawNegative') != want['rawNegative'] or m.get('rawNonFinite') != want['rawNonFinite']:
         bad.append(f"{where} raw negative/non-finite {m.get('rawNegative')}/{m.get('rawNonFinite')} vs {want['rawNegative']}/{want['rawNonFinite']}")
     if sh['state'] != ws['state'] or sh['periodReason'] != ws['reason'] or sh['validPeriods'] != ws['valid']:
@@ -317,10 +324,10 @@ class Rig:
         self.browser, self.bundle = browser, bundle
         self.ctx = None
 
-    def mount(self, fixture, objects=None, theme='light', vp='narrow', before=None, **extra):
+    def mount(self, fixture, objects=None, theme='light', vp='narrow', before=None, tz='UTC', **extra):
         self.close()
         config = render.config_for(fixture, theme, vp, objects or {}, extra)
-        self.ctx, self.page, self.errors = render.make_page(self.browser, config['width'], config['height'], self.bundle)
+        self.ctx, self.page, self.errors = render.make_page(self.browser, config['width'], config['height'], self.bundle, tz)
         if before:
             self.page.evaluate(before)
         self.page.evaluate('c => ST.mountVisual(c)', config)
@@ -1193,7 +1200,7 @@ def same_bucket(values, day='Mon', month=0):
     return [{'day': day, 'month': '@@date:' + MONTHS[month], 'v': v} for v in values]
 
 
-B_GEOM = """() => Array.from(document.querySelectorAll('.st-cycle-row')).map(row => {
+B_GEOM = """() => Array.from(document.querySelectorAll('.st-cycle-row')).filter(row => getComputedStyle(row).display !== 'none').map(row => {
   const box = e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
   const lab = row.querySelector('.st-cycle-row-label');
   const svg = row.querySelector('.st-cycle-row-spark svg');
@@ -1683,7 +1690,7 @@ def rb6(rig):
     return f'notice shown by viewMode {seen}'
 
 
-@case('RB7', 'polish: balanced grid; round axis and C top; U+2212; "+5.0 pts"; C negative recovery; rows n of N; uppercase header')
+@case('RB7', 'polish: balanced grid; round axis and C top; U+2212; "+5.0 pts"; C negative recovery; rows n of N paged; figure headers uppercase')
 def rb7(rig):
     p = rig.mount(fixtures()['weekday'], obj(), vp='narrow')
     healthy(p)
@@ -1710,46 +1717,287 @@ def rb7(rig):
     cue = rig.page.evaluate("() => (document.querySelector('.st-cycle-rows-cue') || {}).textContent || null")
     m = re.fullmatch(re.escape(s('Cycle_RowsCue', 1, 'N', 30)).replace('N', r'(\d+)'), cue or '')
     check(m and 1 < int(m.group(1)) < 30, f'rows cue {cue!r}')
-    cue2 = rig.page.evaluate("""async () => { const b = document.querySelector('.st-cycle-rows-body'); b.scrollTop = b.scrollHeight; b.dispatchEvent(new Event('scroll'));
-      await new Promise(r => requestAnimationFrame(r)); return document.querySelector('.st-cycle-rows-cue').textContent; }""")
-    check(cue2.endswith(s('Cycle_RowsCue', 'X', 30, 30).split('X', 1)[1]), f'cue after scroll {cue2!r}')
-    hc = rig.page.evaluate(TEXT_BOX, '.st-cycle-rows-hcell')[0]
-    check(hc['tt'] == 'uppercase' and hc['ls'] not in ('normal', '0px'), f'header {hc["tt"]} {hc["ls"]}')
-    return f'rows {counts}; C top {top}; U+2212 only; pts deltas; cue {cue!r} -> {cue2!r}; header uppercase {hc["ls"]}'
+    # Desktop fix round 1 (owner rule: no scrollbar): the rows page; the last page names row 30
+    cue2 = rig.page.evaluate("""() => { for (let k = 0; k < 40; k++) document.querySelectorAll('.st-cycle-pager-button')[1].click();
+      return document.querySelector('.st-cycle-rows-cue').textContent; }""")
+    check(cue2.endswith(s('Cycle_RowsCue', 'X', 30, 30).split('X', 1)[1]), f'cue on the last page {cue2!r}')
+    hcs = rig.page.evaluate(TEXT_BOX, '.st-cycle-rows-hcell')
+    # the figure columns stay upper-case; the Row Category name keeps its own spelling (RE5; stacked rows have no name cell)
+    hc = hcs[-1]
+    names = rig.page.evaluate(TEXT_BOX, '.st-cycle-rows-hname')
+    check(all(x['tt'] == 'none' for x in names) and hc['tt'] == 'uppercase' and hc['ls'] not in ('normal', '0px'), f'header {[x["tt"] for x in names]} / {hc["tt"]} {hc["ls"]}')
+    return f'rows {counts}; C top {top}; U+2212 only; pts deltas; cue {cue!r} -> {cue2!r}; name header as spelled, figure headers uppercase {hc["ls"]}'
 
 
 CUE_JS = """() => { const plot = document.querySelector('.st-cycle-plot'); const cue = document.querySelector('.st-cycle-panels-cue');
   const root = document.querySelector('.st-cycle-root').getBoundingClientRect(); const pr = plot.getBoundingClientRect();
   const panels = Array.from(document.querySelectorAll('.st-cycle-panel'));
-  const full = panels.map((x, i) => [i, x.getBoundingClientRect()]).filter(([, r]) => r.top >= pr.top - 0.5 && r.bottom <= pr.bottom + 0.5).map(([i]) => i + 1);
+  const shown = panels.map((x, i) => [i, x]).filter(([, x]) => getComputedStyle(x).display !== 'none').map(([i, x]) => [i + 1, x.getBoundingClientRect()]);
+  const inView = shown.filter(([, r]) => r.top >= pr.top - 0.5 && r.bottom <= pr.bottom + 0.5).map(([i]) => i);
   const cr = cue ? cue.getBoundingClientRect() : null;
-  return { scrolls: plot.scrollHeight > plot.clientHeight + 0.5, text: cue && getComputedStyle(cue).display !== 'none' ? cue.textContent : null,
-    first: full.length ? full[0] : null, last: full.length ? full[full.length - 1] : null, n: panels.length,
+  return { scrolls: plot.scrollHeight > plot.clientHeight + 0.5, text: cue ? cue.textContent : null, shown: shown.length, inView: inView.length,
+    first: inView.length ? inView[0] : null, last: inView.length ? inView[inView.length - 1] : null, n: panels.length,
     inside: cr ? cr.top >= pr.bottom - 0.5 && cr.bottom <= root.bottom + 0.5 && cr.height > 0 : null }; }"""
 
 
-@case('RB8', 'A and C: when the panel rows scroll, a "Panels n–m of N" cue names the panels fully in view and follows the scroll; none when all fit')
+@case('RB8', 'A and C: when the panels do not fit they page (no scroll); "Panels n–m of N" names the panels shown, all fully in view; none when all fit')
 def rb8(rig):
+    # Desktop fix round 1 (owner rule: no scrollbar): the scroll cue of fix round 1 became a pager
     seen = {}
     for style in ('weekdayPanels', 'shareOfMonthBars'):
-        p = rig.mount(fixtures()['many-panels'], obj(style), vp='narrow')
+        p = rig.mount(fixtures()['many-panels'], obj(style), vp=(360, 300))
         healthy(p)
         r = rig.page.evaluate(CUE_JS)
-        check(r['scrolls'], f'{style}: the 30-panel narrow plot should scroll ({r})')
-        check(r['text'] is not None and 'Cycle_PanelsCue' in STR, f'{style}: no panel-range cue while the panels scroll ({r})')
-        check(r['text'] == s('Cycle_PanelsCue', r['first'], r['last'], 30) and r['first'] == 1 and r['inside'],
-              f'{style} top: cue {r["text"]!r}, panels fully in view {r["first"]}-{r["last"]} of {r["n"]}, inside {r["inside"]}')
-        rig.page.evaluate("() => { const p = document.querySelector('.st-cycle-plot'); p.scrollTop = p.scrollHeight; }")
-        rig.page.wait_for_timeout(120)
+        check(not r['scrolls'] and r['shown'] < 30, f'{style}: 30 panels at 360x300 should page, not scroll ({r})')
+        check(r['text'] == s('Cycle_PanelsCue', 1, r['shown'], 30) and r['inView'] == r['shown'] and r['inside'],
+              f'{style} page 1: cue {r["text"]!r}, {r["shown"]} shown, {r["inView"]} fully in view, inside {r["inside"]}')
+        rig.page.evaluate("() => { for (let k = 0; k < 40; k++) document.querySelectorAll('.st-cycle-pager-button')[1].click(); }")
         e = rig.page.evaluate(CUE_JS)
-        check(e['text'] == s('Cycle_PanelsCue', e['first'], e['last'], 30) and e['last'] == 30,
-              f'{style} bottom: cue {e["text"]!r}, panels fully in view {e["first"]}-{e["last"]}')
+        check(not e['scrolls'] and e['text'] == s('Cycle_PanelsCue', e['first'], 30, 30) and e['last'] == 30 and e['inView'] == e['shown'],
+              f'{style} last page: cue {e["text"]!r}, panels {e["first"]}-{e["last"]}')
         w = rig.mount(fixtures()['many-panels'], obj(style), vp='wide')
         healthy(w)
         wr = rig.page.evaluate(CUE_JS)
-        check(not wr['scrolls'] and wr['text'] is None, f'{style} wide: everything fits, no cue ({wr})')
+        check(not wr['scrolls'] and wr['text'] is None and wr['shown'] == 30, f'{style} wide: everything fits, no pager ({wr})')
         seen[style] = (r['text'], e['text'])
-    return f'cue top/bottom {seen}; no cue when all panels fit'
+    return f'pager first/last {seen}; no pager when all panels fit'
+
+
+# ─── RE: Desktop fix round 1 (owner's Power BI Desktop test of c9bccbe, 2026-11-19) ─────────────
+# The owner's data shape: a calculated table of 90 daily rows, 1 Jan - 31 Mar 2025, Row Category = Weekday (sorted
+# by WeekdayNo) or MonthOfYear, Sparkline Category = Date, Sparkline Value = Sum of Sales. Desktop delivered the
+# Date category as ISO strings of local midnight ("2025-03-29T13:30:00.000Z" in UTC+10:30): the '@@isolocal:' tag
+# builds exactly that in the page's own time zone; '@@local:' a Date, '@@epochlocal:' epoch milliseconds.
+
+TZS = ('Australia/Adelaide', 'UTC', 'America/Los_Angeles')
+DATE_SHAPES = ('isolocal', 'local', 'epochlocal')
+OWNER_DAYS = [date(2025, 1, 1) + __import__('datetime').timedelta(days=k) for k in range(90)]
+WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+ISO_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d')
+
+
+def sales(d):
+    return 100 + (d.toordinal() * 37) % 70
+
+
+def owner_fixture(row='Weekday', shape='isolocal', major='date', fmt='d/MM/yyyy'):
+    """major 'weekday': rows sorted by WeekdayNo then Date (the first binding); 'date': by Date (after re-binding)."""
+    days = sorted(OWNER_DAYS, key=(lambda d: (d.weekday(), d)) if major == 'weekday' and row == 'Weekday' else
+                  (lambda d: (d.month, d)) if major == 'weekday' else (lambda d: d))
+    rows = [{'r': WD[d.weekday()] if row == 'Weekday' else d.strftime('%b'), 'd': f'@@{shape}:{d.isoformat()}', 'v': sales(d)} for d in days]
+    cols = [{'key': 'r', 'roles': ['rowCategory'], 'place': 'category', 'type': 'text', 'name': row},
+            {'key': 'd', 'roles': ['sparklineCategory'], 'place': 'category', 'type': 'date', 'name': 'Date', 'format': fmt},
+            {'key': 'v', 'roles': ['sparklineValue'], 'place': 'value', 'type': 'numeric', 'name': 'Sum of Sales', 'format': '#,0'}]
+    return {'columns': cols, 'rows': rows}
+
+
+def dmy(d):
+    return f'{d.day}/{d.month:02d}/{d.year}'
+
+
+VISIBLE_TEXT = """() => { const root = document.querySelector('.st-cycle-root'); if (!root) return [];
+  const out = []; for (const e of root.querySelectorAll('*')) { if (e.children.length === 0 && e.textContent) out.push(e.textContent);
+    for (const a of ['aria-label', 'title', 'aria-description']) { const v = e.getAttribute(a); if (v) out.push(v); } } return out; }"""
+
+TIP_POINT = """i => { const r = ST.instances.host.receipts; const before = r.tooltipShows.length;
+  const e = document.querySelectorAll('.st-cycle-root .st-cycle-point')[i]; const b = e.getBoundingClientRect();
+  e.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: b.x + 1, clientY: b.y + 1 }));
+  const t = r.tooltipShows[r.tooltipShows.length - 1];
+  const card = document.querySelector('.sparkline-table-container').getBoundingClientRect();
+  return { shown: r.tooltipShows.length > before, items: t ? t.items : [], at: t ? t.coordinates : null,
+    centre: [b.x + b.width / 2, b.y + b.height / 2], pointer: [b.x + 1, b.y + 1], label: e.getAttribute('aria-label'),
+    card: [card.left, card.top, card.right, card.bottom] }; }"""
+
+
+@case('RE1', 'dates Desktop-shaped (ISO string / Date / epoch) in three time zones print in the column format on their local day: legend, B header, aria, tooltip')
+def re1(rig):
+    # pure: the date-only and ISO shapes keep their calendar day in every zone; the format string is honoured
+    for tz in TZS:
+        calls = [{'fn': 'toDateValue', 'args': ['2025-03-30']}, {'fn': 'formatDateText', 'args': ['@@local:2025-03-30', 'd/MM/yyyy', 'en-US']},
+                 {'fn': 'formatDateText', 'args': ['@@local:2025-03-30', 'dddd, MMMM d, yyyy', 'en-US']},
+                 {'fn': 'formatDateText', 'args': ['@@local:2025-03-30', "yyyy'-'MM'-'dd", 'en-US']}]
+        got = pure(calls, tz)
+        check(got[1:] == ['30/03/2025', 'Sunday, March 30, 2025', '2025-03-30'], f'{tz}: formats {got[1:]}')
+        rt = subprocess.run(['node', '-e', "const c=require(process.argv[1]); for (const v of ['2025-03-30', new Date(2025,2,30).toISOString(), new Date(2025,2,30).getTime()]) { const d=c.toDateValue(v); process.stdout.write(d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()+' '+d.getHours()+';'); }",
+                             str(render.OUT_ROOT / 'pure' / 'cycle.js')], capture_output=True, text=True, env=dict(__import__('os').environ, TZ=tz))
+        check(rt.stdout == '2025-3-30 0;' * 3, f'{tz}: toDateValue local day/hour {rt.stdout!r} {rt.stderr[-200:]}')
+    seen = []
+    for tz in TZS:
+        for shape in DATE_SHAPES:
+            f = owner_fixture(shape=shape)
+            p = rig.mount(f, obj(), vp=(900, 520), tz=tz)
+            healthy(p)
+            texts = rig.page.evaluate(VISIBLE_TEXT)
+            iso = [t for t in texts if ISO_RE.search(t)]
+            check(not iso, f'{tz}/{shape}: ISO text drawn {iso[:2]}')
+            span = s('Cycle_LegendAPart', '1/01/2025', '31/03/2025')
+            check(any(span in l for l in p['legend']), f'{tz}/{shape}: legend {p["legend"]} wants {span!r}')
+            # the Mon panel's last point: Monday 31 Mar 2025
+            mon_pts = [i for i, m in enumerate(rig.page.evaluate("() => Array.from(document.querySelectorAll('.st-cycle-root .st-cycle-point')).map(e => e.getAttribute('aria-label'))")) if m.startswith('Mon, ')]
+            tip = rig.page.evaluate(TIP_POINT, mon_pts[-1])
+            items = dict(tip['items'])
+            check(items.get('Date') == '31/03/2025' and items.get('Sum of Sales') == f'{sales(date(2025, 3, 31)):,}', f'{tz}/{shape}: tooltip {tip["items"]}')
+            check(tip['label'] == f'Mon, 31/03/2025: {sales(date(2025, 3, 31)):,}', f'{tz}/{shape}: point label {tip["label"]!r}')
+            seen.append(f'{tz[:3]}/{shape[:3]}')
+        p = rig.mount(owner_fixture(), obj('tableRows'), vp=(900, 520), tz=tz)
+        healthy(p)
+        head = rig.page.evaluate("() => Array.from(document.querySelectorAll('.st-cycle-rows-hcell')).map(e => e.textContent)")
+        check(head[1] == s('Cycle_HeadSpan', '1/01/2025', '31/03/2025') and head[2:] == [s('Cycle_HeadAverage'), s('Cycle_HeadLatest'), s('Cycle_HeadDiff', s('Cycle_HeadLatest'))],
+              f'{tz}: B header {head}')
+    return f'pure formats + local day in {len(TZS)} zones; no ISO text, legend/tooltip/aria dates d/MM/yyyy in {len(seen)} zone x shape mounts; B header'
+
+
+def share_expect(row='Weekday'):
+    """Per month: each weekday's share of that month's total, as 0.0% text (computed here, from the data)."""
+    out = {}
+    for m in (1, 2, 3):
+        ds = [d for d in OWNER_DAYS if d.month == m]
+        total = sum(sales(d) for d in ds)
+        for w in range(7):
+            part = sum(sales(d) for d in ds if d.weekday() == w)
+            out[(WD[w], m)] = ref.fmt_pct1(Fraction(part, total))
+    return out
+
+
+@case('RE2', 'Share-of-month bars on daily dates under Weekday: periods are local calendar months, shares are the reference, in three zones and both row orders')
+def re2(rig):
+    want = share_expect()
+    months = {1: 'Jan 2025', 2: 'Feb 2025', 3: 'Mar 2025'}
+    for tz in TZS:
+        for major in ('weekday', 'date'):
+            p = rig.mount(owner_fixture(major=major), obj('shareOfMonthBars'), vp=(900, 520), tz=tz)
+            healthy(p)
+            labels = [m['label'] for m in p['marks'] if m['kind'] == 'point']
+            check(len(labels) == 21, f'{tz}/{major}: {len(labels)} bars (want 7 x 3); empty {p["empty"]!r}')
+            got = {}
+            for l in labels:
+                mm = re.fullmatch(r'(\w{3}), (\w{3} \d{4}): (.*)', l)
+                check(mm, f'bar label {l!r}')
+                got[(mm.group(1), [k for k, v in months.items() if v == mm.group(2)][0])] = mm.group(3)
+            check(got == want, f'{tz}/{major}: shares differ, e.g. {[(k, got.get(k), v) for k, v in want.items() if got.get(k) != v][:3]}')
+    p = rig.mount(owner_fixture(row='MonthOfYear'), obj('shareOfMonthBars'), vp=(900, 520), tz='Australia/Adelaide')
+    check(not p['cycle'] and p['empty'] == s('Cycle_Share_NoPeriods', 'MonthOfYear'), f'MonthOfYear rows: {p["empty"]!r}')
+    return f'21 bars = reference in {len(TZS)} zones x 2 row orders; MonthOfYear rows keep "No complete period" (one month per panel)'
+
+
+PATHS = """() => Array.from(document.querySelectorAll('.st-cycle-panel')).map(p => ({ label: p.getAttribute('aria-label'),
+  paths: Array.from(p.querySelectorAll('.st-cycle-line')).map(l => l.getAttribute('d')), dots: p.querySelectorAll('.st-cycle-isolated').length,
+  figure: (p.querySelector('.st-cycle-panel-figure') || {}).textContent }))"""
+
+
+@case('RE3', 'lines, not dots, and Mon..Sun "Model order" for both Desktop row orders; Latest is each panel\'s own last reading; order recovered from monthly data')
+def re3(rig):
+    shapes = {}
+    for major in ('weekday', 'date'):
+        for shape in ('isolocal', 'local'):
+            p = rig.mount(owner_fixture(major=major, shape=shape), obj(), vp=(900, 520), tz='Australia/Adelaide')
+            healthy(p)
+            ps = rig.page.evaluate(PATHS)
+            check([x['label'] for x in ps] == WD, f'{major}/{shape}: panel order {[x["label"] for x in ps]}')
+            for x in ps:
+                n = sum(1 for d in OWNER_DAYS if WD[d.weekday()] == x['label'])
+                check(len(x['paths']) == 1 and x['paths'][0].count('L') == n - 1 and x['dots'] == 0, f'{major}/{shape} {x["label"]}: {len(x["paths"])} paths, {x["paths"][0].count("L") if x["paths"] else 0} segments (want {n - 1}), {x["dots"]} dots')
+                last = max(d for d in OWNER_DAYS if WD[d.weekday()] == x['label'])
+                check(x['figure'] == f'{sales(last):,}', f'{major}/{shape} {x["label"]}: figure {x["figure"]!r} want {sales(last):,} ({last})')
+            shapes[(major, shape)] = ps
+    first = shapes[('weekday', 'isolocal')]
+    check(all(v == first for v in shapes.values()), 'the same data in another row order or date shape draws different lines')
+    # monthly buckets delivered date-major, the model sorting weekdays Sunday first: the order is read off the rows
+    sun_first = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+    rows = [{'day': d, 'month': '@@date:' + m, 'v': 100 + 3 * k + j} for k, m in enumerate(MONTHS[:4]) for j, d in enumerate(sun_first)]
+    r = build(fx(rows))
+    check(r['ok'] and [x['label'] for x in r['model']['panels']] == sun_first and r['model']['orderSource'] == 'recovered', f'monthly date-major: {[x["label"] for x in r["model"]["panels"]] if r["ok"] else r}')
+    agree(fx(rows), 'monthly date-major')
+    o = build(owner_fixture(major='date', shape='isolocal'))
+    check(o['ok'] and o['model']['orderSource'] == 'calendar' and o['model']['partitioned'], f'owner date-major: {o["model"]["orderSource"] if o["ok"] else o}')
+    w = build(owner_fixture(major='weekday', shape='isolocal'))
+    check(w['ok'] and w['model']['orderSource'] == 'delivered', f'owner weekday-major: {w["model"]["orderSource"] if w["ok"] else w}')
+    return '7 panels Mon..Sun, one joined line each (12-13 readings), figures = own latest, identical across 4 shapes; Sun-first recovered from monthly rows'
+
+
+GATE_JS = """() => { const out = { scroll: [], clipped: [], scrollable: [] };
+  const c = document.querySelector('.sparkline-table-container'); let e = c;
+  while (e) { if (e.scrollHeight > e.clientHeight + 0.5 || e.scrollWidth > e.clientWidth + 0.5) out.scroll.push((e.className || e.tagName) + ' ' + e.scrollWidth + 'x' + e.scrollHeight + '>' + e.clientWidth + 'x' + e.clientHeight); e = e.parentElement; }
+  for (const x of c.querySelectorAll('*')) { const cs = getComputedStyle(x);
+    if ((/(auto|scroll)/.test(cs.overflowY) && x.scrollHeight > x.clientHeight + 0.5) || (/(auto|scroll)/.test(cs.overflowX) && x.scrollWidth > x.clientWidth + 0.5) || /scroll/.test(cs.overflowY + cs.overflowX)) out.scrollable.push(x.className.baseVal !== undefined ? x.className.baseVal : x.className); }
+  const root = document.querySelector('.st-cycle-root'); if (root) { const rr = root.getBoundingClientRect();
+    for (const x of root.querySelectorAll('.st-cycle-panel, .st-cycle-row, .st-cycle-pager, .st-cycle-title, .st-cycle-legend, .st-cycle-notice')) { const b = x.getBoundingClientRect();
+      if (b.width === 0 && b.height === 0) continue; if (getComputedStyle(x).display === 'none') continue;
+      if (b.top < rr.top - 0.5 || b.bottom > rr.bottom + 0.5 || b.left < rr.left - 0.5 || b.right > rr.right + 0.5) out.clipped.push(x.className + ' ' + Math.round(b.bottom) + '>' + Math.round(rr.bottom)); } }
+  const t = document.querySelector('.st-cycle-title'); out.title = t ? { h: t.clientHeight, lh: parseFloat(getComputedStyle(t).lineHeight) || parseFloat(getComputedStyle(t).fontSize) * 1.3, sw: t.scrollWidth, cw: t.clientWidth, title: t.title } : null;
+  const cue = document.querySelector('.st-cycle-pager .st-cycle-rows-cue'); out.cue = cue ? cue.textContent : null;
+  out.visible = Array.from(document.querySelectorAll('.st-cycle-panel, .st-cycle-row')).filter(x => getComputedStyle(x).display !== 'none').length;
+  out.shed = Array.from(document.querySelectorAll('.st-cycle-shed')).length;
+  out.desc = (document.querySelector('[aria-description]') || { getAttribute: () => null }).getAttribute('aria-description');
+  return out; }"""
+
+
+@case('RE4', 'no scrollable box at the Desktop sizes (560x233, 400x300, 300x200, 200x150, 90x60): key and notices shed into tooltip and description, then panels page; title one line')
+def re4(rig):
+    title = {'titleSettings': {'showTitle': True, 'titleText': 'Codex Sparkline Table'}}
+    done = []
+    for style in STYLES:
+        for vp in ((560, 233), (400, 300), (300, 200), (200, 150), (90, 60)):
+            p = rig.mount(owner_fixture(), dict(obj(style), **title), vp=vp, tz='Australia/Adelaide')
+            healthy(p)
+            r = rig.page.evaluate(GATE_JS)
+            check(not r['scroll'] and not r['scrollable'] and not r['clipped'], f'{style} {vp}: scroll {r["scroll"][:2]} scrollable {r["scrollable"][:2]} clipped {r["clipped"][:2]}')
+            check(r['title'] and r['title']['h'] <= r['title']['lh'] * 1.5 and r['title']['title'] == 'Codex Sparkline Table', f'{style} {vp}: title {r["title"]}')
+            n = 7
+            if r['visible'] < n:
+                unit = 'Rows' if style == 'tableRows' else 'Panels'
+                check(r['cue'] and re.fullmatch(unit + r' 1–\d+ of 7', r['cue']), f'{style} {vp}: {r["visible"]} of 7 shown, pager {r["cue"]!r}')
+                # turn the pages: every row / panel is reachable
+                shown = r['visible']
+                for _ in range(8):
+                    rig.page.evaluate("() => document.querySelectorAll('.st-cycle-pager-button')[1].click()")
+                    q = rig.page.evaluate(GATE_JS)
+                    check(not q['scroll'] and not q['scrollable'] and not q['clipped'], f'{style} {vp} paged: {q}')
+                    if q['cue'].endswith('of 7') and q['cue'].split('–')[1].startswith('7 '):
+                        break
+                check(q['cue'].split('–')[1].startswith('7 '), f'{style} {vp}: last page cue {q["cue"]!r}')
+            if r['shed']:
+                check(r['desc'] and len(r['desc']) > 10, f'{style} {vp}: shed text not in the accessible description ({r["desc"]!r})')
+                tip = rig.act(0, 'mousemove')['tip']
+                check(tip and any(k == s('Cycle_Tip_Key') for k, _ in tip[-1]['items']), f'{style} {vp}: shed key not in the tooltip {tip[-1]["items"] if tip else None}')
+            done.append(f'{style[:4]}{vp[0]}x{vp[1]}:{r["visible"]}/7{"+shed" if r["shed"] else ""}')
+    return ' '.join(done)
+
+
+@case('RE5', 'B header: the Row Category display name as spelled ("MonthOfYear"), not upper-cased, never cut (700x400, 560x233; 400x300 stacks)')
+def re5(rig):
+    out, sided = [], 0
+    for vp in ((700, 400), (560, 233), (400, 300)):
+        p = rig.mount(owner_fixture(row='MonthOfYear', major='weekday'), obj('tableRows'), vp=vp, tz='Australia/Adelaide')
+        healthy(p)
+        h = rig.page.evaluate(TEXT_BOX, '.st-cycle-rows-hname')
+        if not h:
+            stacked = rig.page.evaluate(B_GEOM)
+            check(stacked and all(g['stacked'] for g in stacked), f'{vp}: no name header and rows not stacked')
+            out.append(f'{vp}: stacked rows, no name header cell')
+            continue
+        sided += 1
+        first = h[0]
+        check(first['text'] == 'MonthOfYear' and first['tt'] == 'none', f'{vp}: first header {first["text"]!r} text-transform {first["tt"]}')
+        check(first['sw'] <= first['cw'] + 1 and first['sh'] <= first['h'] + 1, f'{vp}: header cut {first}')
+        out.append(f'{vp}: {first["text"]!r} {first["lines"]} line(s)')
+    check(sided >= 2, f'only {sided} side-by-side layouts measured')
+    return '; '.join(out)
+
+
+@case('RE6', 'a point tooltip is anchored on the point (not the pointer), inside the card, top row included; panel tooltips stay at the pointer, clamped to the card')
+def re6(rig):
+    p = rig.mount(owner_fixture(), obj(), vp=(560, 233), tz='Australia/Adelaide')
+    healthy(p)
+    n = rig.page.evaluate("() => document.querySelectorAll('.st-cycle-root .st-cycle-point').length")
+    checked = 0
+    for i in (0, n // 2, n - 1):
+        t = rig.page.evaluate(TIP_POINT, i)
+        check(t['shown'] and t['at'] and abs(t['at'][0] - t['centre'][0]) < 0.6 and abs(t['at'][1] - t['centre'][1]) < 0.6, f'point {i}: anchored {t["at"]} centre {t["centre"]} pointer {t["pointer"]}')
+        l, tp, r_, b = t['card']
+        check(l <= t['at'][0] <= r_ and tp <= t['at'][1] <= b, f'point {i}: anchor {t["at"]} outside the card {t["card"]}')
+        checked += 1
+    return f'{checked} points anchored on their centre inside the card'
 
 
 KEY_JS = """([sel, key]) => { const e = document.querySelector(sel); e.focus(); let reached = false;
@@ -1887,7 +2135,7 @@ def rd3(rig):
     return f'4 checks pinned to {BASE_SHA[:7]}; no branch-name reference'
 
 
-N_CASES = 34 + 20 + 4 + 1  # base, fix round 1, fix round 2, fix round 3
+N_CASES = 34 + 20 + 4 + 1 + 6  # base, fix round 1, fix round 2, fix round 3, Desktop fix round 1 (RE1-RE6)
 
 
 def main():
@@ -1920,7 +2168,7 @@ def main():
         browser.close()
     passed = sum(1 for r in results if r['passed'])
     gid = lambda cid: cid[:2] if cid[0] == 'R' else cid[0]  # noqa: E731  R-cases group by fix-round area (RA, RB, RC, RD)
-    order = ['B', 'L', 'S', 'RA', 'RB', 'RC', 'RD']
+    order = ['B', 'L', 'S', 'RA', 'RB', 'RC', 'RD', 'RE']
     groups = ', '.join(f"{g} {sum(1 for r in results if gid(r['id']) == g and r['passed'])}/{sum(1 for r in results if gid(r['id']) == g)}" for g in order if any(gid(r['id']) == g for r in results))
     print(f"CYCLE CASES: {passed}/{len(results)} passed ({groups})")
     if args.json:

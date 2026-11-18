@@ -25,6 +25,8 @@ const decode = v => {
     if (Array.isArray(v)) return v.map(decode);
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, decode(x)]));
     if (typeof v === 'string' && v.startsWith('@@date:')) return new Date(v.slice(7) + 'T00:00:00Z');
+    const local = typeof v === 'string' && /^@@(local|isolocal|epochlocal):(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (local) { const d = new Date(Number(local[2]), Number(local[3]) - 1, Number(local[4])); return local[1] === 'local' ? d : local[1] === 'isolocal' ? d.toISOString() : d.getTime(); }
     return typeof v === 'string' && v in TAGS ? TAGS[v] : v;
 };
 const labelOf = raw => raw instanceof Date ? raw.toISOString().slice(0, 10) : String(raw);
@@ -39,7 +41,10 @@ const calls = JSON.parse(fs.readFileSync(0, 'utf8'));
 const results = calls.map(call => {
     try {
         const args = decode(expand(call.args));
-        if (call.fn === 'buildCycleModel') args.push(labelOf);
+        // call.label 'format': dates print in the column's format string (src/cycle.ts formatDateText, en-US),
+        // the way visual.ts labels them; default: the ISO day, for the reference comparisons
+        if (call.fn === 'buildCycleModel') args.push(call.label === 'format'
+            ? (raw, col) => raw instanceof Date ? cycle.formatDateText(raw, col && col.format, 'en-US') : String(raw) : labelOf);
         let value = cycle[call.fn](...args);
         // the model carries the input columns (huge for cap cases): drop them from the reply
         if (value && value.model && value.model.roles) value = Object.assign({}, value, { model: Object.assign({}, value.model, { roles: { seriesSource: value.model.roles.seriesSource, rowIndex: value.model.roles.rowIndex, bucketIndex: value.model.roles.bucketIndex, valueIndex: value.model.roles.valueIndex } }) });

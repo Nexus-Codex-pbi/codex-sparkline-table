@@ -68,6 +68,8 @@ export interface CycleColumn {
     values: readonly unknown[];
     displayName: string;
     format?: string;
+    /** the host typed the column dateTime (source.type.dateTime): its values are dates however delivered */
+    isDate?: boolean;
 }
 
 export interface CycleInput {
@@ -165,6 +167,164 @@ export function compareKeys(a: TypedKey, b: TypedKey): number {
     return ka < kb ? -1 : ka > kb ? 1 : 0;
 }
 
+// ─── dates as the host delivers them ───────────────────────────────
+
+/** A dateTime column value as Power BI may hand it to a visual: a Date at local midnight, an ISO 8601 string
+ *  (Desktop delivered "2025-03-29T13:30:00.000Z", which is local midnight of 30 Mar in UTC+10:30), or epoch
+ *  milliseconds. A date-only "2025-03-30" is that LOCAL calendar day (`new Date("2025-03-30")` would be UTC
+ *  midnight, the previous day west of Greenwich). Anything that is not a date stays as it is. */
+export function toDateValue(raw: unknown): unknown {
+    if (raw instanceof Date) return raw;
+    if (typeof raw === "number") return Number.isFinite(raw) ? new Date(raw) : raw;
+    if (typeof raw === "string") {
+        const t = raw.trim();
+        const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+        if (day) {
+            const d = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
+            return Number.isFinite(d.getTime()) ? d : raw;
+        }
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(t)) {
+            const d = new Date(t);
+            return Number.isFinite(d.getTime()) ? d : raw;
+        }
+    }
+    return raw;
+}
+
+/** The column with its values as Dates when the host typed it dateTime; any other column unchanged. */
+export function normaliseColumn(c: CycleColumn): CycleColumn {
+    return c.isDate ? { ...c, values: c.values.map(toDateValue) } : c;
+}
+
+const NAMED_DATE_FORMATS: Record<string, string> = { "general date": "G", "long date": "D", "short date": "d", "long time": "T", "short time": "t" };
+
+function dtf(locale: string | undefined, o: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+    try { return new Intl.DateTimeFormat(locale, o); } catch { return new Intl.DateTimeFormat(undefined, o); }
+}
+
+/** A date in the column's .NET-style format string (d dd ddd dddd, M MM MMM MMMM, y yy yyyy, h hh H HH, m mm,
+ *  s ss, f, t tt, quoted literals, backslash escapes, the one-letter standard formats and Power BI's named
+ *  formats), read on its LOCAL calendar day and clock, names from Intl in the host locale. No format: the
+ *  host locale's short date (the label this visual always printed for a Date). */
+export function formatDateText(d: Date, format: string | undefined | null, locale: string | undefined): string {
+    if (!Number.isFinite(d.getTime())) return "";
+    let f = (format || "").trim();
+    if (NAMED_DATE_FORMATS[f.toLowerCase()]) f = NAMED_DATE_FORMATS[f.toLowerCase()];
+    if (!f) {
+        try { return d.toLocaleDateString(locale); } catch { return d.toLocaleDateString(); }
+    }
+    if (f.length === 1) {
+        const std: Record<string, Intl.DateTimeFormatOptions> = {
+            d: { dateStyle: "short" }, D: { dateStyle: "full" }, f: { dateStyle: "full", timeStyle: "short" },
+            F: { dateStyle: "full", timeStyle: "medium" }, g: { dateStyle: "short", timeStyle: "short" },
+            G: { dateStyle: "short", timeStyle: "medium" }, t: { timeStyle: "short" }, T: { timeStyle: "medium" },
+            M: { month: "long", day: "numeric" }, m: { month: "long", day: "numeric" },
+            Y: { month: "long", year: "numeric" }, y: { month: "long", year: "numeric" },
+        };
+        if (std[f]) return dtf(locale, std[f]).format(d);
+    }
+    const pad = (n: number, w: number) => String(n).padStart(w, "0");
+    let out = "";
+    let i = 0;
+    while (i < f.length) {
+        const ch = f[i];
+        if (ch === "'" || ch === "\"") {
+            const end = f.indexOf(ch, i + 1);
+            out += end < 0 ? f.slice(i + 1) : f.slice(i + 1, end);
+            i = end < 0 ? f.length : end + 1;
+            continue;
+        }
+        if (ch === "\\") { out += f[i + 1] ?? ""; i += 2; continue; }
+        let n = 1;
+        while (f[i + n] === ch) n++;
+        const h = d.getHours();
+        switch (ch) {
+            case "d": out += n === 1 ? String(d.getDate()) : n === 2 ? pad(d.getDate(), 2) : dtf(locale, { weekday: n === 3 ? "short" : "long" }).format(d); break;
+            case "M": out += n === 1 ? String(d.getMonth() + 1) : n === 2 ? pad(d.getMonth() + 1, 2) : dtf(locale, { month: n === 3 ? "short" : "long" }).format(d); break;
+            case "y": { const y = d.getFullYear(); out += n === 1 ? String(y % 100) : n === 2 ? pad(y % 100, 2) : pad(y, n); break; }
+            case "h": out += n === 1 ? String(h % 12 || 12) : pad(h % 12 || 12, 2); break;
+            case "H": out += n === 1 ? String(h) : pad(h, 2); break;
+            case "m": out += n === 1 ? String(d.getMinutes()) : pad(d.getMinutes(), 2); break;
+            case "s": out += n === 1 ? String(d.getSeconds()) : pad(d.getSeconds(), 2); break;
+            case "f": out += pad(d.getMilliseconds(), 3).slice(0, Math.min(3, n)).padEnd(n, "0"); break;
+            case "t": {
+                const part = dtf(locale, { hour: "numeric", hour12: true }).formatToParts(d).find(x => x.type === "dayPeriod");
+                const p = part ? part.value : (h < 12 ? "AM" : "PM");
+                out += n === 1 ? p.charAt(0) : p;
+                break;
+            }
+            default: out += ch.repeat(n);
+        }
+        i += n;
+    }
+    return out;
+}
+
+// ─── panel order "model" ───────────────────────────────────────────
+
+const WEEKDAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/** Calendar rank of an English weekday (Monday first) or month name, full or three letters; else null. */
+export function calendarRank(label: string, names: readonly string[]): number | null {
+    const t = label.trim().toLowerCase();
+    if (t.length < 3) return null;
+    const i = names.findIndex(n => n === t || n.slice(0, 3) === t);
+    return i >= 0 ? i : null;
+}
+
+/** The order of the Row Category values as the model sorts them, from the delivered rows.
+ *  - Rows grouped by the Row Category (each value's rows contiguous): the host sorted by it first, so the
+ *    first-seen order IS the model's sort ("delivered").
+ *  - Rows sorted by another column first (a re-bound field puts the date ahead of the weekday): inside each
+ *    run of equal other-column values the Row Category still comes in the model's sort, so consecutive pairs
+ *    there give the order ("recovered") when they fix it completely.
+ *  - Not fixed (daily dates: one weekday per date, no pair to read): every value a weekday name, or every
+ *    value a month name, orders by the calendar, Monday first ("calendar"); else the pairs that exist, ties by
+ *    first occurrence ("delivered").
+ *  `rowKey[i]` / `groupKey[i]` are the typed keys of raw row i; `keys` the distinct row keys first-seen. */
+export function hostRowOrder(keys: readonly string[], labels: readonly string[], rowKey: readonly string[], groupKey: readonly string[]):
+    { order: number[]; source: "delivered" | "recovered" | "calendar" } {
+    const n = keys.length;
+    const firstSeen = keys.map((_, i) => i);
+    const index = new Map(keys.map((k, i) => [k, i]));
+    let contiguous = true;
+    const closed = new Set<string>();
+    for (let i = 0; i < rowKey.length; i++) {
+        if (i > 0 && rowKey[i] !== rowKey[i - 1]) closed.add(rowKey[i - 1]);
+        if (closed.has(rowKey[i])) { contiguous = false; break; }
+    }
+    if (contiguous || n < 2) return { order: firstSeen, source: "delivered" };
+    // pairs inside runs of equal group keys
+    const after: Set<number>[] = keys.map(() => new Set<number>());
+    for (let i = 1; i < rowKey.length; i++) {
+        if (groupKey[i] !== groupKey[i - 1] || rowKey[i] === rowKey[i - 1]) continue;
+        after[index.get(rowKey[i - 1]) as number].add(index.get(rowKey[i]) as number);
+    }
+    const indeg = keys.map(() => 0);
+    after.forEach(set => set.forEach(b => { indeg[b]++; }));
+    const order: number[] = [];
+    let unique = true;
+    const done = new Set<number>();
+    while (order.length < n) {
+        const ready = firstSeen.filter(i => !done.has(i) && indeg[i] === 0);
+        if (ready.length === 0) return { order: firstSeen, source: "delivered" };   // contradictory pairs
+        if (ready.length > 1) unique = false;
+        const pick = ready[0];
+        done.add(pick);
+        order.push(pick);
+        after[pick].forEach(b => { indeg[b]--; });
+    }
+    if (unique) return { order, source: "recovered" };
+    for (const names of [WEEKDAY_NAMES, MONTH_NAMES]) {
+        const ranks = labels.map(l => calendarRank(l, names));
+        if (ranks.every(r => r !== null) && new Set(ranks).size === ranks.length) {
+            return { order: firstSeen.slice().sort((a, b) => (ranks[a] as number) - (ranks[b] as number)), source: "calendar" };
+        }
+    }
+    return { order, source: "delivered" };
+}
+
 // ─── the model ──────────────────────────────────────────────────────
 
 export interface CycleBucket {
@@ -197,8 +357,11 @@ export interface CyclePanel {
     /** equal-weight mean of resolved non-blank buckets; null when the panel has none */
     mean: number | null;
     observed: number;
-    /** last ordered bucket's value (B's Latest), null when that bucket is a gap */
+    /** B's Latest: the last ordered bucket's value, null when that bucket is a gap; on partitioned input
+     *  (every bucket belongs to one panel) the panel's own last observation */
     latest: number | null;
+    /** the bucket `latest` comes from, or -1 */
+    latestBucket: number;
     /** latest minus mean, null when either is null */
     latestMinusMean: number | null;
 }
@@ -208,7 +371,7 @@ export type ShareReason = "ok" | "incomplete" | "zero" | "overflow" | "capped" |
 export interface CycleShares {
     /** "ok" when shares can be drawn at all; otherwise the reason every share is suppressed */
     state: "ok" | "nonAdditive" | "needsSum" | "nonFinite" | "negative" | "capped" | "partial" | "overflow" | "noValidPeriods";
-    /** per bucket: delivered-category total, or null */
+    /** per share period (model.periods): delivered-category total, or null */
     totals: (number | null)[];
     /** per bucket: why that period's shares are or are not available */
     periodReason: ShareReason[];
@@ -233,12 +396,33 @@ export interface ShareInputFlags {
     rawNonFinite: number;
 }
 
+/** A share period (C): one bucket, or a LOCAL calendar month of date buckets when the buckets are finer than
+ *  a month (daily dates under weekday panels). */
+export interface CyclePeriod {
+    key: string;
+    label: string;
+    shortLabel: string;
+    raw: unknown;
+    /** ordered bucket positions folded into this period */
+    buckets: number[];
+    /** true when the period is a calendar month of several date buckets */
+    month: boolean;
+}
+
 export interface CycleModel {
     roles: CycleRoles;
     settings: CycleSettings;
     panels: CyclePanel[];
     buckets: CycleBucket[];
     chronological: boolean;
+    /** every bucket is observed in at most one panel (daily dates under weekday panels): a panel's empty
+     *  buckets belong to other panels, so its line joins its own observations rather than breaking */
+    partitioned: boolean;
+    /** how panel order "model" was decided: the host's row order, recovered from groups, or calendar names */
+    orderSource: "delivered" | "recovered" | "calendar";
+    /** C's periods and, per panel, its resolved cell per period (Sum of the period's bucket values) */
+    periods: CyclePeriod[];
+    periodCells: CycleCell[][];
     /** shared quantity domain over every resolved value and every panel mean (padded) */
     domain: [number, number];
     /** unpadded [min, max] of those same values: what the axis labels print */
@@ -452,10 +636,11 @@ export function scaleTo(v: number, domain: readonly [number, number], bottom: nu
     return bottom + (top - bottom) * t;
 }
 
-export function buildCycleModel(input: CycleInput, settings: CycleSettings, labelOf: (raw: unknown) => string): ModelResult {
+export function buildCycleModel(input: CycleInput, settings: CycleSettings, labelOf: (raw: unknown, column: CycleColumn) => string): ModelResult {
     const rv = validateRoles(input);
     if (rv.ok === false) return { ok: false, diagnostic: rv.diagnostic, count: rv.count };
-    const roles = rv.roles;
+    // a dateTime column is read as Dates however the host delivered them (Date, ISO string, epoch number)
+    const roles: CycleRoles = { ...rv.roles, row: normaliseColumn(rv.roles.row), bucket: normaliseColumn(rv.roles.bucket) };
     const rawRows = roles.row.values.length;
     if (rawRows === 0) return { ok: false, diagnostic: "noRows", roles };
     if (rawRows > CYCLE_LIMITS.maxRawRows) return { ok: false, diagnostic: "overRows", count: rawRows, roles };
@@ -472,7 +657,7 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
         if (b === undefined) {
             b = buckets.length;
             bucketIndexByKey.set(tk.key, b);
-            const label = labelOf(raw);
+            const label = labelOf(raw, roles.bucket);
             buckets.push({ key: tk.key, label, shortLabel: label, raw, firstSeen: i });
             if (!(tk.kind === "date" && tk.num !== null && Number.isFinite(tk.num))) allDates = false;
         }
@@ -562,16 +747,46 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
         const mean = stableMean(observed);
         if (mean !== null) domainValues.push(mean);
         const latest = cells[last] ? cells[last].value : null;
+        const latestBucket = latest !== null ? last : -1;
         let latestMinusMean: number | null = latest !== null && mean !== null ? latest - mean : null;
         // beyond the float range ([-MAX, -MAX, MAX]: 4/3 MAX) the difference has no number to show
         if (latestMinusMean !== null && !Number.isFinite(latestMinusMean)) latestMinusMean = null;
         panels.push({
-            key: acc.key, label: acc.tk.kind === "blank" ? "" : labelOf(acc.raw), raw: acc.raw, blank: acc.tk.kind === "blank",
-            firstSeen: acc.firstSeen, rows: acc.rows, cells, mean, observed: observed.length, latest, latestMinusMean,
+            key: acc.key, label: acc.tk.kind === "blank" ? "" : labelOf(acc.raw, roles.row), raw: acc.raw, blank: acc.tk.kind === "blank",
+            firstSeen: acc.firstSeen, rows: acc.rows, cells, mean, observed: observed.length, latest, latestBucket, latestMinusMean,
         });
     }
-    // Panel order: model = first occurrence; ascending/descending by typed key, blank always last.
-    if (settings.panelOrder !== "model") {
+    // Partitioned input: every bucket observed in at most one panel (daily dates under weekday panels). A panel's
+    // empty buckets are other panels' days, not gaps, so its Latest is its own last observation.
+    const perBucket = new Array(orderedBuckets.length).fill(0);
+    for (const p of panels) p.cells.forEach((c, j) => { if (c.value !== null) perBucket[j]++; });
+    const partitioned = panels.length > 1 && perBucket.every(k => k <= 1) && panels.some(p => p.observed > 1);
+    if (partitioned) {
+        for (const p of panels) {
+            let j = p.cells.length - 1;
+            while (j >= 0 && p.cells[j].value === null) j--;
+            p.latestBucket = j;
+            p.latest = j >= 0 ? p.cells[j].value : null;
+            p.latestMinusMean = p.latest !== null && p.mean !== null ? p.latest - p.mean : null;
+            if (p.latestMinusMean !== null && !Number.isFinite(p.latestMinusMean)) p.latestMinusMean = null;
+        }
+    }
+    // Panel order: model = the model's sort as the host delivered it (hostRowOrder); ascending/descending by
+    // typed key, blank always last.
+    let orderSource: CycleModel["orderSource"] = "delivered";
+    if (settings.panelOrder === "model") {
+        // the host's order shows between rows that share a bucket and follow each other (Text Columns ignored)
+        const rowKey: string[] = new Array(rawRows);
+        const groupKey: string[] = new Array(rawRows);
+        for (let i = 0; i < rawRows; i++) {
+            rowKey[i] = typedKey(roles.row.values[i]).key;
+            groupKey[i] = typedKey(roles.bucket.values[i]).key;
+        }
+        const ho = hostRowOrder(panels.map(p => p.key), panels.map(p => p.label), rowKey, groupKey);
+        orderSource = ho.source;
+        const reordered = ho.order.map(i => panels[i]);
+        panels.splice(0, panels.length, ...reordered);
+    } else {
         const dir = settings.panelOrder === "descending" ? -1 : 1;
         const tkOf = new Map(accs.map(a => [a.key, a.tk]));
         panels.sort((a, b) => {
@@ -581,13 +796,43 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
         });
     }
 
+    // C's periods: one per bucket, or the LOCAL calendar month when date buckets are finer than a month (two or
+    // more buckets in one month). A period's cell per panel is the Sum of its buckets' values (C needs Sum).
+    const monthOf = (b: CycleBucket) => { const d = b.raw as Date; return d.getFullYear() * 12 + d.getMonth(); };
+    const months = chronological ? orderedBuckets.map(monthOf) : [];
+    const byMonth = chronological && new Set(months).size < orderedBuckets.length;
+    const periods: CyclePeriod[] = [];
+    if (byMonth) {
+        months.forEach((m, j) => {
+            const lastP = periods[periods.length - 1];
+            if (lastP && lastP.key === "month:" + m) { lastP.buckets.push(j); return; }
+            const raw = new Date(Math.floor(m / 12), m % 12, 1);
+            const label = labelOf(raw, roles.bucket);
+            periods.push({ key: "month:" + m, label, shortLabel: label, raw, buckets: [j], month: true });
+        });
+    } else {
+        orderedBuckets.forEach((b, j) => periods.push({ key: b.key, label: b.label, shortLabel: b.shortLabel, raw: b.raw, buckets: [j], month: false }));
+    }
+    const periodCells: CycleCell[][] = panels.map(p => periods.map(per => {
+        const parts: number[] = [], sources: number[] = [];
+        let count = 0;
+        for (const j of per.buckets) {
+            const c = p.cells[j];
+            if (c.value === null) continue;
+            parts.push(c.value);
+            count += c.count;
+            sources.push(...c.sources);
+        }
+        return { value: parts.length ? exactSum(parts) : null, count, sources: sources.sort((a, b) => a - b) };
+    }));
+
     const completeness: Completeness = input.segment ? "partial" : rawRows >= CYCLE_LIMITS.maxRawRows ? "unverified" : "complete";
     const model: CycleModel = {
-        roles, settings, panels, buckets: orderedBuckets, chronological,
+        roles, settings, panels, buckets: orderedBuckets, chronological, partitioned, orderSource, periods, periodCells,
         domain: quantityDomain(domainValues), extent: quantityExtent(domainValues) ?? [0, 0], rawRows, excluded,
         rawNegative, rawNonFinite, observedPoints: points, completeness,
         lastBucketLabel: orderedBuckets.length ? orderedBuckets[last].label : null,
-        shares: computeShares(panels, orderedBuckets.length, settings, completeness,
+        shares: computeShares(periodCells.map(cells => ({ cells })), periods.length, settings, completeness,
             { percent: isPercentFormat(roles.value.format), rawNegative, rawNonFinite }),
     };
     return { ok: true, model };
@@ -597,7 +842,7 @@ export function buildCycleModel(input: CycleInput, settings: CycleSettings, labe
  *  shares exist only when every delivered panel has an observation there and D_j is representable and above
  *  zero. Refusals, in order: a percentage measure, Mean aggregation, a non-finite raw reading, a negative
  *  raw reading (before aggregation), partial input, capped input. */
-export function computeShares(panels: readonly CyclePanel[], bucketCount: number, settings: CycleSettings, completeness: Completeness,
+export function computeShares(panels: readonly { cells: readonly { value: number | null }[] }[], bucketCount: number, settings: CycleSettings, completeness: Completeness,
     flags: ShareInputFlags = { percent: false, rawNegative: 0, rawNonFinite: 0 }): CycleShares {
     const empty = (state: CycleShares["state"], reason: ShareReason): CycleShares => ({
         state, totals: new Array(bucketCount).fill(null), periodReason: new Array(bucketCount).fill(reason),

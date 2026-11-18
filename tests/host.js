@@ -11,10 +11,18 @@ const ST_HARNESS_SENTINEL = "ST_HARNESS_SENTINEL_9c31";
     };
     // JSON cannot carry undefined / Infinity / NaN / Date: decode tagged strings.
     // '@@date:2026-01-05' -> a Date at UTC midnight (the page runs with timezone UTC).
+    // Desktop-shaped dates (fix round 1), built in the page's own time zone: '@@local:2025-01-01' a Date at LOCAL
+    // midnight, '@@isolocal:' that Date's ISO string ("2024-12-31T13:30:00.000Z" in UTC+10:30, the shape Desktop
+    // delivered), '@@epochlocal:' its epoch milliseconds.
     const decode = value => {
         if (typeof value !== 'string') return value;
         if (Object.prototype.hasOwnProperty.call(TAGS, value)) return TAGS[value];
         if (value.startsWith('@@date:')) return new Date(value.slice(7) + 'T00:00:00Z');
+        const local = /^@@(local|isolocal|epochlocal):(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+        if (local) {
+            const d = new Date(Number(local[2]), Number(local[3]) - 1, Number(local[4]));
+            return local[1] === 'local' ? d : local[1] === 'isolocal' ? d.toISOString() : d.getTime();
+        }
         return value;
     };
     const has = (r, key) => Object.prototype.hasOwnProperty.call(r, key);

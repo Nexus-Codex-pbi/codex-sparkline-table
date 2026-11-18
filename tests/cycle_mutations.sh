@@ -6,7 +6,8 @@
 #
 # A mutation counts as seen only when the harness itself worked: the build succeeded, the case run printed its
 # "CYCLE CASES:" line, and at least one of the mutation's own cases printed "FAIL <id> ... :: FAIL:" (a real
-# assertion, not "ERROR:"). Any "ERROR:" line in a mutation run, from any case, is a HARNESS ERROR too.
+# assertion, not "ERROR:"). Any "ERROR:" line in a mutation run, from any case, is a HARNESS ERROR too. A mutant
+# that does not type-check (tsc --noEmit) is a HARNESS ERROR: it tests the build, not the cases (Desktop fix round 1).
 # Anything else is a HARNESS ERROR and the script exits 3, never 0. A clean pre-run of
 # the same cases on the unmutated source must pass first (skip with ST_MUTATION_NO_PRERUN=1).
 #   bash tests/cycle_mutations.sh [name ...]
@@ -41,6 +42,10 @@ s = open(p).read()
 assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
+  if [[ "$file" == src/*.ts ]] && ! npx tsc --noEmit -p . > "$ST_OUT/mutation-tsc.log" 2>&1; then
+    echo "MUTATION $name: HARNESS ERROR (the mutant does not type-check)"; head -3 "$ST_OUT/mutation-tsc.log"
+    git checkout -- "$file"; fail=1; harness=$((harness + 1)); return
+  fi
   if ! build "$name"; then
     git checkout -- "$file"; fail=1; harness=$((harness + 1)); return
   fi
@@ -114,13 +119,35 @@ mutate batch-drops-bars src/cycleRenderers.ts 'if (!interactive && !isFigure) { 
 mutate residual-dropped src/cycle.ts 'if (p.m !== BigInt(0)) num += p.m << BigInt(p.e - exp);' 'if (p.m !== BigInt(0) && p.e > -600) num += p.m << BigInt(p.e - exp);' RA10
 # 19. a pointer-opened tooltip is not tracked, so Escape skips it (R3)
 mutate hover-tip-untracked src/visual.ts $'tipFor = m;\n                if (m.kind === "point") e.stopPropagation();' 'if (m.kind === "point") e.stopPropagation();' RC3
-# 20. the panel-range cue stops following the scroll (R6)
-mutate panel-cue-static src/cycleRenderers.ts 'v.on(plot, "scroll", update);' 'void update;' RB8
+# 20. (Desktop fix round 1: the scroll cue became a pager) the pager counts one page, so every panel is drawn and the grid
+#     overflows the card
+mutate pager-one-page src/cycleRenderers.ts 'pages: Math.ceil(n / (cols * rowsPer)), showLabel, showFigure, pager: p };' 'pages: 1, showLabel, showFigure, pager: p };' RB8,RE4
 # 21. C paints the figure bar inside the bar loop again, so the batched paths (above the cap) and later stubs (below
 #     it) cover the highlight (round-3 P2)
 mutate figure-under-batch src/cycleRenderers.ts $'if (isFigure) figureBar = attrs;\n            else svg("rect", attrs, b.g);' 'svg("rect", attrs, b.g);' RA12
 # 22. B03's title goes back to the claim it did not measure ("+1 object"; 2026-11-16)
 mutate b03-title-stale tests/cycle_tests.py "B03_TITLE = 'capabilities/card parity: +2 objects (contentPadding, cycleSettings); Table mode shows only the Mode slice, Cycle mode five; reset covers them'" "B03_TITLE = 'capabilities/card parity: +1 object; Cycle slices hidden in Table, five in Cycle; reset covers them'" B03
+# ─── Desktop fix round 1 (owner's Desktop test of c9bccbe, 2026-11-19) ───
+# 23. item 1: a Desktop ISO date string stays a string (printed raw, as Desktop showed)
+mutate iso-not-normalised src/cycle.ts $'if (/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}/.test(t)) {\n            const d = new Date(t);' $'if (/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}/.test(t) && t.length < 0) {\n            const d = new Date(t);' RE1
+# 24. item 1: the day is read from the UTC instant (a day early east of UTC)
+mutate date-utc-day src/cycle.ts 'case "d": out += n === 1 ? String(d.getDate()) : n === 2 ? pad(d.getDate(), 2)' 'case "d": out += n === 1 ? String(d.getUTCDate()) : n === 2 ? pad(d.getUTCDate(), 2)' RE1
+# 25. item 2: daily buckets are not folded into calendar months (every day its own period: "No complete period")
+mutate no-month-periods src/cycle.ts 'const byMonth = chronological && new Set(months).size < orderedBuckets.length;' 'const byMonth = false;' RE2
+# 26. item 3: partitioned panels draw their readings unjoined (dots)
+mutate partitioned-dots src/cycleRenderers.ts 'drawSeries(gg, values, xOf, yOf, line, 1.6, model.partitioned);' 'drawSeries(gg, values, xOf, yOf, line, 1.6);' RE3
+# 27. item 3: weekday names lose their calendar fallback ("Wed..Tue" after re-binding)
+mutate no-calendar-order src/cycle.ts 'if (ranks.every(r => r !== null) && new Set(ranks).size === ranks.length) {' 'if (ranks.length < 0) {' RE3
+# 28. item 3: a partitioned panel's Latest is the last bucket overall (empty for six of seven weekdays)
+mutate latest-not-own src/cycle.ts 'const partitioned = panels.length > 1 && perBucket.every(k => k <= 1) && panels.some(p => p.observed > 1);' 'const partitioned = false;' RE3
+# 29. item 4: nothing is shed before paging (the key line keeps the height)
+mutate no-shed src/cycleRenderers.ts $'    if (fits(g)) return { ...g, pager: null };\n    shedKey(body, v);' $'    if (fits(g)) return { ...g, pager: null };\n    void shedKey;' RE4
+# 30. item 4: the title wraps again (three lines at 90x60)
+mutate title-wraps style/visual.less '.st-cycle-title { padding: 0 0 4px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }' '.st-cycle-title { padding: 0 0 4px; flex: none; }' RE4
+# 31. item 5: the Row Category header is upper-cased and cut again
+mutate header-uppercase src/cycleRenderers.ts '+ (!stacked && k === 0 ? " st-cycle-rows-hname" : "")' '+ ""' RE5,RB7
+# 32. item 6: a point's tooltip goes back to the pointer
+mutate tip-at-pointer src/visual.ts 'if (m.kind === "point" || !e) {' 'if (!e) {' RE6
 echo "MUTATIONS: $ran run, $blind not seen by their cases, $harness harness errors, tree $( [ -z "$(git status --porcelain -- src)" ] && echo clean || echo DIRTY )"
 [ "$harness" -eq 0 ] || exit 3
 exit $fail

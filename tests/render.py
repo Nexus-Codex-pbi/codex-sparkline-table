@@ -66,13 +66,16 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def make_page(browser, width, height, bundle):
+def make_page(browser, width, height, bundle, tz='UTC'):
+    """tz: the page's time zone (Desktop fix round 1 runs the date cases in three). ST_DOCTYPE=1 renders the
+    page in standards mode (<!doctype html>); unset, quirks mode as the baselines were made."""
     context = browser.new_context(viewport={'width': width, 'height': height}, device_scale_factor=1,
-                                  reduced_motion='reduce', timezone_id='UTC', locale='en-US')
+                                  reduced_motion='reduce', timezone_id=tz, locale='en-US')
     page = context.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.set_content('<html><head></head><body style="margin:0"></body></html>')
+    doctype = '<!doctype html>' if os.environ.get('ST_DOCTYPE') == '1' else ''
+    page.set_content(doctype + '<html><head></head><body style="margin:0"></body></html>')
     page.add_script_tag(path=str(bundle))
     page.add_script_tag(path=str(HERE / 'host.js'))
     page.add_script_tag(path=str(HERE / 'normalize.js'))

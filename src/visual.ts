@@ -38,7 +38,7 @@ import { applyCardSignature, resolveCardSignature } from "./shared/cardSignature
 import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme, CodexThemeInput } from "./shared/codexThemeSettings";
 import { LicenseGate } from "./shared/licensing";
 import { directionColor } from "./shared/bandEngine";
-import { buildCycleModel, isPercentFormat, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
+import { buildCycleModel, formatDateText, isPercentFormat, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
 import { interactivePoints, renderShareBars, renderTableRows, renderWeekdayPanels, panelLabel, CycleMark, CyclePalette, CycleView, cycleMinimumPlot } from "./cycleRenderers";
 import { resolvePad, holdPad, yieldPad, yieldAxis, anyExplicit, cleanSide, CONTENT_PADDING_MAX, Pad } from "./contentPadding";
 
@@ -2040,10 +2040,12 @@ export class Visual implements IVisual {
         const categories = categorical?.categories ?? [];
         const values = categorical?.values ?? [];
         const toColumn = (c: powerbi.DataViewCategoryColumn | powerbi.DataViewValueColumn): CycleColumn =>
-            ({ roles: c.source.roles, values: c.values, displayName: c.source.displayName, format: c.source.format });
+            ({ roles: c.source.roles, values: c.values, displayName: c.source.displayName, format: c.source.format, isDate: !!c.source.type?.dateTime });
+        // a date prints in its column's format string on its local calendar day (never String() of the delivered
+        // value: Desktop hands a dateTime category over as an ISO string in UTC)
         const result = buildCycleModel(
             { categories: categories.map(toColumn), values: values.map(toColumn), segment: !!dataView?.metadata?.segment },
-            settings, raw => this.categoryLabel(raw as powerbi.PrimitiveValue));
+            settings, (raw, column) => raw instanceof Date ? formatDateText(raw, column.format, locale) : this.categoryLabel(raw as powerbi.PrimitiveValue));
         if (result.ok === false) {
             this.renderEmpty(this.cycleDiagnosticText(result.diagnostic, result.count, num));
             return;
@@ -2066,6 +2068,19 @@ export class Visual implements IVisual {
                     b.shortLabel = fmtDate(b.raw as Date, shortOpts);
                 }
                 model.lastBucketLabel = model.buckets[model.buckets.length - 1].label;
+            }
+        }
+        // C's periods: a calendar month of date buckets reads "Jan 2025" ("Jan" where tight); a one-bucket period
+        // reads as its bucket
+        for (const per of model.periods) {
+            if (per.month) {
+                const d = per.raw as Date;
+                const fmt = (o: Intl.DateTimeFormatOptions) => { try { return d.toLocaleDateString(locale, o); } catch { return d.toLocaleDateString(undefined, o); } };
+                per.label = fmt({ month: "short", year: "numeric" });
+                per.shortLabel = fmt({ month: "short" });
+            } else {
+                per.label = model.buckets[per.buckets[0]].label;
+                per.shortLabel = model.buckets[per.buckets[0]].shortLabel;
             }
         }
         if (settings.style === "shareOfMonthBars" && model.shares.state !== "ok") {
@@ -2147,6 +2162,7 @@ export class Visual implements IVisual {
             percent,
             t: (key, fallback, ...args) => this.cycleText(key, fallback, ...args),
             rowName: model.roles.row.displayName,
+            shed: [],
             on: (el, type, fn) => el.addEventListener(type, fn, { signal }),
         };
 
@@ -2161,7 +2177,7 @@ export class Visual implements IVisual {
         const cyclePad = holdPad(resolvePad(dataView?.metadata?.objects?.contentPadding as Record<string, unknown> | undefined, CYCLE_AUTO_PAD),
             this.strokeClearance(this.settingsBorderWidth(dataView)));
         if (anyExplicit(cyclePad)) {
-            const min = cycleMinimumPlot(view.font, model.buckets.length);
+            const min = cycleMinimumPlot(view.font, settings.style === "shareOfMonthBars" ? model.periods.length : model.buckets.length);
             const frame = this.paddingFrame(dataView);
             const p = yieldPad(cyclePad, frame.width, frame.height, min.width, min.height);
             root.style.padding = `${p.top}px ${p.right}px ${p.bottom}px ${p.left}px`;
@@ -2171,6 +2187,7 @@ export class Visual implements IVisual {
             const titleEl = document.createElement("div");
             titleEl.className = "st-cycle-title";
             titleEl.textContent = String(titleFmt.titleText.value);
+            titleEl.title = String(titleFmt.titleText.value);
             titleEl.style.fontFamily = titleFmt.titleFontFamily?.value || "Segoe UI, sans-serif";
             // the effective Cycle title size is clamped to 8..40 px so a saved size cannot crowd out the plot
             titleEl.style.fontSize = `${bounded(titleFmt.titleFontSize?.value, 14, 8, 40)}px`;
@@ -2195,10 +2212,10 @@ export class Visual implements IVisual {
         if (model.completeness === "unverified") notices.push(this.cycleText("Cycle_Notice_Capped", "Data limit reached ({0} rows); completeness not verified", num(CYCLE_LIMITS.maxRawRows)));
         if (model.completeness === "partial") notices.push(this.cycleText("Cycle_Notice_Partial", "Partial data: the host returned a reduced result"));
         if (model.excluded > 0) notices.push(this.cycleText("Cycle_Notice_Excluded", "{0} blank or non-numeric readings left out", num(model.excluded)));
-        if (settings.style === "shareOfMonthBars" && model.shares.validPeriods < model.buckets.length) {
+        if (settings.style === "shareOfMonthBars" && model.shares.validPeriods < model.periods.length) {
             // the affected periods by name, at most three, then "+n more"
             const named = (reasons: string[]) => {
-                const labels = model.buckets.filter((_, j) => reasons.indexOf(model.shares.periodReason[j]) >= 0).map(b => b.label);
+                const labels = model.periods.filter((_, j) => reasons.indexOf(model.shares.periodReason[j]) >= 0).map(b => b.label);
                 const shown = labels.slice(0, 3).join(", ");
                 return labels.length > 3 ? shown + " " + this.cycleText("Cycle_ListMore", "+{0} more", num(labels.length - 3)) : shown;
             };
@@ -2229,16 +2246,19 @@ export class Visual implements IVisual {
             root.appendChild(notice);
         }
 
-        const marks = settings.style === "tableRows" ? renderTableRows(body, model, view)
+        const rendered = settings.style === "tableRows" ? renderTableRows(body, model, view)
             : settings.style === "shareOfMonthBars" ? renderShareBars(body, model, view)
                 : renderWeekdayPanels(body, model, view);
+        const marks = rendered.marks;
 
         const identities = new Map<CycleMark, ISelectionId[]>();
         const identitiesOf = (mark: CycleMark): ISelectionId[] => {
             let ids = identities.get(mark);
             if (ids) return ids;
             const panel = model.panels[mark.panel];
-            const rows = mark.kind === "panel" ? panel.rows : panel.cells[mark.bucket].sources;
+            // C's points are periods (a calendar month folds several date buckets)
+            const rows = mark.kind === "panel" ? panel.rows
+                : settings.style === "shareOfMonthBars" ? model.periodCells[mark.panel][mark.bucket].sources : panel.cells[mark.bucket].sources;
             const seen = new Set<string>();
             ids = [];
             for (const r of rows) {
@@ -2257,7 +2277,7 @@ export class Visual implements IVisual {
             ring: hc ? selectedInk : accent,
             pointRing: hc ? selectedInk : palette.text,
         };
-        this.wireCycle(model, view, settings, marks, identitiesOf);
+        this.wireCycle(model, view, settings, marks, identitiesOf, rendered.reveal);
 
         applyCardSignature(this.cornerSignature, this.formattingSettings.cardSignature, {
             autoHex: neonColorFor(accentToken(theme), codex),
@@ -2281,7 +2301,8 @@ export class Visual implements IVisual {
     /** Tooltips, selection (Ctrl/Meta adds), keyboard (roving focus) and context menu for every Cycle mark.
      *  Every listener rides this render's AbortController, so a re-render, a mode switch or destroy drops
      *  them all. */
-    private wireCycle(model: CycleModel, view: CycleView, settings: CycleSettings, marks: CycleMark[], identitiesOf: (m: CycleMark) => ISelectionId[]): void {
+    private wireCycle(model: CycleModel, view: CycleView, settings: CycleSettings, marks: CycleMark[], identitiesOf: (m: CycleMark) => ISelectionId[],
+        reveal: (panel: number) => void): void {
         const signal = this.renderEvents.signal;
         const on = <K extends keyof HTMLElementEventMap>(el: Element, type: K, fn: (e: HTMLElementEventMap[K]) => void) =>
             el.addEventListener(type, fn as EventListener, { signal });
@@ -2296,25 +2317,32 @@ export class Visual implements IVisual {
         const lastLabel = model.lastBucketLabel ?? "";
         const share = settings.style === "shareOfMonthBars";
 
-        const tooltipFor = (m: CycleMark): VisualTooltipDataItem[] => {
+        // what the card shed to fit (key line, notices) rides in every tooltip
+        const shedItems = (): VisualTooltipDataItem[] => view.shed.map(t => ({ displayName: this.cycleText("Cycle_Tip_Key", "Key"), value: t }));
+        const tooltipFor = (m: CycleMark): VisualTooltipDataItem[] => [...tipItems(m), ...shedItems()];
+        const tipItems = (m: CycleMark): VisualTooltipDataItem[] => {
             const panel = model.panels[m.panel];
             const items: VisualTooltipDataItem[] = [{ displayName: view.rowName, value: panelLabel(panel, view) }];
             if (m.kind === "panel") {
                 if (share) {
                     const ms = model.shares.meanShare[m.panel];
                     items.push({ displayName: this.cycleText("Cycle_Tip_MeanShare", "Mean share of period total"), value: ms === null ? "—" : view.pct(ms) });
-                    const ls = model.shares.shares[m.panel][model.buckets.length - 1];
-                    items.push({ displayName: lastLabel, value: ls === null ? "—" : view.pct(ls) });
+                    const lp = model.periods.length - 1;
+                    const ls = model.shares.shares[m.panel][lp];
+                    items.push({ displayName: lp >= 0 ? model.periods[lp].label : lastLabel, value: ls === null ? "—" : view.pct(ls) });
                 } else {
                     items.push({ displayName: this.cycleText("Cycle_Tip_PanelMean", "Panel mean"), value: panel.mean === null ? "—" : view.fmt(panel.mean) });
-                    items.push({ displayName: lastLabel, value: panel.latest === null ? "—" : view.fmt(panel.latest) });
+                    // partitioned input: the panel's own latest reading, under its own date
+                    items.push({ displayName: model.partitioned && panel.latestBucket >= 0 ? model.buckets[panel.latestBucket].label : lastLabel,
+                        value: panel.latest === null ? "—" : view.fmt(panel.latest) });
                 }
                 items.push({ displayName: this.cycleText("Cycle_Tip_Observed", "Periods observed"), value: this.cycleText("Cycle_Tip_OfN", "{0} of {1}", String(panel.observed), String(model.buckets.length)) });
                 items.push({ displayName: this.cycleText("Cycle_Tip_Aggregation", "Duplicate bucket aggregation"), value: aggregation });
                 return items;
             }
-            const cell = panel.cells[m.bucket];
-            items.push({ displayName: bucketName, value: model.buckets[m.bucket].label });
+            const cell = share ? model.periodCells[m.panel][m.bucket] : panel.cells[m.bucket];
+            const pointLabel = share ? model.periods[m.bucket].label : model.buckets[m.bucket].label;
+            items.push({ displayName: bucketName, value: pointLabel });
             items.push({ displayName: valueName, value: cell.value === null ? "—" : view.fmt(cell.value) });
             items.push({ displayName: this.cycleText("Cycle_Tip_Aggregation", "Duplicate bucket aggregation"),
                 value: this.cycleText("Cycle_Tip_AggOf", "{0} of {1} readings", aggregation, String(cell.count)) });
@@ -2323,7 +2351,7 @@ export class Visual implements IVisual {
                 const total = model.shares.totals[m.bucket];
                 items.push({ displayName: this.cycleText("Cycle_Tip_Share", "Share of visible period total"), value: sh === null ? "—" : view.pct(sh) });
                 items.push({ displayName: this.cycleText("Cycle_Tip_Numerator", "Numerator"), value: cell.value === null ? "—" : view.fmt(cell.value) });
-                items.push({ displayName: this.cycleText("Cycle_Tip_Denominator", "Denominator: {0} total", model.buckets[m.bucket].label), value: total === null ? "—" : view.fmt(total) });
+                items.push({ displayName: this.cycleText("Cycle_Tip_Denominator", "Denominator: {0} total", pointLabel), value: total === null ? "—" : view.fmt(total) });
                 const ms = model.shares.meanShare[m.panel];
                 if (settings.showMean) items.push({ displayName: this.cycleText("Cycle_Tip_MeanShare", "Mean share of period total"), value: ms === null ? "—" : view.pct(ms) });
             } else if (settings.showMean) {
@@ -2345,6 +2373,8 @@ export class Visual implements IVisual {
         };
         const focus = (m: CycleMark | undefined) => {
             if (!m) return;
+            // a mark on another page: turn to its page first
+            reveal(m.panel);
             for (const other of marks) other.el.setAttribute("tabindex", "-1");
             m.el.setAttribute("tabindex", "0");
             (m.el as HTMLElement).focus();
@@ -2358,9 +2388,20 @@ export class Visual implements IVisual {
             tipFor = null;
             this.tooltipService.hide({ isTouchEvent: false, immediately: true });
         };
+        // A point's tooltip is anchored on the point itself (not the pointer), a panel's at the pointer; either
+        // way the anchor is held inside the card, so the host draws the tooltip on its mark.
+        const anchor = (m: CycleMark, e?: MouseEvent): [number, number] => {
+            const card = this.container.getBoundingClientRect();
+            let x: number, y: number;
+            if (m.kind === "point" || !e) {
+                const box = m.el.getBoundingClientRect();
+                x = box.x + box.width / 2;
+                y = box.y + box.height / 2;
+            } else { x = e.clientX; y = e.clientY; }
+            return [Math.min(card.right, Math.max(card.left, x)), Math.min(card.bottom, Math.max(card.top, y))];
+        };
         const showTipAt = (m: CycleMark) => {
-            const box = m.el.getBoundingClientRect();
-            this.tooltipService.show({ coordinates: [box.x + box.width / 2, box.y + box.height / 2], isTouchEvent: false, dataItems: tooltipFor(m), identities: identitiesOf(m) });
+            this.tooltipService.show({ coordinates: anchor(m), isTouchEvent: false, dataItems: tooltipFor(m), identities: identitiesOf(m) });
             tipFor = m;
         };
 
@@ -2372,7 +2413,7 @@ export class Visual implements IVisual {
             if (!allowed) el.setAttribute("tabindex", "-1");
             on(pointer, "mousemove", (e: MouseEvent) => {
                 if (m.kind === "panel" && (e.target as Element).closest?.(".st-cycle-point")) return;
-                this.tooltipService.show({ coordinates: [e.clientX, e.clientY], isTouchEvent: false, dataItems: tooltipFor(m), identities: identitiesOf(m) });
+                this.tooltipService.show({ coordinates: anchor(m, e), isTouchEvent: false, dataItems: tooltipFor(m), identities: identitiesOf(m) });
                 tipFor = m;
                 if (m.kind === "point") e.stopPropagation();
             });

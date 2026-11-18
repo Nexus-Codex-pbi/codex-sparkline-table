@@ -75,5 +75,13 @@
     "ContentPadding_Right": "Right",
     "ContentPadding_Bottom": "Bottom",
     "ContentPadding_Left": "Left",
-    "ContentPadding_Description": "Space between the visual's edge and its content, in px (0 to 64). Unset sides keep the built-in spacing; a Left or Right value replaces Side Padding on that side."
+    "ContentPadding_Description": "Space between the visual's edge and its content, in px (0 to 64). Unset sides keep the built-in spacing; a Left or Right value replaces Side Padding on that side.",
+    "Cycle_LegendAPart": "Line: {0} to {1} · dashed: panel mean · figure: each panel's latest",
+    "Cycle_LegendAPartShort": "Line · dashed: panel mean · figure: latest",
+    "Cycle_LegendAPartNoMean": "Line: {0} to {1} · figure: each panel's latest",
+    "Cycle_LegendAPartNoMeanShort": "Line · figure: latest",
+    "Cycle_HeadLatest": "Latest",
+    "Cycle_PagePrev": "Previous page",
+    "Cycle_PageNext": "Next page",
+    "Cycle_Tip_Key": "Key"
 }
