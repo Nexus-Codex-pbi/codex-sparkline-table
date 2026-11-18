@@ -1900,6 +1900,11 @@ def re3(rig):
                 last = max(d for d in OWNER_DAYS if WD[d.weekday()] == x['label'])
                 check(x['figure'] == f'{sales(last):,}', f'{major}/{shape} {x["label"]}: figure {x["figure"]!r} want {sales(last):,} ({last})')
             shapes[(major, shape)] = ps
+    # Table rows, date-major (the re-bound shape): one joined line per row too
+    p = rig.mount(owner_fixture(major='date'), obj('tableRows'), vp=(900, 520), tz='Australia/Adelaide')
+    healthy(p)
+    rl = rig.page.evaluate("""() => Array.from(document.querySelectorAll('.st-cycle-row')).map(r => ({ paths: Array.from(r.querySelectorAll('.st-cycle-line')).map(l => l.getAttribute('d')), dots: r.querySelectorAll('.st-cycle-isolated').length }))""")
+    check(len(rl) == 7 and all(len(x['paths']) == 1 and x['paths'][0].count('L') >= 11 and x['dots'] == 0 for x in rl), f'Table rows date-major: {[(len(x["paths"]), x["paths"][0].count("L") if x["paths"] else 0, x["dots"]) for x in rl]}')
     first = shapes[('weekday', 'isolocal')]
     check(all(v == first for v in shapes.values()), 'the same data in another row order or date shape draws different lines')
     # monthly buckets delivered date-major, the model sorting weekdays Sunday first: the order is read off the rows

@@ -86,7 +86,7 @@ mutate gap-as-zero src/cycle.ts 'if (!c) { cells.push({ value: null, count: 0, s
 # 3. a point selects its row only, not the composite row x bucket identity
 mutate row-only-point src/visual.ts 'if (mark.kind === "point") builder.withCategory(bucketColumn, r);' 'if (mark.kind === "point" && bucketColumn === null) builder.withCategory(bucketColumn, r);' B13,B14
 # 4. a panel selects only its first member (the fallback the plan forbids)
-mutate first-member src/visual.ts 'const rows = mark.kind === "panel" ? panel.rows : panel.cells[mark.bucket].sources;' 'const rows = mark.kind === "panel" ? panel.rows.slice(0, 1) : panel.cells[mark.bucket].sources;' B13,S28
+mutate first-member src/visual.ts 'const rows = mark.kind === "panel" ? panel.rows' 'const rows = mark.kind === "panel" ? panel.rows.slice(0, 1)' B13,S28
 # 5. C counts a period with a missing category as complete (denominator over the categories present)
 mutate incomplete-period-shared src/cycle.ts 'if (v === null) { complete = false; break; }' 'if (v === null) { continue; }' S30
 # 6. exactly 30,000 rows is refused instead of drawn as unverified
@@ -104,7 +104,8 @@ mutate escape-keeps-selection src/visual.ts 'this.selectionManager.clear().then(
 # 12. high contrast leaks a non-host grey into the muted ink
 mutate hc-grey src/visual.ts '? { hc, surface, text: fg, muted: fg, mean: fg, track: surface, up: fg, down: fg }' '? { hc, surface, text: fg, muted: "#888888", mean: fg, track: surface, up: fg, down: fg }' B16
 # 13. Cycle dispatch dropped: Cycle mode falls through to the Table and its Measure guard
-mutate no-dispatch src/visual.ts 'if (cycleSettings.mode === "cycle") {' 'if (cycleSettings.mode === "never") {' B04,S32
+#     (Desktop fix round 1: the old replacement compared mode with "never", a type error the per-mutant tsc now rejects)
+mutate no-dispatch src/visual.ts 'if (cycleSettings.mode === "cycle") {' 'if (cycleSettings.mode === "cycle" && cycleSettings.mode.length < 0) {' B04,S32
 
 # 14. numeric labels sort as text ("10" before "9")
 mutate numeric-as-text src/cycle.ts 'if (a.num !== null && b.num !== null && a.num !== b.num && Number.isFinite(a.num) && Number.isFinite(b.num)) return a.num - b.num;' 'if (a.num === -0.5 && b.num === -0.5) return 0;' RD2
@@ -134,8 +135,10 @@ mutate iso-not-normalised src/cycle.ts $'if (/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2
 mutate date-utc-day src/cycle.ts 'case "d": out += n === 1 ? String(d.getDate()) : n === 2 ? pad(d.getDate(), 2)' 'case "d": out += n === 1 ? String(d.getUTCDate()) : n === 2 ? pad(d.getUTCDate(), 2)' RE1
 # 25. item 2: daily buckets are not folded into calendar months (every day its own period: "No complete period")
 mutate no-month-periods src/cycle.ts 'const byMonth = chronological && new Set(months).size < orderedBuckets.length;' 'const byMonth = false;' RE2
-# 26. item 3: partitioned panels draw their readings unjoined (dots)
-mutate partitioned-dots src/cycleRenderers.ts 'drawSeries(gg, values, xOf, yOf, line, 1.6, model.partitioned);' 'drawSeries(gg, values, xOf, yOf, line, 1.6);' RE3
+# 26. item 3: partitioned Weekday panels draw their readings unjoined (dots)
+mutate partitioned-dots src/cycleRenderers.ts 'drawSeries(b.g, values, xOf, yOf, line, 1.8, model.partitioned);' 'drawSeries(b.g, values, xOf, yOf, line, 1.8);' RE3
+# 26b. item 3: partitioned Table rows draw their readings unjoined (dots)
+mutate partitioned-dots-rows src/cycleRenderers.ts 'drawSeries(gg, values, xOf, yOf, line, 1.6, model.partitioned);' 'drawSeries(gg, values, xOf, yOf, line, 1.6);' RE3
 # 27. item 3: weekday names lose their calendar fallback ("Wed..Tue" after re-binding)
 mutate no-calendar-order src/cycle.ts 'if (ranks.every(r => r !== null) && new Set(ranks).size === ranks.length) {' 'if (ranks.length < 0) {' RE3
 # 28. item 3: a partitioned panel's Latest is the last bucket overall (empty for six of seven weekdays)
