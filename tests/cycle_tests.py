@@ -354,7 +354,9 @@ class Rig:
     def model(self):
         return self.page.evaluate('ST.instances.host.visual.getFormattingModel()')
 
-    def serialize(self):
+    def serialize(self, legacy=False):
+        if legacy:
+            return self.page.evaluate('t => stLegacyView(t)', render.dom_transforms())['dom']
         return self.page.evaluate('stSerialize()')
 
     def close(self):
@@ -395,10 +397,19 @@ def baseline_same(rig, fixture_name, theme, vp, overlay):
     fixture = render.load_fixtures()[fixture_name]
     name = f'{fixture_name}__{theme}__{vp}'
     out = render.OUT_ROOT / 'cycle-tests'
-    r = render.render_case(rig.browser, rig.bundle, name, fixture, theme, vp, overlay, out, png=False, dom_out=True)
+    # Desktop fix round 2: compared through the registered-delta legacy view (tests/registered_deltas.json); only
+    # the groups scoped to every Table render may fire here (a listed group firing would be unregistered)
+    r = render.render_case(rig.browser, rig.bundle, name, fixture, theme, vp, overlay, out, png=False, dom_out=True,
+                           legacy=render.dom_transforms())
     base = (HERE / 'baselines' / 'dom' / f'{name}.txt').read_text()
     now = (out / 'dom' / f'{name}.txt').read_text()
-    return now == base, r
+    return now == base and not unregistered_fired(r.get('fired') or {}, name), r
+
+
+def unregistered_fired(fired, case_name):
+    reg = json.loads((HERE / 'registered_deltas.json').read_text())
+    return [g['name'] for g in reg['groups'] if g.get('kind') == 'dom' and fired.get(g['transform'])
+            and g['scope'] == 'listed' and case_name not in g['cases']]
 
 
 def style_sets(dom):
@@ -450,7 +461,7 @@ def b02(rig):
     p = rig.update(objects=render.deep_merge(fixture.get('objects', {}), {'cycleSettings': {'mode': 'table'}}))
     healthy(p, drawn=False)
     check(p['roots'] == 0 and p['tables'] >= 1, f"after switch: {p['roots']} Cycle roots, {p['tables']} tables")
-    now = rig.serialize()
+    now = rig.serialize(legacy=True)
     base = (HERE / 'baselines' / 'dom' / 'single__light__narrow.txt').read_text()
     # inline declarations Cycle set first keep their slot when the Table sets them again: same set, other
     # order (a known limit). Everything else, every declaration value included, must match byte for byte.
