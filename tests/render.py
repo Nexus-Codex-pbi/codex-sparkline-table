@@ -22,7 +22,9 @@ HERE = Path(__file__).resolve().parent
 OUT_ROOT = Path(os.environ.get('ST_OUT', '/tmp/st-cycle-harness'))
 CHROME = os.environ.get('ST_CHROME', '/usr/bin/google-chrome')
 
-VIEWPORTS = {'narrow': (360, 520), 'wide': (1024, 560)}
+VIEWPORTS = {'narrow': (360, 520), 'wide': (1024, 560),
+             # Desktop fix round 2 legacy parity: the owner's default tile and full page
+             'tile': (552, 233), 'page': (1280, 720)}
 THEMES = {
     'light': {'pageBackground': '#ffffff'},
     'dark': {'pageBackground': '#07071a'},
@@ -52,14 +54,22 @@ def baseline_fixtures():
     return list(load_fixtures().keys())
 
 
-def case_matrix(fixtures):
+def case_matrix(fixtures, sizes=('narrow', 'wide'), hc=True):
     cases = []
     for fx in fixtures:
         for theme in ('light', 'dark'):
-            for vp in ('narrow', 'wide'):
+            for vp in sizes:
                 cases.append((f'{fx}__{theme}__{vp}', fx, theme, vp))
-        cases.append((f'{fx}__hc__wide', fx, 'hc', 'wide'))
+        if hc:
+            cases.append((f'{fx}__hc__wide', fx, 'hc', 'wide'))
     return cases
+
+
+def dom_transforms():
+    """The registered DOM deltas' inverse transforms (tests/registered_deltas.json), for stLegacyView."""
+    reg = json.loads((HERE / 'registered_deltas.json').read_text())
+    return [{'id': g['transform'], **({'text': g['text']} if 'text' in g else {})}
+            for g in reg['groups'] if g.get('kind') == 'dom']
 
 
 def sha(data):
@@ -92,14 +102,28 @@ def config_for(fixture, theme, vp, overlay, extra=None):
     return config
 
 
-def render_case(browser, bundle, name, fixture, theme, vp, overlay, out_dir, png=True, dom_out=True, extra=None):
+def render_case(browser, bundle, name, fixture, theme, vp, overlay, out_dir, png=True, dom_out=True, extra=None, legacy=None):
     config = config_for(fixture, theme, vp, overlay, extra)
     context, page, errors = make_page(browser, config['width'], config['height'], bundle)
     result = {'case': name, 'pageErrors': errors}
     try:
         page.evaluate('c => ST.mountVisual(c)', config)
         page.evaluate('ST.settle()')
-        dom = page.evaluate('stSerialize()')
+        if legacy is not None:
+            view = page.evaluate('t => stLegacyView(t)', legacy)
+            dom, result['fired'] = view['dom'], view['fired']
+            result['rawDomSha256'] = sha(page.evaluate('stSerialize()').encode())
+            # where a legacy-view case may differ in PIXELS (D1): the strip right of the body box (main let a
+            # wide table run through the right padding to the card edge) and below the body box (main let a
+            # part row run to the card's bottom edge)
+            result['bodyBox'] = page.evaluate('''() => { const b = document.querySelector('.st-table-body');
+                if (!b) return null; const r = b.getBoundingClientRect();
+                const h = document.querySelector('.st-table-head'); const hb = h ? h.getBoundingClientRect().bottom : null;
+                const tl = document.querySelector('.codex-card-signature-tl'); const acc = tl ? tl.getBoundingClientRect() : null;
+                return {headBottom: hb, accentRight: acc ? acc.right + 16 : null, right: r.right, bottom: r.bottom, hOverflow: b.scrollWidth > b.clientWidth + 0.5,
+                        vOverflow: b.scrollHeight > b.clientHeight + 0.5}; }''')
+        else:
+            dom = page.evaluate('stSerialize()')
         receipts = page.evaluate('({failed: ST.instances.host.receipts.failed, started: ST.instances.host.receipts.started, finished: ST.instances.host.receipts.finished})')
         result.update({'renderingFailed': len(receipts['failed']), 'failedDetail': receipts['failed'], 'started': receipts['started'], 'finished': receipts['finished']})
         if dom_out:
@@ -127,6 +151,9 @@ def main():
     ap.add_argument('--bundle', default='')
     ap.add_argument('--no-png', action='store_true')
     ap.add_argument('--no-dom', action='store_true')
+    ap.add_argument('--legacy-view', action='store_true', help='serialise through the registered inverse transforms')
+    ap.add_argument('--sizes', default='narrow,wide')
+    ap.add_argument('--no-hc', action='store_true')
     args = ap.parse_args()
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -134,7 +161,8 @@ def main():
     fixtures = load_fixtures()
     names = args.fixtures.split(',') if args.fixtures else list(fixtures.keys())
     filters = [c for c in args.cases.split(',') if c]
-    cases = [c for c in case_matrix(names) if not filters or any(f in c[0] for f in filters)]
+    cases = [c for c in case_matrix(names, tuple(args.sizes.split(',')), not args.no_hc) if not filters or any(f in c[0] for f in filters)]
+    legacy = dom_transforms() if args.legacy_view else None
     bundle = Path(args.bundle) if args.bundle else OUT_ROOT / 'bundle' / 'visual.js'
     if not bundle.exists():
         sys.exit(f'missing bundle {bundle}: run node tests/build.cjs first')
@@ -142,7 +170,7 @@ def main():
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=CHROME, headless=True, args=['--no-sandbox'])
         for name, fx, theme, vp in cases:
-            results.append(render_case(browser, bundle, name, fixtures[fx], theme, vp, overlay, out_dir, not args.no_png, not args.no_dom))
+            results.append(render_case(browser, bundle, name, fixtures[fx], theme, vp, overlay, out_dir, not args.no_png, not args.no_dom, legacy=legacy))
         browser.close()
     (out_dir / 'results.json').write_text(json.dumps(results, indent=1))
     bad = [r for r in results if r.get('exception') or r.get('pageErrors') or r.get('renderingFailed')]

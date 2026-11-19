@@ -1,0 +1,159 @@
+{
+ "about": "Table-mode changes from the certified main (65abcf8) that the owner approved on 2026-11-19 (Desktop fix round 2: bugs inherited from the certified build are fixed, each as a named, narrow delta). tests/legacy_parity.py and tests/control.sh compare a head render with main's DOM through the legacy view (tests/normalize.js stLegacyView): each DOM group names ONE inverse transform that undoes exactly its change, and the cases it may fire in. A difference left after the registered transforms is UNEXPLAINED; a transform that fires in a case outside its scope is UNREGISTERED; a group that fires in none of the cases it lists is STALE. Groups of kind 'pane' are format-pane changes checked by tests/pane_check.py; groups of kind 'behaviour' change no default render and are checked by their own gates (named in 'gate').",
+ "groups": [
+  {
+   "name": "D1-only-the-table-body-scrolls",
+   "kind": "dom",
+   "transform": "grid-split",
+   "scope": "every-table-render",
+   "customer": "The table no longer scrolls as a whole. The title and the column headers stay in place; only the rows scroll, inside the card's padding and border, and the headers follow a sideways scroll. In a card too small for the headers plus one whole row, the title is hidden first, then the headers, and nothing is drawn rather than a part row.",
+   "reason": "Desktop findings 1-4, 9, 10 (owner rule: root and ancestors never scroll). The single grid table is split into a header table (div.st-table-head, clipped, tracking the body's scrollLeft) and a body table (div.st-table-body, the one scroller) inside div.st-grid, which now carries role=grid and the aria-label / aria-multiselectable the table carried; the tables become role=presentation, rows role=row, header cells role=columnheader. The transform moves the thead back into the body table and restores the attributes."
+  },
+  {
+   "name": "D2-resize-handle-tooltip-removed",
+   "kind": "dom",
+   "transform": "handle-title",
+   "scope": "every-table-render",
+   "customer": "The column resize handles no longer show a browser tooltip (it drew outside the card). Their accessible names are unchanged.",
+   "reason": "Desktop minor list: the native title tooltip on the Δ column's handle drew outside the card while tabbing. The title attribute is dropped; aria-label (same text) stays. The transform restores title from aria-label."
+  },
+  {
+   "name": "D3-title-tooltip-when-cut",
+   "kind": "dom",
+   "transform": "title-tooltip",
+   "scope": "listed",
+   "cases": [],
+   "customer": "A visual title longer than the card is one line ending in an ellipsis, with the full title as its tooltip, instead of wrapping and being cut.",
+   "reason": "Desktop findings 1, 2, 10 ('CODE / SPARI'). The title is nowrap + ellipsis in the stylesheet; a title attribute is added only when the text is cut. No legacy case shows a title, so the case list is empty and the group is checked by the Desktop reproduction and the scrollbar gate instead."
+  },
+  {
+   "name": "D4-no-rows-message",
+   "kind": "dom",
+   "transform": "no-rows-message",
+   "scope": "listed",
+   "cases": [
+    "empty-rows__light__narrow",
+    "empty-rows__light__wide",
+    "empty-rows__dark__narrow",
+    "empty-rows__dark__wide",
+    "empty-rows__hc__wide",
+    "empty-rows__light__tile",
+    "empty-rows__light__page",
+    "empty-rows__dark__tile",
+    "empty-rows__dark__page"
+   ],
+   "customer": "When the report's filters leave no rows, the table says 'No data for the current filters' under its headers.",
+   "reason": "Desktop finding 14: main drew the headers and nothing else."
+  },
+  {
+   "name": "D5-missing-fields-message",
+   "kind": "dom",
+   "transform": "missing-fields-message",
+   "scope": "listed",
+   "text": {
+    "Drop a Sparkline Category": "Requires Row Category, Sparkline Category, and at least one Measure"
+   },
+   "cases": [
+    "no-bucket__light__narrow",
+    "no-bucket__light__wide",
+    "no-bucket__dark__narrow",
+    "no-bucket__dark__wide",
+    "no-bucket__hc__wide",
+    "no-bucket__light__tile",
+    "no-bucket__light__page",
+    "no-bucket__dark__tile",
+    "no-bucket__dark__page"
+   ],
+   "customer": "The setup message names only the fields still missing (for example 'Drop a Sparkline Category and Measures' when only the Row Category is bound).",
+   "reason": "Desktop finding 13. With nothing bound (no DataView) the full prompt is unchanged."
+  },
+  {
+   "name": "P1-header-colours-no-fx",
+   "kind": "pane",
+   "customer": "Header Background and Header Text Color no longer offer conditional formatting (fx). The header is one row, so a rule had nothing to vary by and was ignored; a chosen colour is unchanged.",
+   "reason": "Desktop findings 5, 6 fx audit: a picker that cannot vary per row must not offer fx. instanceKind ConstantOrRule is removed from both slices.",
+   "uids": [
+    "tableSettings-headerBackground",
+    "tableSettings-headerTextColor"
+   ],
+   "path": [
+    "control",
+    "properties",
+    "descriptor",
+    "instanceKind"
+   ],
+   "expect": {
+    "absent": true
+   }
+  },
+  {
+   "name": "P2-row-colours-fx-honoured",
+   "kind": "pane",
+   "customer": "Row Background and Text Color conditional formatting (fx) now colours each row by its rule; a chosen colour still applies to every row.",
+   "reason": "Desktop findings 5, 6. The slices gain the wildcard selector (InstancesAndTotals) with altConstantSelector undefined, as Sparkline Color has; the descriptor's selector is the only pane change. In the three fixtures that draw a setup message (cycle-shape, no-bucket, no-data-view) update() returns before the fx wiring, exactly as it always has for Sparkline Color, so there the field equals main (equalsMainIn).",
+   "uids": [
+    "tableSettings-rowColor",
+    "tableSettings-textColor"
+   ],
+   "path": [
+    "control",
+    "properties",
+    "descriptor",
+    "selector"
+   ],
+   "expect": {
+    "equals": {
+     "data": [
+      {
+       "dataViewWildcard": {
+        "matchingOption": 0
+       }
+      }
+     ]
+    }
+   },
+   "equalsMainIn": [
+    "cycle-shape",
+    "no-bucket",
+    "no-data-view"
+   ]
+  },
+  {
+   "name": "P3-header-font-label",
+   "kind": "pane",
+   "customer": "The Table card's 'Font' control is now labelled 'Header font', which is what it styles.",
+   "reason": "Desktop minor list: B/I/U applied to the header only. Applying it to the rows would make every row bold by default (the header's bold defaults on), so the label is corrected instead.",
+   "uids": [
+    "tableSettings-headerFont"
+   ],
+   "path": [
+    "displayName"
+   ],
+   "expect": {
+    "equals": "Header font"
+   }
+  },
+  {
+   "name": "P4-sort-index-description",
+   "kind": "pane",
+   "customer": "Sort Column Index now explains what each number means, and the index after the last text column sorts by Δ.",
+   "reason": "Desktop finding 7. The description text changes (no type change); the Δ index is new (N+2+T). An index naming no column keeps the data order, as before.",
+   "uids": [
+    "sortSettings-sortColumn"
+   ],
+   "path": [
+    "description"
+   ],
+   "expect": {
+    "contains": "then Δ"
+   }
+  },
+  {
+   "name": "B1-row-selects-its-whole-category",
+   "kind": "behaviour",
+   "gate": "tests/desktop2_tests.py (S01-S05)",
+   "customer": "Clicking a row now cross-filters the report to that whole row (every period of the sparkline), not only its first period. Ctrl+click, Enter and the selected-row outline use the whole row; rows outside the selection dim while anything is selected.",
+   "reason": "Desktop finding 12 (and the minor list's dimming). The right-click menu still receives one identity because ISelectionManager.showContextMenu takes a single ISelectionId (powerbi-visuals-api 5.11)."
+  }
+ ]
+}

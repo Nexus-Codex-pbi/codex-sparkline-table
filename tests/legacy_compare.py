@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Compare a legacy-view render run (tests/render.py --legacy-view) with a reference DOM set, under the
+registered deltas (tests/registered_deltas.json). Desktop fix round 2.
+
+  python3 tests/legacy_compare.py REF_DIR RUN_DIR LABEL [--png]
+
+REF_DIR holds dom/<case>.txt (tests/baselines, or a main render); RUN_DIR holds the head run's dom/, png/ and
+results.json (with the per-case 'fired' counts stLegacyView recorded). Verdict per case:
+  identical    the legacy view equals the reference line for line
+  UNEXPLAINED  it does not: a change no registered transform undoes
+  UNREGISTERED a transform fired in a case outside its group's scope
+Per group: STALE when it fired in none of its listed cases that this run rendered (or, for the
+every-table-render scope, in no case at all).
+Prints "LEGACY <label>: N/M identical through the legacy view (raw identical R); U unexplained; G unregistered;
+S stale; F render findings; png identical P/M" and exits 1 on any unexplained, unregistered, stale or finding.
+"""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageChops
+
+HERE = Path(__file__).resolve().parent
+
+
+def main():
+    ref, run, label = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+    png = '--png' in sys.argv
+    reg = json.loads((HERE / 'registered_deltas.json').read_text())
+    groups = [g for g in reg['groups'] if g.get('kind') == 'dom']
+    results = {r['case']: r for r in json.loads((run / 'results.json').read_text())}
+    names = sorted(results)
+    identical, raw_identical, png_same, png_clipped, png_unexplained = 0, 0, 0, 0, []
+    png_join, png_message = 0, 0
+    unexplained, unregistered, findings = [], [], []
+    fired_in = {g['name']: [] for g in groups}
+    for n in names:
+        r = results[n]
+        if r.get('exception') or r.get('pageErrors') or r.get('renderingFailed') or not r.get('started') or r.get('finished') != r.get('started'):
+            findings.append(n)
+        a, b = ref / 'dom' / f'{n}.txt', run / 'dom' / f'{n}.txt'
+        if not a.exists():
+            findings.append(f'{n} (no reference)')
+            continue
+        if b.exists() and a.read_bytes() == b.read_bytes():
+            identical += 1
+        else:
+            unexplained.append(n)
+        fired = r.get('fired') or {}
+        if r.get('rawDomSha256') == hashlib.sha256(a.read_bytes()).hexdigest():
+            raw_identical += 1
+        for g in groups:
+            if fired.get(g['transform']):
+                fired_in[g['name']].append(n)
+                if g['scope'] == 'listed' and n not in g['cases']:
+                    unregistered.append(f'{n} ({g["name"]})')
+        if png:
+            pa, pb = ref / 'png' / f'{n}.png', run / 'png' / f'{n}.png'
+            if pa.exists() and pb.exists() and pa.read_bytes() == pb.read_bytes():
+                png_same += 1
+            else:
+                # D1's only pixel change: main let a wide table run through the right padding to the card edge and
+                # a part row run to the card's bottom edge; the body box now clips both. Pixels may differ ONLY
+                # right of the body box when it overflows sideways, or below it when it overflows downward.
+                box = r.get('bodyBox')
+                d = ImageChops.difference(Image.open(pa).convert('RGB'), Image.open(pb).convert('RGB')) if pa.exists() and pb.exists() else None
+                ok = False
+                message_groups = [g for g in groups if g['scope'] == 'listed' and fired.get(g['transform']) and n in g['cases']]
+                if message_groups:
+                    # D4 / D5 change the message itself; their DOM is checked line for line above
+                    png_message += 1
+                    continue
+                if d is not None and box:
+                    w, h = d.size
+                    keep = d.crop((0, 0, int(box['right']) if box['hOverflow'] else w, int(box['bottom']) if box['vOverflow'] else h))
+                    # The header's 2 px bottom border, where the top-left corner accent's glow reaches it: in the
+                    # single table that border was painted in the table's background layer, under the accent and its
+                    # glow; it now belongs to the header box, which stacks above them (as the sticky thead's cells
+                    # always did). Allowed only inside the border's two pixel rows and left of the accent's right
+                    # edge plus its 16 px glow reach.
+                    hb, acc = box.get('headBottom'), box.get('accentRight')
+                    join = []
+                    bb = keep.getbbox() or (0, 0, 0, 0)
+                    for y in range(bb[1], bb[3]):
+                        for x in range(bb[0], bb[2]):
+                            px = keep.getpixel((x, y))
+                            if px != (0, 0, 0):
+                                join.append((x, y, max(px)))
+                    ok = all(hb is not None and acc is not None and hb - 2 <= y < hb and x < acc for x, y, _ in join)
+                    if ok and join:
+                        png_join += 1
+                    elif ok:
+                        png_clipped += 1
+                if not ok:
+                    png_unexplained.append(n)
+    stale = []
+    for g in groups:
+        if g['scope'] == 'every-table-render':
+            if not fired_in[g['name']]:
+                stale.append(g['name'])
+        else:
+            listed = [c for c in g['cases'] if c in results]
+            missing = [c for c in listed if c not in fired_in[g['name']]]
+            if missing:
+                stale.append(f'{g["name"]} (did not fire in {missing})')
+    by_group = {k: len(v) for k, v in fired_in.items()}
+    print(f'LEGACY {label}: {identical}/{len(names)} identical through the legacy view (raw identical {raw_identical}); '
+          f'{len(unexplained)} unexplained; {len(unregistered)} unregistered; {len(stale)} stale; {len(findings)} render findings'
+          + (f'; png identical {png_same}/{len(names)}, differing only past the body clip {png_clipped}, only on the header border under the corner accent {png_join}, message cases {png_message}, unexplained {len(png_unexplained)}' if png else '') + f'; transforms fired by group {by_group}')
+    for n in unexplained[:30]:
+        print('  UNEXPLAINED', n)
+    for n in unregistered[:30]:
+        print('  UNREGISTERED', n)
+    for n in png_unexplained[:30]:
+        print('  PNG-UNEXPLAINED', n)
+    for n in stale:
+        print('  STALE', n)
+    for n in findings[:30]:
+        print('  FINDING', n)
+    sys.exit(1 if unexplained or unregistered or stale or findings or png_unexplained else 0)
+
+
+if __name__ == '__main__':
+    main()

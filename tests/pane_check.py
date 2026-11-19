@@ -31,8 +31,23 @@ REPO = HERE.parent
 # (main has none); everything else must still be identical. The number removed is printed, so the filter is never
 # silently idle. PANE_KEEP_ADDED=1 keeps them (sensitivity proof).
 ADDED = [['codexTheme', 'keepReportColours'], ['background', 'show']]
-MODEL_JS = """([added]) => {
+MODEL_JS = """([added, paneDeltas]) => {
   const m = ST.instances.host.visual.getFormattingModel();
+  // Registered pane deltas (tests/registered_deltas.json, kind "pane"; Desktop fix round 2): each names slices by
+  // uid and ONE field path. The field is lifted out of both models before comparing and returned, so the gate can
+  // prove it really differs from main (else STALE) and holds the registered new value.
+  const lifted = {};
+  const findSlice = (x, uid) => { if (Array.isArray(x)) { for (const y of x) { const r = findSlice(y, uid); if (r) return r; } return null; }
+      if (x && typeof x === 'object') { if (x.uid === uid && x.control) return x; for (const k in x) { const r = findSlice(x[k], uid); if (r) return r; } }
+      return null; };
+  for (const g of paneDeltas) for (const uid of g.uids) {
+    const slice = findSlice(m, uid);
+    if (!slice) { lifted[g.name + '|' + uid] = '@@no-slice'; continue; }
+    let o = slice; for (const k of g.path.slice(0, -1)) o = o && o[k];
+    const last = g.path[g.path.length - 1];
+    lifted[g.name + '|' + uid] = o && o[last] !== undefined ? JSON.stringify(o[last]) : '@@absent';
+    if (o) delete o[last];
+  }
   if (!window.PANE_KEEP_CYCLE) m.cards = (m.cards || []).filter(c => c.uid !== 'cycleSettings-card');
   if (!window.PANE_KEEP_PADDING) m.cards = (m.cards || []).filter(c => c.uid !== 'contentPadding-card');
   let removed = 0;
@@ -47,7 +62,7 @@ MODEL_JS = """([added]) => {
         for (const k in x) walk(x[k]); } };
     walk(m);
   }
-  return [JSON.stringify(m), removed];
+  return [JSON.stringify(m), removed, lifted];
 }"""
 BASE_SHA = '65abcf8e34b4f9309a9c1d401f4027fbb2317b70'
 VARIANTS = (('absent', {}), ('table', {'cycleSettings': {'mode': 'table'}}), ('bogus', {'cycleSettings': {'mode': 'bogus'}}))
@@ -76,6 +91,8 @@ def main_bundle():
 
 
 REMOVED = [0]
+PANE_DELTAS = [g for g in json.loads((HERE / 'registered_deltas.json').read_text())['groups'] if g.get('kind') == 'pane']
+LIFTED = {}
 
 
 def models(browser, bundle, fixtures):
@@ -93,7 +110,8 @@ def models(browser, bundle, fixtures):
                     page.evaluate('window.PANE_KEEP_ADDED = true')
                 page.evaluate('c => ST.mountVisual(c)', config)
                 page.evaluate('ST.settle()')
-                out[f'{name}/{variant}'], n = page.evaluate(MODEL_JS, [ADDED])
+                out[f'{name}/{variant}'], n, lifted = page.evaluate(MODEL_JS, [ADDED, PANE_DELTAS])
+                LIFTED.setdefault(str(bundle), {})[f'{name}/{variant}'] = lifted
                 REMOVED[0] += n
             finally:
                 ctx.close()
@@ -110,10 +128,37 @@ def main():
         b = models(browser, render.OUT_ROOT / 'bundle' / 'visual.js', fixtures)
         browser.close()
     diffs = [k for k in a if a[k] != b.get(k)]
+    # registered pane deltas: each must differ from main in every model (else STALE) and hold its registered value
+    la, lb = LIFTED[str(mb)], LIFTED[str(render.OUT_ROOT / 'bundle' / 'visual.js')]
+    stale, wrong = [], []
+    for g in PANE_DELTAS:
+        for uid in g['uids']:
+            key = g['name'] + '|' + uid
+            exempt = set(g.get('equalsMainIn', []))
+            same = [m for m in la if la[m][key] == lb[m][key] and m.split('/')[0] not in exempt]
+            if same:
+                stale.append(f'{key} equals main in {len(same)} models')
+            exp = g['expect']
+            for m in lb:
+                v = lb[m][key]
+                if m.split('/')[0] in exempt:
+                    if v != la[m][key]:
+                        wrong.append(f'{key} in {m}: {v} (registered to equal main here)')
+                    continue
+                ok = (v == '@@absent') if exp.get('absent') else (v != '@@absent' and v != '@@no-slice' and (
+                    json.loads(v) == exp['equals'] if 'equals' in exp else exp['contains'] in json.loads(v)))
+                if not ok:
+                    wrong.append(f'{key} in {m}: {v}')
+    print(f'PANE registered deltas: {len(PANE_DELTAS)} groups, {sum(len(g["uids"]) for g in PANE_DELTAS)} slices lifted per model; '
+          f'{len(stale)} stale; {len(wrong)} not holding the registered value')
+    for x in stale[:10]:
+        print('PANE STALE', x)
+    for x in wrong[:10]:
+        print('PANE WRONG', x)
     print(f'PANE table: {len(a) - len(diffs)}/{len(a)} formatting models identical to main {sha[:7]} (Cycle card excluded: {not os.environ.get("PANE_KEEP_CYCLE")}; Content padding card excluded: {not os.environ.get("PANE_KEEP_PADDING")}; added slots removed: {REMOVED[0]} {[".".join(x) for x in ADDED]})')
     for d in diffs[:10]:
         print('PANE DIFF', d)
-    sys.exit(0 if not diffs else 1)
+    sys.exit(0 if not diffs and not stale and not wrong else 1)
 
 
 if __name__ == '__main__':

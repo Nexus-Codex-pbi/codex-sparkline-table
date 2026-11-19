@@ -13,16 +13,20 @@ Matrix: 24 sizes 120x80 .. 1280x720 x quirks and standards page x Content paddin
 three Cycle styles (the owner's 90-day Weekday table, and the 30-panel fixture), plus Table mode ('many', a long
 list, and 'single', a short one).
 
-Table mode (owner decision 2026-11-19: Table keeps scrolling long lists on purpose) is ASSERTED by these rules:
+Table mode (Desktop fix round 2, owner rule 2026-11-19: the root and its ancestors never scroll; the title and
+the header stay put; only the table body scrolls) is ASSERTED by these rules. Every element that scrolls (overflow
+auto/scroll with content past its box, or a visible scrollbar) is NAMED, from <html> down:
+  T0 the scroller is named: the only element allowed to scroll is the table body (.st-table-body); any other
+     scroller (the root .sparkline-table-container, .st-content-viewport, #host or an ancestor) is a ROOT SCROLLER;
   T1 no overflow on #host or any ancestor;
-  T2 the only scrollbars are on the Table's scroller (.st-content-viewport when Content padding is saved, else
-     .sparkline-table-container); a scrollbar on any other element is a defect;
-  T6 (owner decision 2026-11-19: "the scrollbars should be there if the window isn't wide enough to show the
-     details") the scroller shows a horizontal scrollbar exactly when the table's columns are wider than it:
-     a horizontal bar with nothing to scroll is a defect, and so are wide columns with no bar;
-  T3 the scroller scrolls only when its rows exceed it: when it scrolls, nothing (no strut) lies past the last row;
-  T4 scrolled to the end, it ends on a whole row: the last row's bottom is the scroller's visible bottom;
-  T5 the scroller paints inside the card (#host).
+  T2 the only scrollbars are on .st-table-body;
+  T6 the body shows a horizontal scrollbar exactly when the table's columns are wider than it;
+  T3 when the body scrolls, nothing (no strut) lies past the last row;
+  T4 scrolled to the end, it ends on a whole row;
+  T5 the body (and so its scrollbars) paints inside the card's padding and border box;
+  T7 a shown title is one line, and any cut is an ellipsis;
+  T8 at rest no row is cut at the body's visible bottom (text is whole or absent);
+  T9 the header stays put: a vertical body scroll does not move it, and it tracks a horizontal one.
 
   python3 tests/scrollbar_gate.py [--bundle PATH] [--plant] [--quick]
 
@@ -45,6 +49,8 @@ import render  # noqa: E402
 import cycle_tests as ct  # noqa: E402
 from cycle_fixtures import fixtures as cycle_fixtures  # noqa: E402
 
+# Desktop fix round 2: the owner's report sizes, Table only (with and without the visual's 8 px border)
+TABLE_EXTRA = [(90, 60), (110, 420), (552, 233)]
 SIZES = [(120, 80), (150, 100), (200, 150), (240, 160), (280, 180), (300, 200), (320, 240), (360, 300), (400, 300),
          (480, 270), (520, 360), (560, 233), (600, 400), (640, 360), (720, 480), (800, 450), (800, 600), (900, 520),
          (960, 540), (1024, 576), (1024, 768), (1120, 630), (1200, 675), (1280, 720)]
@@ -62,32 +68,88 @@ MEASURE = """() => { const out = { ancestors: [], bars: [] };
     if ((vbar > 0.5 && x.clientWidth > 0) || (hbar > 0.5 && x.clientHeight > 0)) out.bars.push(`${(x.className || x.tagName).toString().split(' ')[0]} v${Math.round(vbar)} h${Math.round(hbar)} ${x.scrollHeight}>${x.clientHeight}`); }
   const strut = document.getElementById('host').scrollHeight - document.getElementById('host').clientHeight;
   out.strut = strut;
-  const sc = document.querySelector('.sparkline-table-container > .st-content-viewport') || document.querySelector('.sparkline-table-container');
-  if (sc && !document.querySelector('.st-cycle-root') && sc.querySelector('tr')) {
-    const rows = sc.querySelectorAll('tr'); const last = rows[rows.length - 1];
+  // every scroller, named, from <html> down to the deepest element of the visual
+  const nameOf = el => el === document.documentElement ? 'html' : el === document.body ? 'body' : el.id ? '#' + el.id
+      : '.' + ((el.className && el.className.baseVal === undefined ? el.className : el.getAttribute('class')) || el.tagName).toString().trim().split(/\s+/)[0];
+  const host = document.getElementById('host');
+  const chain = []; for (let a = host.parentElement; a; a = a.parentElement) chain.push(a);
+  out.scrollers = [];
+  for (const el of [...chain.reverse(), host, ...host.querySelectorAll('*')]) {
+    if (!(el instanceof HTMLElement)) continue;
+    const cs = getComputedStyle(el);
+    const bx = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth), by = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    const isRoot = el === document.documentElement;
+    const vbar = isRoot ? window.innerWidth - el.clientWidth : el.offsetWidth - el.clientWidth - bx;
+    const hbar = isRoot ? window.innerHeight - el.clientHeight : el.offsetHeight - el.clientHeight - by;
+    const scrollY = /(auto|scroll)/.test(cs.overflowY) || isRoot, scrollX = /(auto|scroll)/.test(cs.overflowX) || isRoot;
+    const moves = (scrollY && el.scrollHeight > el.clientHeight + 0.5) || (scrollX && el.scrollWidth > el.clientWidth + 0.5);
+    if (moves || vbar > 0.5 || hbar > 0.5) out.scrollers.push(nameOf(el));
+  }
+  const grid = document.querySelector('.st-grid');
+  const sc = document.querySelector('.st-table-body') || document.querySelector('.sparkline-table-container > .st-content-viewport') || document.querySelector('.sparkline-table-container');
+  if (sc && !document.querySelector('.st-cycle-root') && sc.querySelector('tbody tr') && sc.getClientRects().length) {
+    const rows = sc.querySelectorAll('tbody tr'); const last = rows[rows.length - 1];
     const top = () => sc.getBoundingClientRect().top + sc.clientTop;
     const lastB = last.getBoundingClientRect().bottom - top() + sc.scrollTop;
+    // T8 at rest: a row partly inside the body's visible box
+    let cut = 0;
+    for (const tr of rows) { const r = tr.getBoundingClientRect(); const vt = Math.max(r.top, top()), vb = Math.min(r.bottom, top() + sc.clientHeight);
+      // 1.5 px: the body table's -1 px margin tucks the first row's top border under the header's own bottom border
+      if (vb - vt > 1.5 && vb - vt < r.height - 1.5) cut++; }
+    // T9 the header stays put on a vertical scroll and tracks a horizontal one
+    const th = document.querySelector('thead th'); const thTop0 = th ? th.getBoundingClientRect().top : 0;
+    const headBox = document.querySelector('.st-table-head');
     sc.scrollTop = sc.scrollHeight;
     const endGap = (top() + sc.clientHeight) - last.getBoundingClientRect().bottom;
-    sc.scrollTop = 0;
-    const hr = document.getElementById('host').getBoundingClientRect(), r = sc.getBoundingClientRect();
-    const cls = (sc.className || '').split(' ')[0];
-    out.table = { scroller: cls, sh: sc.scrollHeight, ch: sc.clientHeight, lastB: Math.round(lastB * 10) / 10, endGap: Math.round(endGap * 10) / 10,
-      inside: r.left >= hr.left - 0.5 && r.top >= hr.top - 0.5 && r.right <= hr.right + 0.5 && r.bottom <= hr.bottom + 0.5,
-      sw: sc.scrollWidth, cw: sc.clientWidth,
+    const headMoved = th && getComputedStyle(th).display !== 'none' && (!headBox || getComputedStyle(headBox).display !== 'none')
+        ? Math.abs(th.getBoundingClientRect().top - thTop0) : 0;
+    sc.scrollLeft = sc.scrollWidth;
+    sc.dispatchEvent(new Event('scroll'));  // the browser fires scroll asynchronously; the listener is what is under test
+    // a header stepped down (display none) has no scroll position to track
+    const headShown = !!headBox && headBox.getClientRects().length > 0;
+    const headLag = headShown ? Math.abs(headBox.scrollLeft - sc.scrollLeft) : 0;
+    sc.scrollTop = 0; sc.scrollLeft = 0;
+    if (headBox) headBox.scrollLeft = 0;
+    // T5: inside the card's padding and border (the container's content box), not only inside #host
+    const card = document.querySelector('.sparkline-table-container');
+    const ccs = getComputedStyle(card), cr = card.getBoundingClientRect(), r = sc.getBoundingClientRect();
+    const box = { l: cr.left + parseFloat(ccs.borderLeftWidth) + parseFloat(ccs.paddingLeft), t: cr.top + parseFloat(ccs.borderTopWidth),
+                  r: cr.right - parseFloat(ccs.borderRightWidth) - parseFloat(ccs.paddingRight), b: cr.bottom - parseFloat(ccs.borderBottomWidth) };
+    const cls = nameOf(sc);
+    // T7 the title
+    const title = document.querySelector('.sparkline-table-title');
+    let titleProblem = null;
+    if (title && getComputedStyle(title).display !== 'none') {
+      const tcs = getComputedStyle(title), lh = parseFloat(tcs.fontSize) * 1.6;
+      const textH = title.clientHeight - parseFloat(tcs.paddingTop) - parseFloat(tcs.paddingBottom);
+      if (textH > lh) titleProblem = `wraps to ${Math.round(textH)}px`;
+      else if (title.scrollWidth > title.clientWidth + 0.5 && tcs.textOverflow !== 'ellipsis') titleProblem = 'cut without an ellipsis';
+      else if (title.getBoundingClientRect().bottom > cr.bottom + 0.5) titleProblem = 'below the card';
+    }
+    out.table = { scroller: cls, split: !!grid, sh: sc.scrollHeight, ch: sc.clientHeight, lastB: Math.round(lastB * 10) / 10, endGap: Math.round(endGap * 10) / 10,
+      inside: r.left >= box.l - 0.5 && r.top >= box.t - 0.5 && r.right <= box.r + 0.5 && r.bottom <= box.b + 0.5,
+      sw: sc.scrollWidth, cw: sc.clientWidth, cut, headShown, headMoved: Math.round(headMoved * 10) / 10, headLag, titleProblem,
       hbar: Math.round(sc.offsetHeight - sc.clientHeight - parseFloat(getComputedStyle(sc).borderTopWidth) - parseFloat(getComputedStyle(sc).borderBottomWidth)),
       tableW: Math.round((sc.querySelector('table') || last).getBoundingClientRect().width * 10) / 10,
-      otherBars: out.bars.filter(b => !b.startsWith(cls + ' ')) };
+      otherBars: out.bars.filter(b => !b.startsWith('st-table-body ')) };
+  } else if (!document.querySelector('.st-cycle-root')) {
+    out.table = { stepped: true, otherBars: out.bars, titleProblem: null };
   }
   return out; }"""
 
 
-def objects(kind, style, pad, title):
+def objects(kind, style, pad, title, border=0):
     o = {} if kind == 'table' else ct.obj(style)
+    if border:
+        o['visualBorder'] = {'show': True, 'width': border}
     if pad:
         o['contentPadding'] = {'top': pad, 'right': pad, 'bottom': pad, 'left': pad}
     o['titleSettings'] = {'showTitle': True, 'titleText': 'Codex Sparkline Table'} if title else {'showTitle': False}
     return o
+
+
+def root_scrollers(m):
+    return [x for x in m.get('scrollers', []) if x != '.st-table-body']
 
 
 def table_problems(m):
@@ -95,6 +157,15 @@ def table_problems(m):
     if not t:
         return ['T0 no Table rows measured']
     p = []
+    if root_scrollers(m):
+        p.append(f"T0 root scroller {root_scrollers(m)[:2]}")
+    if t.get('stepped'):
+        # stepped down to nothing (no row fits): nothing may scroll and nothing may show a bar
+        if m['ancestors']:
+            p.append(f"T1 ancestor overflow {m['ancestors'][:1]}")
+        if t['otherBars']:
+            p.append(f"T2 scrollbar {t['otherBars'][:1]}")
+        return p
     if m['ancestors']:
         p.append(f"T1 ancestor overflow {m['ancestors'][:1]}")
     if t['otherBars']:
@@ -109,7 +180,15 @@ def table_problems(m):
     if t['sh'] > t['ch'] and not (-0.5 <= t['endGap'] <= 1):
         p.append(f"T4 scrolled end gap {t['endGap']}px")
     if not t['inside']:
-        p.append('T5 scroller outside the card')
+        p.append('T5 scroller outside the card padding and border')
+    if t['titleProblem']:
+        p.append(f"T7 title {t['titleProblem']}")
+    if t['cut']:
+        p.append(f"T8 {t['cut']} row(s) cut at the body's visible edge")
+    if t['headMoved'] > 0.5:
+        p.append(f"T9 header moved {t['headMoved']}px on a vertical scroll")
+    if t['headLag'] > 0.5:
+        p.append(f"T9 header lags the horizontal scroll by {t['headLag']}px")
     return p
 
 
@@ -123,12 +202,18 @@ def matrix(quick):
             for pad in PADS:
                 for title in (True, False):
                     for style in STYLES:
-                        yield doc, vp, pad, title, 'cycle', style, 'owner', owner
+                        yield doc, vp, pad, title, 'cycle', style, 'owner', owner, 0
                     for tname in ('many', 'single'):
-                        yield doc, vp, pad, title, 'table', '-', tname, legacy[tname]
+                        yield doc, vp, pad, title, 'table', '-', tname, legacy[tname], 0
             # the 30-panel fixture: every style at padding 0, title on
             for style in STYLES:
-                yield doc, vp, 0, True, 'cycle', style, 'many-panels', many_panels
+                yield doc, vp, 0, True, 'cycle', style, 'many-panels', many_panels, 0
+        # Desktop fix round 2: the owner's report sizes, Table only, title on, padding 0 and 32, border 0 and 8
+        for vp in TABLE_EXTRA + ([(120, 80), (300, 200)] if quick else []):
+            for pad in (0, 32):
+                for border in (0, 8):
+                    for tname in ('many', 'single'):
+                        yield doc, vp, pad, True, 'table', '-', tname, legacy[tname], border
 
 
 def mount(browser, bundle, doc, vp, fixture, objs, tz='Australia/Adelaide'):
@@ -160,16 +245,24 @@ def plant(browser, bundle):
     # (c) Table mode: a 4 px strut after the last row inside the scroller (T3)
     ctx, page, _ = mount(browser, bundle, 'standards', (1024, 576), render.load_fixtures()['many'], objects('table', '-', 0, True))
     c0 = table_problems(page.evaluate(MEASURE))
-    page.evaluate("() => { const sc = document.querySelector('.sparkline-table-container'); const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('height', '4'); s.setAttribute('width', '1'); s.style.display = 'block'; sc.appendChild(s); }")
+    page.evaluate("() => { const sc = document.querySelector('.st-table-body'); const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('height', '4'); s.setAttribute('width', '1'); s.style.display = 'block'; sc.appendChild(s); }")
     c1 = table_problems(page.evaluate(MEASURE))
     caught['table strut'] = (not c0, any(p.startswith('T3') for p in c1), c1[:2])
     ctx.close()
     # (d) Table mode: a horizontal scrollbar on the scroller while the columns fit (T6)
     ctx, page, _ = mount(browser, bundle, 'standards', (1024, 576), render.load_fixtures()['many'], objects('table', '-', 0, True))
     d0 = table_problems(page.evaluate(MEASURE))
-    page.evaluate("() => { const sc = document.querySelector('.sparkline-table-container'); const x = document.createElement('div'); x.style.width = '3000px'; x.style.height = '1px'; sc.appendChild(x); }")
+    page.evaluate("() => { const sc = document.querySelector('.st-table-body'); const x = document.createElement('div'); x.style.width = '3000px'; x.style.height = '1px'; sc.appendChild(x); }")
     d1 = table_problems(page.evaluate(MEASURE))
     caught['table horizontal bar'] = (not d0, any(p.startswith('T6') for p in d1), d1[:2])
+    ctx.close()
+    # (e) Desktop fix round 2 control: the ROOT made the scroller again (62d67bc's overflow:auto on the container,
+    # with the body box no longer clipping), which the T0 rule must name
+    ctx, page, _ = mount(browser, bundle, 'standards', (300, 200), render.load_fixtures()['many'], objects('table', '-', 0, True))
+    e0 = table_problems(page.evaluate(MEASURE))
+    page.evaluate("() => { const c = document.querySelector('.sparkline-table-container'); c.style.overflow = 'auto'; c.style.display = 'block'; const g = document.querySelector('.st-grid'); g.style.display = 'block'; const b = document.querySelector('.st-table-body'); b.style.overflow = 'visible'; b.style.height = 'auto'; }")
+    e1 = table_problems(page.evaluate(MEASURE))
+    caught['root overflow'] = (not e0, any(p.startswith('T0 root scroller') for p in e1), e1[:2])
     ctx.close()
     return caught
 
@@ -180,6 +273,7 @@ def main():
     ap.add_argument('--plant', action='store_true')
     ap.add_argument('--quick', action='store_true')
     ap.add_argument('--json', default=None)
+    ap.add_argument('--table-only', action='store_true', help='skip the Cycle renders (a diagnostic run, never the gate verdict)')
     args = ap.parse_args()
     bundle = Path(args.bundle)
     t0 = time.time()
@@ -197,12 +291,15 @@ def main():
         if bar <= 0:
             print('GATE ERROR: scrollbars are hidden')
             sys.exit(3)
-        for doc, vp, pad, title, kind, style, fname, fixture in matrix(args.quick):
-            ctx, page, errors = mount(browser, bundle, doc, vp, fixture, objects(kind, style, pad, title))
+        for doc, vp, pad, title, kind, style, fname, fixture, border in matrix(args.quick):
+            if args.table_only and kind != 'table':
+                continue
+            ctx, page, errors = mount(browser, bundle, doc, vp, fixture, objects(kind, style, pad, title, border))
             m = page.evaluate(MEASURE)
             ctx.close()
             bad = bool(m['ancestors'] or m['bars'] or errors)
-            row = {'doc': doc, 'vp': vp, 'pad': pad, 'title': title, 'kind': kind, 'style': style, 'fixture': fname,
+            row = {'doc': doc, 'vp': vp, 'pad': pad, 'title': title, 'kind': kind, 'style': style, 'fixture': fname, 'border': border,
+                   'scrollers': m.get('scrollers', []),
                    'ancestors': m['ancestors'], 'bars': m['bars'], 'strut': m['strut'], 'errors': errors}
             rows.append(row)
             if kind == 'table':
@@ -223,8 +320,11 @@ def main():
     if failures:
         print(f'  failures by style: {by_style}')
     tbad = [r for r in table if r['problems']]
-    print(f'TABLE renders (asserted, T1-T6): {len(table)}; clean {len(table) - len(tbad)}; failing {len(tbad)}')
-    print(f"  TABLE with a vertical bar {sum(1 for r in table if r['table'] and r['table']['sh'] > r['table']['ch'])}; with a horizontal bar {sum(1 for r in table if r['table'] and r['table']['hbar'] > 0)}")
+    roots = [r for r in table if root_scrollers(r)]
+    print(f'TABLE renders (asserted, T0-T9): {len(table)}; clean {len(table) - len(tbad)}; failing {len(tbad)}')
+    print(f'TABLE root scrollers (a scroller other than .st-table-body): {len(roots)} renders; named: '
+          f'{sorted({x for r in roots for x in root_scrollers(r)})}')
+    print(f"  TABLE with a vertical bar {sum(1 for r in table if r['table'] and r['table'].get('sh', 0) > r['table'].get('ch', 0))}; with a horizontal bar {sum(1 for r in table if r['table'] and r['table'].get('hbar', 0) > 0)}")
     rules = {}
     for r in tbad:
         for p in r['problems']:
@@ -234,7 +334,7 @@ def main():
         widths = sorted({r['vp'][0] for r in tbad})
         print(f"  failing widths: {widths}; fixtures {sorted({r['fixture'] for r in tbad})}")
     for r in tbad[:12]:
-        print(f"  TFAIL {r['doc']} {r['vp'][0]}x{r['vp'][1]} pad {r['pad']} title {r['title']} {r['fixture']}: {r['problems']}")
+        print(f"  TFAIL {r['doc']} {r['vp'][0]}x{r['vp'][1]} pad {r['pad']} border {r['border']} title {r['title']} {r['fixture']}: {r['problems']}")
     for want in ((400, 300), (300, 200), (200, 150)):
         for doc in ('quirks', 'standards'):
             for r in table:

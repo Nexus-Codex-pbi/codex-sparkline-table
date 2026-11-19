@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # THE CONTROL. Rebuild from the current source, render the legacy Table cases (tests/fixtures.json x
 # light/dark x narrow/wide + high contrast wide) once per variant and diff each against tests/baselines
-# (DOM, and PNG when manifest.json says the PNGs are control).
+# (DOM through the registered-delta legacy view, and PNG under tests/legacy_compare.py's region rules).
 #   absent   no cycleSettings object (every saved report from before Cycle)
 #   table    cycleSettings.mode = "table"
 #   bogus    cycleSettings.mode = "bogus"   (invalid persisted value must fall back to Table)
@@ -29,34 +29,12 @@ for v in "${VARIANTS[@]}"; do
     *) echo "unknown variant $v"; exit 2 ;;
   esac
   rm -rf "$ST_OUT/control-$v"
-  python3 "$HERE/render.py" --out "$ST_OUT/control-$v" --overlay "$overlay" > "$ST_OUT/control-$v.log" 2>&1
-  python3 - "$HERE/baselines" "$ST_OUT/control-$v" "$v" <<'PY' || status=1
-import json, sys
-from pathlib import Path
-base, run, variant = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
-manifest = json.loads((base / 'manifest.json').read_text())
-png_control = manifest.get('pngsAreControl', False)
-names = sorted(p.stem for p in (base / 'dom').glob('*.txt'))
-results = {r['case']: r for r in json.loads((run / 'results.json').read_text())}
-identical, different, findings = 0, [], []
-for n in names:
-    a = (base / 'dom' / f'{n}.txt')
-    b = (run / 'dom' / f'{n}.txt')
-    ok = b.exists() and a.read_bytes() == b.read_bytes()
-    if ok and png_control:
-        pa, pb = base / 'png' / f'{n}.png', run / 'png' / f'{n}.png'
-        ok = pb.exists() and pa.read_bytes() == pb.read_bytes()
-    r = results.get(n, {})
-    if r.get('exception') or r.get('pageErrors') or r.get('renderingFailed') or r.get('finished') != r.get('started') or not r.get('started'):
-        # one terminal event per started update (main: 2 started / 2 finished, the licence replay)
-        findings.append(n)
-    if ok: identical += 1
-    else: different.append(n)
-print(f'CONTROL {variant}: {identical}/{len(names)} identical (png compared: {png_control}; render findings: {len(findings)})')
-for n in different[:20]: print('  DIFFERS', n)
-for n in findings[:20]: print('  FINDING', n)
-sys.exit(0 if not different and not findings else 1)
-PY
+  python3 "$HERE/render.py" --out "$ST_OUT/control-$v" --overlay "$overlay" --legacy-view > "$ST_OUT/control-$v.log" 2>&1
+  # Desktop fix round 2: head is compared with main's baselines through the legacy view, i.e. after the inverse
+  # transforms of the deltas registered in tests/registered_deltas.json (tests/legacy_compare.py: unexplained,
+  # unregistered and stale all fail; PNGs may differ only in the registered regions).
+  python3 "$HERE/legacy_compare.py" "$HERE/baselines" "$ST_OUT/control-$v" "$v" --png > "$ST_OUT/control-$v.cmp" 2>&1 || status=1
+  sed -e "1s/^LEGACY /CONTROL /" "$ST_OUT/control-$v.cmp"
 done
 # Table-mode format pane vs main (default run only; the positive control is about rendering)
 if [ "$#" -eq 0 ]; then python3 "$HERE/pane_check.py" || status=1; fi

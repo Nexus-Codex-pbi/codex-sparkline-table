@@ -11,7 +11,9 @@ Dev-only. Nothing here ships: `tsconfig.json` compiles only `src/visual.ts` and 
   absent, `mode: "table"`, `mode: "bogus"` and `hidden` (Table with every Cycle-only setting saved non-default).
   Every variant must be N/N identical, and `tests/pane_check.py` must find the Table-mode formatting model identical to
   main's with only the new Cycle card removed.
-- The baselines are never re-blessed. If the control moves, the change is wrong.
+- The baselines are never re-blessed. If the control moves, the change is wrong. Since Desktop fix round 2 the
+  head renders are compared through the legacy view (`registered_deltas.json`): every difference must be undone by a
+  registered transform that fired inside its scope.
 
 ## Can it fail?
 
@@ -36,7 +38,11 @@ each change a non-zero number of cases, and a renamed pane slice must make the p
 | `cycle_pure.cjs` | transpiles `src/cycle.ts` to `$ST_OUT/pure` and evaluates JSON calls from stdin |
 | `cycle_reference.py` | independent reference: exact fractions, own typed keys, UTF-16 text order |
 | `cycle_tests.py` | the 65 named Cycle cases (B01-B20, L21-L24, S25-S34, fix round 1 RA1-RA9, RB1-RB7, RC1-RC2, RD2-RD3, fix round 2 RA10-RA11, RB8, RC3, fix round 3 RA12, Desktop fix round 1 RE1-RE6; listed in `docs/test_plan.md`) |
-| `scrollbar_gate.py` | the real-scrollbar gate: Chrome WITHOUT `--hide-scrollbars`; 24 sizes 120x80-1280x720 x quirks/standards x padding 0/16/32 x title on/off x every Cycle style (+ the 30-panel fixture); asserts no overflow on `#host` and its ancestors and no visible scrollbar inside the visual; Table mode asserted by T1-T5 (owner decision 2026-11-19: Table keeps scrolling long lists; only that vertical scroller may scroll, only when rows exceed it, ending on a whole row, inside the card); `--plant` proves it catches a scrolling Cycle box, an inline-svg strut, a Table strut and a Table horizontal bar |
+| `scrollbar_gate.py` | the real-scrollbar gate: Chrome WITHOUT `--hide-scrollbars`; 24 sizes 120x80-1280x720 x quirks/standards x padding 0/16/32 x title on/off x every Cycle style (+ the 30-panel fixture), plus the Desktop round 2 Table sizes 90x60, 110x420, 552x233 x padding 0/32 x border 0/8; NAMES every scroller from `<html>` down; Table asserted by T0-T9 (Desktop fix round 2, owner rule 2026-11-19: the root and ancestors never scroll, only `.st-table-body` scrolls, inside the card padding and border, the title one line with an ellipsis, no row cut at rest, the header put on a vertical scroll and tracking a horizontal one); `--plant` proves it catches a scrolling Cycle box, an inline-svg strut, a Table strut, a Table horizontal bar and a root scroller |
+| `registered_deltas.json` | the Table-mode changes from certified main the owner approved (Desktop fix round 2): DOM groups each name one inverse transform in `normalize.js` `stLegacyView`, pane groups a path and expected value, behaviour groups their gate |
+| `legacy_compare.py` | compares a `render.py --legacy-view` run with a reference DOM set under the registered deltas: unexplained, unregistered (a transform outside its scope) and stale (a group that never fires) all fail; `--png` allows pixel differences only in the registered regions |
+| `legacy_parity.py` | renders main 65abcf8 and the current source at the default tile (552x233) and full page (1280x720), light and dark, and runs `legacy_compare.py` |
+| `desktop2_tests.py` | the 18 Desktop fix round 2 cases: S01-S05 a row selects its whole Row Category (click, Ctrl+click, Enter, context menu, tooltip, outline and dimming), K01-K05 Row Background / Text Color fx per row (plain, forced Dark, Neon, constant fallback), O01-O03 Sort Column Index (Δ, 0-2, out of range), M01-M04 setup and no-rows messages, H01 resize handles without a native tooltip |
 | `cycle_mutations.sh` | 33 one-line defects (32 in source/style, 1 a stale case title; a mutant that fails `tsc` is a HARNESS ERROR); each must make its guarding cases fail with a real assertion (`:: FAIL:`, not `ERROR:`); a missing browser, failed build, unfinished case run, any `ERROR:` line or failing clean pre-run is a HARNESS ERROR (exit 3); tree restored and checked |
 | `padding_tests.py` | the 17 Content padding cases P01-P17 (T1 identity, T2 edges, T3 overflow, T4 right-click, T5 starvation incl. the automatic-value floor P11/P15, T6 clamping, T7 composition, pane, P16 empty/setup states, P17 PA1 strokes vs content) |
 | `padding_mutations.sh` | 12 one-line Content padding defects, same harness-error rules as `cycle_mutations.sh` |
