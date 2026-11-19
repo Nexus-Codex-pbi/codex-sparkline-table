@@ -75,6 +75,36 @@ function lastObserved(values: (number | null)[]): number | null {
     return index < 0 ? null : (values[index] as number);
 }
 
+/** The Δ column's reading (§1/§5): the latest observed point against the mean of the observed points before it,
+ *  relative to the baseline's MAGNITUDE. No baseline, a zero or non-finite one yields ratio null (the em dash). */
+function trendDelta(values: (number | null)[]): { lastIndex: number; last: number | null; baseline: number | null; ratio: number | null } {
+    const lastIndex = lastObservedIndex(values);
+    const last = lastIndex < 0 ? null : (values[lastIndex] as number);
+    const prior = (lastIndex < 0 ? [] : values.slice(0, lastIndex)).filter((v): v is number => v != null);
+    const baseline = prior.length > 0 ? prior.reduce((a, b) => a + b, 0) / prior.length : null;
+    const ratio = (last != null && baseline != null && baseline !== 0 && Number.isFinite(baseline) && Number.isFinite(last))
+        ? (last - baseline) / Math.abs(baseline)
+        : null;
+    return { lastIndex, last, baseline, ratio };
+}
+
+let colourProbe: CanvasRenderingContext2D | null | undefined;
+/** A rule may return a colour NAME ("Blue") or short hex; the row painters composite in #rrggbb, so a CSS colour is
+ *  normalised through the canvas parser. Anything that does not resolve to an opaque colour returns null. */
+function cssColourHex(value: string): string | null {
+    const v = value.trim();
+    if (/^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase();
+    if (colourProbe === undefined) colourProbe = document.createElement("canvas").getContext("2d");
+    if (!colourProbe) return null;
+    colourProbe.fillStyle = "#000000";
+    colourProbe.fillStyle = v;
+    const out = String(colourProbe.fillStyle);
+    if (!/^#[0-9a-f]{6}$/i.test(out)) return null;
+    // an unparseable value leaves the probe at black: accept black only when it was asked for
+    if (out === "#000000") { colourProbe.fillStyle = "#ffffff"; colourProbe.fillStyle = v; if (String(colourProbe.fillStyle) !== "#000000") return null; }
+    return out;
+}
+
 function categoryKey(value: powerbi.PrimitiveValue): string {
     return value instanceof Date ? "date:" + value.getTime() : typeof value + ":" + String(value);
 }
@@ -157,6 +187,10 @@ interface RowData {
     sparkCounts: number[];          // per-bucket count of non-null readings
     sparklineValues: (number | null)[]; // one entry per bucket; null = a genuine GAP
     selectionId: ISelectionId | null;
+    // Desktop fix round 2 (finding 12): the view carries one data row per Row Category x Sparkline Category, and
+    // each data row's identity names BOTH fields, so a table row selects every data row of its Row Category (one
+    // identity per raw index), never only the first period's.
+    selectionIds: ISelectionId[];
     // Raw dataView row index at first encounter of this row's category —
     // used to resolve the Sparkline Colour fx rule against this row's own
     // per-instance object overrides (rowCatColumn.objects[firstRawIndex]).
@@ -181,7 +215,7 @@ export class Visual implements IVisual {
     private hcBackground: string = "#ffffff";
     private contextMenuHandler: (e: MouseEvent) => void;
     private backgroundClickHandler: (e: MouseEvent) => void;
-    private selectionRows: Array<{ element: HTMLTableRowElement; identity: ISelectionId }> = [];
+    private selectionRows: Array<{ element: HTMLTableRowElement; identity: ISelectionId; identities: ISelectionId[] }> = [];
 
     // State for the Sparkline Colour fx wiring (TRANS-04) — per-row object
     // overrides live on the raw DataViewCategoryColumn.objects, indexed by
@@ -263,6 +297,7 @@ export class Visual implements IVisual {
             e.preventDefault();
             if (this.disposed || !this.interactionsAllowed()) return;
             const element = (e.target as Element)?.closest("tbody tr");
+            // showContextMenu takes ONE identity (powerbi-visuals-api 5.11); the row's first data row is passed.
             const identity = this.selectionRows.find(row => row.element === element)?.identity;
             this.selectionManager.showContextMenu(identity ?? {} as powerbi.extensibility.ISelectionId, { x: e.clientX, y: e.clientY });
         };
@@ -357,7 +392,7 @@ export class Visual implements IVisual {
             this.lastDrawnMode = "table";
 
             if (!dataView || !dataView.categorical || !dataView.categorical.categories || !dataView.categorical.values) {
-                this.renderEmpty(this.localizationManager.getDisplayName("Visual_Empty_DropFields") || "Drop a Row Category, Sparkline Category, and Measures");
+                this.renderEmpty(this.missingFieldsText(dataView) ?? (this.localizationManager.getDisplayName("Visual_Empty_DropFields") || "Drop a Row Category, Sparkline Category, and Measures"));
                 this.eventService.renderingFinished(options);
                 return;
             }
@@ -377,7 +412,7 @@ export class Visual implements IVisual {
             }
 
             if (rowCatIndex < 0 || sparklineCatIndex < 0 || valueColumns.length === 0) {
-                this.renderEmpty(this.localizationManager.getDisplayName("Visual_Empty_RequiresFields") || "Requires Row Category, Sparkline Category, and at least one Measure");
+                this.renderEmpty(this.missingFieldsText(dataView) ?? (this.localizationManager.getDisplayName("Visual_Empty_RequiresFields") || "Requires Row Category, Sparkline Category, and at least one Measure"));
                 this.eventService.renderingFinished(options);
                 return;
             }
@@ -526,12 +561,16 @@ export class Visual implements IVisual {
                         sparkCounts: new Array(bucketCount).fill(0),
                         sparklineValues: [],
                         selectionId,
+                        selectionIds: [],
                         firstRawIndex: i
                     });
                     rowOrder.push(rowKey);
                 }
 
                 const row = rowMap.get(rowKey)!;
+                row.selectionIds.push(i === row.firstRawIndex ? row.selectionId : this.host.createSelectionIdBuilder()
+                    .withCategory(rowCatColumn, i)
+                    .createSelectionId());
                 const pos = bucketPos.get(rawBucketKey[i]) ?? -1;
 
                 // Accumulate numeric measures. measureCounts is the row's
@@ -601,6 +640,10 @@ export class Visual implements IVisual {
             const sortCol = Math.max(0, Math.trunc(sortSettings.sortColumn.value || 0));
             const sortDir = (sortSettings.sortDirection.value.value as string) === "desc" ? -1 : 1;
 
+            // Index law (unchanged for 0 .. N+1+T; finding 7 adds the last): 0 Row Category; 1..N the measures;
+            // N+1 the trend's latest reading; N+2 .. N+1+T the text columns; N+2+T the Δ column. Any other
+            // index names no column and keeps the data order (every row ties).
+            const deltaSortIndex = tableMeasures.length + textColCount + 2;
             const sortValue = (row: RowData): string | number | null => {
                 if (sortCol === 0) return row.category.toLowerCase();
                 if (sortCol <= tableMeasures.length) {
@@ -608,6 +651,7 @@ export class Visual implements IVisual {
                     return row.measureCounts[index] > 0 ? row.measureValues[index] : null;
                 }
                 if (sortCol === tableMeasures.length + 1) return lastObserved(row.sparklineValues);
+                if (sortCol === deltaSortIndex) return trendDelta(row.sparklineValues).ratio;
                 return row.textValues[sortCol - tableMeasures.length - 2]?.toLowerCase() ?? null;
             };
             rows.sort((a, b) => {
@@ -658,6 +702,26 @@ export class Visual implements IVisual {
                 { objectName: "tableSettings", propertyName: "measureTextColor" },
                 tblSettings.measureTextColor.value.value
             );
+
+            // ─── fx wiring — Row Background and Text Color (Desktop fix round 2, findings 5 and 6) ──
+            // Both offered fx but were read once, so a rule never reached a row. Same per-row shape as Sparkline
+            // Color above: the wildcard selector lets a rule match each data row (its result arrives in
+            // rowCatColumn.objects[raw index]), altConstantSelector stays undefined so a swatch pick persists
+            // card-level. A per-row object exists only when a rule produced it, so it is painted as the report set
+            // it, under every Codex mode (the forced-mode guards are for untouched and swatch colours).
+            for (const slice of [tblSettings.rowColor, tblSettings.textColor]) {
+                slice.selector = dataViewWildcard.createDataViewWildcardSelector(
+                    dataViewWildcard.DataViewWildcardMatchingOption.InstancesAndTotals
+                );
+                slice.altConstantSelector = undefined;
+            }
+            const rowFxColour = (objects: powerbi.DataViewObjects | undefined, property: "rowColor" | "textColor"): string | null => {
+                const value = (objects as any)?.tableSettings?.[property];
+                if (value === undefined) return null;
+                const hex = new ColorHelper(this.host.colorPalette, { objectName: "tableSettings", propertyName: property },
+                    tblSettings[property].value.value).getColorForMeasure(objects, property);
+                return typeof hex === "string" && hex ? cssColourHex(hex) : null;
+            };
 
             // Theme-source ladder (Neil 2026-07-14 "the colour switch doesn't
             // work"): the VISIBLE surface governs light/dark so changing the
@@ -889,11 +953,26 @@ export class Visual implements IVisual {
                 this.container.style.removeProperty("--codex-resize-hover");
             }
 
-            // Build the table
+            // Build the table. Desktop fix round 2 (findings 1-4, 9, 10; owner rule): the root and its ancestors
+            // never scroll. The title and the header stay put and only the table body scrolls, vertically for rows
+            // and horizontally for columns, so the header is its own table in a clip box that tracks the body's
+            // horizontal position. Both tables share the colgroup widths and the min-width floor, so the columns
+            // line up; the grid role sits on the wrapper that owns both.
+            const grid = document.createElement("div");
+            grid.className = "st-grid";
+            grid.setAttribute("role", "grid");
+            grid.setAttribute("aria-label", rowCategoryName);
+            grid.setAttribute("aria-multiselectable", "true");
+            const headWrap = document.createElement("div");
+            headWrap.className = "st-table-head";
+            const bodyWrap = document.createElement("div");
+            bodyWrap.className = "st-table-body";
+            const headTable = document.createElement("table");
+            headTable.setAttribute("role", "presentation");
+            headTable.style.tableLayout = "fixed";
+            headTable.style.width = "100%";
             const table = document.createElement("table");
-            table.setAttribute("role", "grid");
-            table.setAttribute("aria-label", rowCategoryName);
-            table.setAttribute("aria-multiselectable", "true");
+            table.setAttribute("role", "presentation");
             table.style.tableLayout = "fixed";
             table.style.width = "100%";
 
@@ -926,22 +1005,35 @@ export class Visual implements IVisual {
             } catch { /* bad persisted value — fall back to defaults */ }
 
             const colgroup = document.createElement("colgroup");
+            const headColgroup = document.createElement("colgroup");
             const cols: HTMLElement[] = [];
+            const headCols: HTMLElement[] = [];
             for (let i = 0; i < widths.length; i++) {
                 const col = document.createElement("col");
                 col.style.width = widths[i] + "%";
                 colgroup.appendChild(col);
                 cols.push(col);
+                const headCol = document.createElement("col");
+                headCol.style.width = widths[i] + "%";
+                headColgroup.appendChild(headCol);
+                headCols.push(headCol);
             }
+            const setColWidth = (index: number, width: number) => {
+                cols[index].style.width = width + "%";
+                headCols[index].style.width = width + "%";
+            };
+            headTable.appendChild(headColgroup);
             table.appendChild(colgroup);
 
             // Header
             const thead = document.createElement("thead");
             const headerRow = document.createElement("tr");
+            headerRow.setAttribute("role", "row");
 
             // Build headers with matching alignment classes
             const addTh = (text: string, className: string) => {
                 const th = document.createElement("th");
+                th.setAttribute("role", "columnheader");
                 th.textContent = text;
                 th.title = text;
                 th.className = className;
@@ -1001,7 +1093,7 @@ export class Visual implements IVisual {
             }
             addTh("Δ", "measure-cell");
             thead.appendChild(headerRow);
-            table.appendChild(thead);
+            headTable.appendChild(thead);
 
             // ─── Click-and-drag column resize (Neil 2026-07-15) ─────────────
             // A thin handle on each header cell's right border; dragging trades
@@ -1024,6 +1116,14 @@ export class Visual implements IVisual {
                 table.style.minWidth = Math.ceil(
                     minimumColumnWidths.reduce((sum, minimum) => sum + minimum, 0)
                 ) + "px";
+                headTable.style.minWidth = table.style.minWidth;
+                syncHead();
+            };
+            // The header clip box is exactly as wide as the body's visible width (a vertical scrollbar sits beside
+            // the rows only), so both tables resolve to the same width, and it follows the body's horizontal scroll.
+            const syncHead = () => {
+                headWrap.style.width = bodyWrap.clientWidth + "px";
+                headWrap.scrollLeft = bodyWrap.scrollLeft;
             };
             const persistWidths = () => {
                 const rounded = liveWidths.map(width => Math.round(width * 1000) / 1000);
@@ -1075,7 +1175,6 @@ export class Visual implements IVisual {
                 handle.setAttribute("role", "separator");
                 handle.setAttribute("aria-orientation", "vertical");
                 handle.setAttribute("aria-label", `Move the table's ${side} edge`);
-                handle.title = `Move the table's ${side} edge`;
                 th.appendChild(handle);
                 const nudge = (deltaPx: number) => {
                     // Dragging INWARD grows the inset on that side. Capped at
@@ -1122,7 +1221,6 @@ export class Visual implements IVisual {
                 handle.setAttribute("aria-orientation", "vertical");
                 handle.setAttribute("aria-label", `Resize ${th.textContent}`);
                 handle.setAttribute("aria-valuenow", String(Math.round(liveWidths[i])));
-                handle.title = `Resize ${th.textContent}`;
                 th.appendChild(handle);
                 const setPair = (wA: number, wB: number, deltaPct: number, tableW: number) => {
                     const minA = Math.min((wA + wB) / 2, (minimumColumnWidths[i] ?? 1) / tableW * 100);
@@ -1131,8 +1229,8 @@ export class Visual implements IVisual {
                     const newB = wA + wB - newA;
                     liveWidths[i] = newA;
                     liveWidths[i + 1] = newB;
-                    cols[i].style.width = newA + "%";
-                    cols[i + 1].style.width = newB + "%";
+                    setColWidth(i, newA);
+                    setColWidth(i + 1, newB);
                     handle.setAttribute("aria-valuenow", String(Math.round(newA)));
                     fitTable();
                 };
@@ -1191,19 +1289,24 @@ export class Visual implements IVisual {
                 const row = rows[r];
                 const tr = document.createElement("tr");
                 tr.tabIndex = this.interactionsAllowed() ? 0 : -1;
+                tr.setAttribute("role", "row");
                 tr.setAttribute("aria-selected", "false");
-                if (row.selectionId) this.selectionRows.push({ element: tr, identity: row.selectionId });
+                if (row.selectionId) this.selectionRows.push({ element: tr, identity: row.selectionId, identities: row.selectionIds });
                 tr.style.height = rowHeight + "px";
 
                 // Row background color — per-region transparency (D-05)
                 // applied via toRgba(); high-contrast values are already
                 // resolved above (hcBackground) and left untouched (never
                 // re-wrapped) to preserve the existing HC short-circuit.
-                const rowBaseColor = r % 2 === 1 ? altRowColor : rowColor;
+                // fx (findings 5, 6): a rule result for this row wins over the parity fill and the ink ladder
+                const rowObjects = rowCatColumn.objects?.[row.firstRawIndex];
+                const fxRowFill = this.isHighContrast ? null : rowFxColour(rowObjects, "rowColor");
+                const fxText = this.isHighContrast ? null : rowFxColour(rowObjects, "textColor");
+                const rowBaseColor = fxRowFill ?? (r % 2 === 1 ? altRowColor : rowColor);
                 const rowSurface = this.isHighContrast ? this.hcBackground
                     : compositeOver(rowBaseColor, rowTransparencyPct, visibleBackground);
                 const textColor = this.isHighContrast ? this.hcForeground
-                    : adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk);
+                    : (fxText ?? adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk));
                 const measureTextColor = this.isHighContrast ? this.hcForeground
                     : adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk);
                 tr.style.color = textColor;
@@ -1234,13 +1337,7 @@ export class Visual implements IVisual {
                 // they always agree (§2 "one colour token per visual").
                 const spkVals = row.sparklineValues;
                 const observedCount = spkVals.reduce<number>((n, v) => n + (v != null ? 1 : 0), 0);
-                const lastSpkIdx = lastObservedIndex(spkVals);
-                const lastSpkVal = lastSpkIdx < 0 ? null : (spkVals[lastSpkIdx] as number);
-                const priorSpkVals = (lastSpkIdx < 0 ? [] : spkVals.slice(0, lastSpkIdx))
-                    .filter((v): v is number => v != null);
-                const spkBaseline = priorSpkVals.length > 0
-                    ? priorSpkVals.reduce((a, b) => a + b, 0) / priorSpkVals.length
-                    : null;
+                const { lastIndex: lastSpkIdx, last: lastSpkVal, baseline: spkBaseline, ratio: deltaRatio } = trendDelta(spkVals);
                 // Relative change against the baseline's MAGNITUDE (§5). The
                 // old signed denominator reversed the reading on negative
                 // series: [-30,-20,-10] rises but scored ▼ −60.0%, and
@@ -1248,10 +1345,7 @@ export class Visual implements IVisual {
                 // No baseline, a zero baseline or a non-finite one yields NO
                 // percentage at all — the em dash the cell already uses for
                 // "no value" — never 0%, Infinity, NaN or −100% (§1/§5).
-                const deltaRatio = (lastSpkVal != null && spkBaseline != null
-                    && spkBaseline !== 0 && Number.isFinite(spkBaseline) && Number.isFinite(lastSpkVal))
-                    ? (lastSpkVal - spkBaseline) / Math.abs(spkBaseline)
-                    : null;
+                // (deltaRatio comes from trendDelta, shared with the Δ sort.)
                 // band(1 + r, 1) is band(value, target)'s OWN law re-expressed
                 // on the relative change: for a positive baseline
                 // 1 + (v−t)/t === v/t, so every existing threshold and colour
@@ -1529,7 +1623,7 @@ export class Visual implements IVisual {
                         coordinates: [e.clientX, e.clientY],
                         isTouchEvent: false,
                         dataItems: tooltipItems,
-                        identities: rowRef.selectionId ? [rowRef.selectionId] : []
+                        identities: rowRef.selectionIds
                     });
                 });
                 this.listen(tr, "mouseleave", () => {
@@ -1539,7 +1633,7 @@ export class Visual implements IVisual {
                 // Cross-filtering on click
                 this.listen(tr, "click", (e: MouseEvent) => {
                     if (this.interactionsAllowed() && rowRef.selectionId) {
-                        this.selectionManager.select(rowRef.selectionId, e.ctrlKey || e.metaKey)
+                        this.selectionManager.select(rowRef.selectionIds, e.ctrlKey || e.metaKey)
                             .then(ids => this.applySelection(ids));
                     }
                     e.stopPropagation();
@@ -1548,7 +1642,7 @@ export class Visual implements IVisual {
                     if (!this.interactionsAllowed()) return;
                     if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        if (rowRef.selectionId) this.selectionManager.select(rowRef.selectionId, e.ctrlKey || e.metaKey)
+                        if (rowRef.selectionId) this.selectionManager.select(rowRef.selectionIds, e.ctrlKey || e.metaKey)
                             .then(ids => this.applySelection(ids));
                     } else if (e.key === "Escape") {
                         e.preventDefault();
@@ -1570,14 +1664,28 @@ export class Visual implements IVisual {
             }
 
             table.appendChild(tbody);
-            contentHost.appendChild(table);
+            headWrap.appendChild(headTable);
+            bodyWrap.appendChild(table);
+            grid.appendChild(headWrap);
+            grid.appendChild(bodyWrap);
+            contentHost.appendChild(grid);
+            this.listen(bodyWrap, "scroll", () => { headWrap.scrollLeft = bodyWrap.scrollLeft; });
+            // Finding 14: a filter that leaves no rows says so in the body, under the header it keeps.
+            if (rows.length === 0) {
+                const message = document.createElement("div");
+                message.className = "st-body-message";
+                message.textContent = this.cycleText("Visual_Empty_NoRows", "No data for the current filters");
+                message.style.color = this.isHighContrast ? this.hcForeground
+                    : adaptiveInk(tblSettings.textColor.value.value, "#333333", visibleBackground, codex, keepInks, hostInk);
+                bodyWrap.appendChild(message);
+            }
             this.applySelection();
 
             // Measure rendered typography, including pill padding, before
             // laying out sparks. Narrow reports scroll instead of hiding values.
             const measureContext = document.createElement("canvas").getContext("2d");
             minimumColumnWidths = headerThs.map((_header, index) => {
-                return Math.ceil(Math.max(...Array.from(table.rows).map(tableRow => {
+                return Math.ceil(Math.max(...[...Array.from(headTable.rows), ...Array.from(table.rows)].map(tableRow => {
                     const cell = tableRow.cells[index];
                     if (cell.classList.contains("sparkline-cell") && cell.tagName === "TD") return 120;
                     const textElement = cell.querySelector("span") ?? cell;
@@ -1600,9 +1708,8 @@ export class Visual implements IVisual {
             // widths; down runs after them, once the rows have their final height.
             if (anyExplicit(tablePad)) {
                 const floorW = parseFloat(table.style.minWidth) || 0;
-                const scroller = contentHost;
-                const scrollbar = scroller.offsetWidth - scroller.clientWidth
-                    - (scroller === this.container ? this.borderAcross(this.container) : 0);
+                // the body's vertical scrollbar sits inside the padded box, beside the rows
+                const scrollbar = bodyWrap.offsetWidth - bodyWrap.clientWidth;
                 [insetLeft, insetRight] = yieldAxis(tablePad.pad.left, tablePad.pad.right, tablePad.explicit.left,
                     tablePad.explicit.right, this.paddingFrame(dataView).width - Math.max(0, scrollbar), floorW,
                     tablePad.floor.left, tablePad.floor.right);
@@ -1642,7 +1749,7 @@ export class Visual implements IVisual {
             }
             if (padVertical) {
                 const firstRow = tbody.rows[0] as HTMLElement | undefined;
-                const floorH = (table.tHead?.offsetHeight ?? 0) + (firstRow?.offsetHeight ?? 0);
+                const floorH = headWrap.offsetHeight + (firstRow?.offsetHeight ?? 0);
                 [padTop, padBottom] = yieldAxis(tablePad.pad.top, tablePad.pad.bottom, tablePad.explicit.top,
                     tablePad.explicit.bottom, this.paddingFrame(dataView).height, floorH, tablePad.floor.top, tablePad.floor.bottom);
                 applyInsets();
@@ -1676,11 +1783,62 @@ export class Visual implements IVisual {
                 palette: this.host.colorPalette,
                 metadataObjects: dataView?.metadata?.objects,
             });
+            this.fitTableBody(contentHost, grid, headWrap, bodyWrap, table, syncHead);
 
             this.eventService.renderingFinished(options);
         } catch (e) {
             this.eventService.renderingFailed(options, String(e));
         }
+    }
+
+    /** Desktop fix round 2 (findings 1-4, 9, 10), run once the border, padding and sparks are final.
+     *  Text is whole, absent or ellipsised:
+     *  - the title is one line and ends in an ellipsis (full text in its title attribute when cut);
+     *  - when the box cannot hold the header plus one whole row (plus the body's horizontal scrollbar when the
+     *    columns are wider than the card), the table steps down in this order: the title goes, then the header,
+     *    then the whole grid (nothing is drawn rather than a part row);
+     *  - when the rows overflow, the body is sized to a whole number of rows, so no row is cut at the card edge. */
+    private fitTableBody(host: HTMLElement, grid: HTMLElement, headWrap: HTMLElement, bodyWrap: HTMLElement,
+                         table: HTMLTableElement, syncHead: () => void): void {
+        const title = Array.from(host.children).find(el => el.classList.contains("sparkline-table-title")) as HTMLElement | undefined;
+        const rows = Array.from(table.tBodies[0]?.rows ?? []) as HTMLElement[];
+        const hostStyle = getComputedStyle(host);
+        const inner = host.clientHeight - (parseFloat(hostStyle.paddingTop) || 0) - (parseFloat(hostStyle.paddingBottom) || 0);
+        syncHead();
+        // the body's horizontal scrollbar, when the columns are wider than the card (there is no body border)
+        const hBar = () => bodyWrap.offsetHeight - bodyWrap.clientHeight;
+        const firstRowH = rows[0]?.offsetHeight ?? 0;
+        const message = bodyWrap.querySelector(".st-body-message") as HTMLElement | null;
+        const leadH = rows.length > 0 ? firstRowH : (message?.offsetHeight ?? 0);
+        const titleH = () => (title && title.style.display !== "none" ? title.offsetHeight : 0);
+        const headH = () => (headWrap.style.display !== "none" ? headWrap.offsetHeight : 0);
+        if (title && titleH() + headH() + leadH + hBar() > inner + 0.5) title.style.display = "none";
+        if (headH() + leadH + hBar() > inner + 0.5) {
+            headWrap.style.display = "none";
+            table.style.marginTop = "0"; // the 1 px pull-up shares the header's border; without a header it would cut row 1
+        }
+        if (leadH + hBar() > inner + 0.5) {
+            grid.style.display = "none";
+            return;
+        }
+        if (title && title.style.display !== "none" && title.scrollWidth > title.clientWidth) {
+            title.setAttribute("title", title.textContent ?? "");
+        }
+        if (rows.length > 0 && bodyWrap.scrollHeight > bodyWrap.clientHeight + 0.5) {
+            const view = bodyWrap.clientHeight;
+            const top = bodyWrap.getBoundingClientRect().top;
+            let whole = 0;
+            for (const row of rows) {
+                const bottom = row.getBoundingClientRect().bottom - top;
+                if (bottom > view + 0.5) break;
+                whole = bottom;
+            }
+            if (whole > 0) {
+                bodyWrap.style.height = `${Math.floor(whole) + hBar()}px`;
+                bodyWrap.style.flex = "none";
+            }
+        }
+        syncHead();
     }
 
     /** weightFor(bold, restWeight) idiom (TEXT-01, D-06) — bold on renders
@@ -1766,6 +1924,23 @@ export class Visual implements IVisual {
             [divisor, suffix] = scaling[units] ?? [1, ""];
         }
         return formatModelNumber(value / divisor, format, this.host?.locale || undefined) + suffix;
+    }
+
+    /** Desktop fix round 2 (finding 13): the setup prompt names only the fields still missing, read from the roles
+     *  the bound columns carry. Nothing bound (or no DataView) keeps the full prompt (null here); every role bound
+     *  also returns null, so the later, more specific prompts are unchanged. */
+    private missingFieldsText(dataView: DataView | undefined): string | null {
+        const columns = dataView?.metadata?.columns ?? [];
+        if (columns.length === 0) return null;
+        const bound = (...roles: string[]) => columns.some(c => roles.some(r => c.roles?.[r]));
+        const missing: string[] = [];
+        if (!bound("rowCategory")) missing.push(this.cycleText("Visual_Field_RowCategory", "a Row Category"));
+        if (!bound("sparklineCategory")) missing.push(this.cycleText("Visual_Field_SparklineCategory", "a Sparkline Category"));
+        if (!bound("measures", "textColumns", "sparklineValue")) missing.push(this.cycleText("Visual_Field_Measures", "Measures"));
+        if (missing.length === 0) return null;
+        const list = missing.length === 1 ? missing[0]
+            : missing.slice(0, -1).join(", ") + (missing.length > 2 ? "," : "") + " " + this.cycleText("Visual_Field_And", "and") + " " + missing[missing.length - 1];
+        return this.cycleText("Visual_Empty_Missing", "Drop {0}", list);
     }
 
     private renderEmpty(message: string): void {
@@ -2522,15 +2697,22 @@ export class Visual implements IVisual {
 
     private applySelection(ids: powerbi.extensibility.ISelectionId[] = this.selectionManager.getSelectionIds()): void {
         if (this.disposed) return;
-        for (const row of this.selectionRows) {
-            const selected = ids.some(id => row.identity.equals(id as ISelectionId) || (id as ISelectionId).includes?.(row.identity));
+        // A row is selected when any data row of its Row Category is (finding 12: the row owns the whole set).
+        const picked = this.selectionRows.map(row => row.identities.some(own =>
+            ids.some(id => own.equals(id as ISelectionId) || (id as ISelectionId).includes?.(own))));
+        const any = picked.some(Boolean);
+        this.selectionRows.forEach((row, index) => {
+            const selected = picked[index];
             row.element.setAttribute("aria-selected", String(selected));
             const ink = this.isHighContrast
                 ? (this.host.colorPalette as any).foregroundSelected?.value ?? this.hcForeground
                 : row.element.style.color;
             row.element.style.outline = selected ? `2px solid ${ink}` : "";
             row.element.style.outlineOffset = "-2px";
-        }
+            // the suite's selection pattern (the Cycle panels above): outside high contrast, rows outside the
+            // selection dim while anything is selected; nothing selected leaves every row as drawn
+            row.element.style.opacity = !this.isHighContrast && any && !selected ? "0.45" : "";
+        });
     }
 
     public destroy(): void {

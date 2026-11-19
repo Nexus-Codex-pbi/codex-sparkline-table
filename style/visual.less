@@ -21,11 +21,9 @@
         table-layout: fixed;
     }
 
+    // Desktop fix round 2: the header is its own table in .st-table-head (never scrolled vertically), so it
+    // no longer sticks inside a scrolling root.
     thead {
-        position: sticky;
-        top: 0;
-        z-index: 2;
-
         th {
             padding: 6px 10px;
             text-align: left;
@@ -158,6 +156,66 @@
 .sparkline-table-container tbody tr:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: -2px;
+}
+
+// ─── Table layout: only the body scrolls (Desktop fix round 2, findings 1-4, 9, 10) ───
+// Owner rule: the root and its ancestors never scroll; the title and the header stay put. The box that holds the
+// grid (the container, or the Content padding viewport) is a clipped column: title, then the grid. Inside the grid
+// the header clip box tracks the body's horizontal scroll, and the body is the one scroller, inside the padding and
+// the border. It sizes to its rows and shrinks to the space left, so no scrollbar exists with nothing to scroll.
+.sparkline-table-container:has(> .st-grid),
+.sparkline-table-container > .st-content-viewport:has(> .st-grid) {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.sparkline-table-container .sparkline-table-title {
+    flex: none;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.sparkline-table-container .st-grid {
+    flex: 0 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.sparkline-table-container .st-table-head {
+    flex: none;
+    overflow: hidden;
+    max-width: 100%;
+    // the sticky thead stacked at z-index 2, above the corner accent; the header box keeps that order
+    position: relative;
+    z-index: 2;
+}
+.sparkline-table-container .st-table-body {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: auto;
+    // a scroll lands on a row boundary, so the top row is never cut mid-glyph after a scroll
+    scroll-snap-type: y proximity;
+    tbody tr { scroll-snap-align: start; }
+    // With one table, table-layout:fixed took the column widths from the colgroup and the header row, so the
+    // spark cell's width:100% below never applied. The body table's first row is a body row, where it would
+    // override the colgroup: keep the colgroup in charge, exactly as the single table laid out.
+    td.sparkline-cell { width: auto; }
+    // In the single table the header's 2 px bottom border collapsed half into the first body row. Split, the
+    // header table holds the whole border, so the body table is pulled up 1 px under the body box's top clip:
+    // every row sits on the pixel row it occupied in the single table.
+    > table { margin-top: -1px; }
+}
+.sparkline-table-container .st-body-message {
+    box-sizing: border-box;
+    padding: 10px;
+    font-size: 13px;
+    font-style: italic;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 // ─── Content padding (2026-11-16) ───────────────────────────────

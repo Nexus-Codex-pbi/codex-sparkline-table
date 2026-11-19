@@ -52,18 +52,20 @@ class TableCardSettings extends FormattingSettingsCard {
         },
     });
 
+    // Desktop fix round 2 (fx audit): the header is one row, so a rule has no row to vary by; the fx offer is
+    // withdrawn (registered delta). A saved swatch colour is unchanged.
     headerBackground = new formattingSettings.ColorPicker({
         name: "headerBackground",
         displayName: "Header Background",
-        value: { value: "#f8f6f0" },
-        instanceKind: ConstantOrRule
+        value: { value: "#f8f6f0" }
     });
 
+    // Desktop fix round 2 (fx audit): the header is one row, so a rule has no row to vary by; the fx offer is
+    // withdrawn (registered delta). A saved swatch colour is unchanged.
     headerTextColor = new formattingSettings.ColorPicker({
         name: "headerTextColor",
         displayName: "Header Text Color",
-        value: { value: "#333333" },
-        instanceKind: ConstantOrRule
+        value: { value: "#333333" }
     });
 
     rowColor = new formattingSettings.ColorPicker({
@@ -167,7 +169,9 @@ class TableCardSettings extends FormattingSettingsCard {
     headerBold = this.headerFontBundle.bold;
     headerItalic = this.headerFontBundle.italic;
     headerUnderline = this.headerFontBundle.underline;
-    headerFont = this.headerFontBundle.control;
+    // Desktop fix round 2 (minor list): the shared helper labels the composite "Font", so in the Table card it
+    // read as the table's font while it styles the header row only; the label now says so.
+    headerFont = Object.assign(this.headerFontBundle.control, { displayName: "Header font" });
 
     // Header alignment (Neil 2026-09-14). An ItemDropdown, not the shared
     // alignSlice/AlignmentGroup, because AlignmentGroup has no "auto" and the
@@ -374,7 +378,7 @@ class SortCardSettings extends FormattingSettingsCard {
     sortColumn = new formattingSettings.NumUpDown({
         name: "sortColumn",
         displayName: "Sort Column Index",
-        description: "0: category; 1..N: measures; N+1: trend; N+2 onward: text columns",
+        description: "Counts from 0: 0 Row Category; 1 to N each Measure in field order; N+1 the trend's latest value; then each Text Column; then Δ. One Measure, no Text Columns: 0 Row Category, 1 the Measure, 2 trend, 3 Δ. Any other number keeps the data order.",
         value: 0
     });
 
