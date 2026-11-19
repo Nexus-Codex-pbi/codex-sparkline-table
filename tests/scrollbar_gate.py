@@ -15,8 +15,11 @@ list, and 'single', a short one).
 
 Table mode (owner decision 2026-11-19: Table keeps scrolling long lists on purpose) is ASSERTED by these rules:
   T1 no overflow on #host or any ancestor;
-  T2 the only scrollbar is the vertical one on the Table's scroller (.st-content-viewport when Content padding
-     is saved, else .sparkline-table-container); any other scrollbar, horizontal included, is a defect;
+  T2 the only scrollbars are on the Table's scroller (.st-content-viewport when Content padding is saved, else
+     .sparkline-table-container); a scrollbar on any other element is a defect;
+  T6 (owner decision 2026-11-19: "the scrollbars should be there if the window isn't wide enough to show the
+     details") the scroller shows a horizontal scrollbar exactly when the table's columns are wider than it:
+     a horizontal bar with nothing to scroll is a defect, and so are wide columns with no bar;
   T3 the scroller scrolls only when its rows exceed it: when it scrolls, nothing (no strut) lies past the last row;
   T4 scrolled to the end, it ends on a whole row: the last row's bottom is the scroller's visible bottom;
   T5 the scroller paints inside the card (#host).
@@ -71,7 +74,10 @@ MEASURE = """() => { const out = { ancestors: [], bars: [] };
     const cls = (sc.className || '').split(' ')[0];
     out.table = { scroller: cls, sh: sc.scrollHeight, ch: sc.clientHeight, lastB: Math.round(lastB * 10) / 10, endGap: Math.round(endGap * 10) / 10,
       inside: r.left >= hr.left - 0.5 && r.top >= hr.top - 0.5 && r.right <= hr.right + 0.5 && r.bottom <= hr.bottom + 0.5,
-      otherBars: out.bars.filter(b => !(b.startsWith(cls + ' ') && / h0 /.test(b))) };
+      sw: sc.scrollWidth, cw: sc.clientWidth,
+      hbar: Math.round(sc.offsetHeight - sc.clientHeight - parseFloat(getComputedStyle(sc).borderTopWidth) - parseFloat(getComputedStyle(sc).borderBottomWidth)),
+      tableW: Math.round((sc.querySelector('table') || last).getBoundingClientRect().width * 10) / 10,
+      otherBars: out.bars.filter(b => !b.startsWith(cls + ' ')) };
   }
   return out; }"""
 
@@ -93,6 +99,11 @@ def table_problems(m):
         p.append(f"T1 ancestor overflow {m['ancestors'][:1]}")
     if t['otherBars']:
         p.append(f"T2 scrollbar {t['otherBars'][:1]}")
+    wide = t['tableW'] > t['cw'] + 0.5
+    if t['hbar'] > 0 and not wide:
+        p.append(f"T6 horizontal scrollbar with nothing to scroll (table {t['tableW']} <= {t['cw']})")
+    if wide and t['hbar'] <= 0:
+        p.append(f"T6 columns wider than the card ({t['tableW']} > {t['cw']}) but no horizontal scrollbar")
     if t['sh'] > t['ch'] and t['sh'] > t['lastB'] + 1:
         p.append(f"T3 strut {t['sh'] - t['lastB']:.1f}px past the last row")
     if t['sh'] > t['ch'] and not (-0.5 <= t['endGap'] <= 1):
@@ -153,12 +164,12 @@ def plant(browser, bundle):
     c1 = table_problems(page.evaluate(MEASURE))
     caught['table strut'] = (not c0, any(p.startswith('T3') for p in c1), c1[:2])
     ctx.close()
-    # (d) Table mode: a horizontal scrollbar on the scroller (T2)
+    # (d) Table mode: a horizontal scrollbar on the scroller while the columns fit (T6)
     ctx, page, _ = mount(browser, bundle, 'standards', (1024, 576), render.load_fixtures()['many'], objects('table', '-', 0, True))
     d0 = table_problems(page.evaluate(MEASURE))
     page.evaluate("() => { const sc = document.querySelector('.sparkline-table-container'); const x = document.createElement('div'); x.style.width = '3000px'; x.style.height = '1px'; sc.appendChild(x); }")
     d1 = table_problems(page.evaluate(MEASURE))
-    caught['table horizontal bar'] = (not d0, any(p.startswith('T2') for p in d1), d1[:2])
+    caught['table horizontal bar'] = (not d0, any(p.startswith('T6') for p in d1), d1[:2])
     ctx.close()
     return caught
 
@@ -212,7 +223,8 @@ def main():
     if failures:
         print(f'  failures by style: {by_style}')
     tbad = [r for r in table if r['problems']]
-    print(f'TABLE renders (asserted, T1-T5): {len(table)}; clean {len(table) - len(tbad)}; failing {len(tbad)}')
+    print(f'TABLE renders (asserted, T1-T6): {len(table)}; clean {len(table) - len(tbad)}; failing {len(tbad)}')
+    print(f"  TABLE with a vertical bar {sum(1 for r in table if r['table'] and r['table']['sh'] > r['table']['ch'])}; with a horizontal bar {sum(1 for r in table if r['table'] and r['table']['hbar'] > 0)}")
     rules = {}
     for r in tbad:
         for p in r['problems']:
