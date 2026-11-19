@@ -79,7 +79,7 @@ mutate no-yield src/contentPadding.ts 'if (!(shortBy > 0) || flex <= 0) return [
 # T6 7. saved values are not clamped to 0..64
 mutate no-clamp src/contentPadding.ts 'return Math.max(0, Math.min(CONTENT_PADDING_MAX, Math.round(raw)));' 'return Math.round(raw);' P12
 # T7 8. a saved side is ADDED to the automatic value (double padding on a saved report)
-mutate double-padding src/contentPadding.ts 'if (v !== null) { pad[side] = v; explicit[side] = true; }' 'if (v !== null) { pad[side] += v; explicit[side] = true; }' P13
+mutate double-padding src/contentPadding.ts 'if (v !== null) { pad[side] = v; explicit[side] = true; }' 'if (v !== null) { pad[side] += v; explicit[side] = true; }' P13,P01
 # T5 9. saved sides yield all the way to 0 again, below the automatic value (2026-11-16 floor rule)
 mutate yield-below-auto src/contentPadding.ts 'for (const side of SIDES) floor[side] = Math.min(pad[side], auto[side]);' 'for (const side of SIDES) floor[side] = 0;' P15
 # 10. empty/setup states ignore Content padding again (2026-11-16)

@@ -36,7 +36,7 @@ each change a non-zero number of cases, and a renamed pane slice must make the p
 | `cycle_pure.cjs` | transpiles `src/cycle.ts` to `$ST_OUT/pure` and evaluates JSON calls from stdin |
 | `cycle_reference.py` | independent reference: exact fractions, own typed keys, UTF-16 text order |
 | `cycle_tests.py` | the 65 named Cycle cases (B01-B20, L21-L24, S25-S34, fix round 1 RA1-RA9, RB1-RB7, RC1-RC2, RD2-RD3, fix round 2 RA10-RA11, RB8, RC3, fix round 3 RA12, Desktop fix round 1 RE1-RE6; listed in `docs/test_plan.md`) |
-| `scrollbar_gate.py` | the real-scrollbar gate: Chrome WITHOUT `--hide-scrollbars`; 24 sizes 120x80-1280x720 x quirks/standards x padding 0/16/32 x title on/off x every Cycle style (+ the 30-panel fixture); asserts no overflow on `#host` and its ancestors and no visible scrollbar inside the visual; Table mode reported, not asserted; `--plant` proves it catches a scrolling box and an inline-svg strut |
+| `scrollbar_gate.py` | the real-scrollbar gate: Chrome WITHOUT `--hide-scrollbars`; 24 sizes 120x80-1280x720 x quirks/standards x padding 0/16/32 x title on/off x every Cycle style (+ the 30-panel fixture); asserts no overflow on `#host` and its ancestors and no visible scrollbar inside the visual; Table mode asserted by T1-T5 (owner decision 2026-11-19: Table keeps scrolling long lists; only that vertical scroller may scroll, only when rows exceed it, ending on a whole row, inside the card); `--plant` proves it catches a scrolling Cycle box, an inline-svg strut, a Table strut and a Table horizontal bar |
 | `cycle_mutations.sh` | 33 one-line defects (32 in source/style, 1 a stale case title; a mutant that fails `tsc` is a HARNESS ERROR); each must make its guarding cases fail with a real assertion (`:: FAIL:`, not `ERROR:`); a missing browser, failed build, unfinished case run, any `ERROR:` line or failing clean pre-run is a HARNESS ERROR (exit 3); tree restored and checked |
 | `padding_tests.py` | the 17 Content padding cases P01-P17 (T1 identity, T2 edges, T3 overflow, T4 right-click, T5 starvation incl. the automatic-value floor P11/P15, T6 clamping, T7 composition, pane, P16 empty/setup states, P17 PA1 strokes vs content) |
 | `padding_mutations.sh` | 12 one-line Content padding defects, same harness-error rules as `cycle_mutations.sh` |
@@ -48,7 +48,7 @@ each change a non-zero number of cases, and a renamed pane slice must make the p
 
 ```
 node tests/build.cjs && python3 tests/cycle_tests.py      # CYCLE CASES: 65/65 passed
-python3 tests/scrollbar_gate.py --plant                   # GATE PASS (Table mode reported only)
+python3 tests/scrollbar_gate.py --plant                   # GATE PASS / FAIL with per-rule Table counts
 bash tests/cycle_mutations.sh                             # MUTATIONS: 33 run, 0 not seen by their cases, 0 harness errors
 ```
 

@@ -10,8 +10,16 @@ launches Chrome WITHOUT that flag, so a scrollbar takes real width, and asserts 
   * no element inside the visual shows a scrollbar (offsetWidth/Height - clientWidth/Height - borders > 0).
 
 Matrix: 24 sizes 120x80 .. 1280x720 x quirks and standards page x Content padding 0/16/32 x title on/off x the
-three Cycle styles (the owner's 90-day Weekday table, and the 30-panel fixture), plus Table mode (the 30-row
-'many' fixture), whose results are REPORTED, never asserted (the owner is deciding Table mode's scrolling).
+three Cycle styles (the owner's 90-day Weekday table, and the 30-panel fixture), plus Table mode ('many', a long
+list, and 'single', a short one).
+
+Table mode (owner decision 2026-11-19: Table keeps scrolling long lists on purpose) is ASSERTED by these rules:
+  T1 no overflow on #host or any ancestor;
+  T2 the only scrollbar is the vertical one on the Table's scroller (.st-content-viewport when Content padding
+     is saved, else .sparkline-table-container); any other scrollbar, horizontal included, is a defect;
+  T3 the scroller scrolls only when its rows exceed it: when it scrolls, nothing (no strut) lies past the last row;
+  T4 scrolled to the end, it ends on a whole row: the last row's bottom is the scroller's visible bottom;
+  T5 the scroller paints inside the card (#host).
 
   python3 tests/scrollbar_gate.py [--bundle PATH] [--plant] [--quick]
 
@@ -50,7 +58,22 @@ MEASURE = """() => { const out = { ancestors: [], bars: [] };
     const vbar = x.offsetWidth - x.clientWidth - bx, hbar = x.offsetHeight - x.clientHeight - by;
     if ((vbar > 0.5 && x.clientWidth > 0) || (hbar > 0.5 && x.clientHeight > 0)) out.bars.push(`${(x.className || x.tagName).toString().split(' ')[0]} v${Math.round(vbar)} h${Math.round(hbar)} ${x.scrollHeight}>${x.clientHeight}`); }
   const strut = document.getElementById('host').scrollHeight - document.getElementById('host').clientHeight;
-  out.strut = strut; return out; }"""
+  out.strut = strut;
+  const sc = document.querySelector('.sparkline-table-container > .st-content-viewport') || document.querySelector('.sparkline-table-container');
+  if (sc && !document.querySelector('.st-cycle-root') && sc.querySelector('tr')) {
+    const rows = sc.querySelectorAll('tr'); const last = rows[rows.length - 1];
+    const top = () => sc.getBoundingClientRect().top + sc.clientTop;
+    const lastB = last.getBoundingClientRect().bottom - top() + sc.scrollTop;
+    sc.scrollTop = sc.scrollHeight;
+    const endGap = (top() + sc.clientHeight) - last.getBoundingClientRect().bottom;
+    sc.scrollTop = 0;
+    const hr = document.getElementById('host').getBoundingClientRect(), r = sc.getBoundingClientRect();
+    const cls = (sc.className || '').split(' ')[0];
+    out.table = { scroller: cls, sh: sc.scrollHeight, ch: sc.clientHeight, lastB: Math.round(lastB * 10) / 10, endGap: Math.round(endGap * 10) / 10,
+      inside: r.left >= hr.left - 0.5 && r.top >= hr.top - 0.5 && r.right <= hr.right + 0.5 && r.bottom <= hr.bottom + 0.5,
+      otherBars: out.bars.filter(b => !(b.startsWith(cls + ' ') && / h0 /.test(b))) };
+  }
+  return out; }"""
 
 
 def objects(kind, style, pad, title):
@@ -61,18 +84,37 @@ def objects(kind, style, pad, title):
     return o
 
 
+def table_problems(m):
+    t = m.get('table')
+    if not t:
+        return ['T0 no Table rows measured']
+    p = []
+    if m['ancestors']:
+        p.append(f"T1 ancestor overflow {m['ancestors'][:1]}")
+    if t['otherBars']:
+        p.append(f"T2 scrollbar {t['otherBars'][:1]}")
+    if t['sh'] > t['ch'] and t['sh'] > t['lastB'] + 1:
+        p.append(f"T3 strut {t['sh'] - t['lastB']:.1f}px past the last row")
+    if t['sh'] > t['ch'] and not (-0.5 <= t['endGap'] <= 1):
+        p.append(f"T4 scrolled end gap {t['endGap']}px")
+    if not t['inside']:
+        p.append('T5 scroller outside the card')
+    return p
+
+
 def matrix(quick):
     sizes = SIZES[::4] if quick else SIZES
     owner = ct.owner_fixture()
     many_panels = cycle_fixtures()['many-panels']
-    table_many = render.load_fixtures()['many']
+    legacy = render.load_fixtures()
     for doc in ('quirks', 'standards'):
         for vp in sizes:
             for pad in PADS:
                 for title in (True, False):
                     for style in STYLES:
                         yield doc, vp, pad, title, 'cycle', style, 'owner', owner
-                    yield doc, vp, pad, title, 'table', '-', 'many', table_many
+                    for tname in ('many', 'single'):
+                        yield doc, vp, pad, title, 'table', '-', tname, legacy[tname]
             # the 30-panel fixture: every style at padding 0, title on
             for style in STYLES:
                 yield doc, vp, 0, True, 'cycle', style, 'many-panels', many_panels
@@ -103,6 +145,20 @@ def plant(browser, bundle):
       const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('height', '1'); s.setAttribute('width', '1'); s.style.display = 'inline'; h.appendChild(s); }""")
     b = page.evaluate(MEASURE)
     caught['inline svg strut'] = (True, bool(b['ancestors']) or bool(b['bars']), (b['ancestors'] + b['bars'])[:2])
+    ctx.close()
+    # (c) Table mode: a 4 px strut after the last row inside the scroller (T3)
+    ctx, page, _ = mount(browser, bundle, 'standards', (1024, 576), render.load_fixtures()['many'], objects('table', '-', 0, True))
+    c0 = table_problems(page.evaluate(MEASURE))
+    page.evaluate("() => { const sc = document.querySelector('.sparkline-table-container'); const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('height', '4'); s.setAttribute('width', '1'); s.style.display = 'block'; sc.appendChild(s); }")
+    c1 = table_problems(page.evaluate(MEASURE))
+    caught['table strut'] = (not c0, any(p.startswith('T3') for p in c1), c1[:2])
+    ctx.close()
+    # (d) Table mode: a horizontal scrollbar on the scroller (T2)
+    ctx, page, _ = mount(browser, bundle, 'standards', (1024, 576), render.load_fixtures()['many'], objects('table', '-', 0, True))
+    d0 = table_problems(page.evaluate(MEASURE))
+    page.evaluate("() => { const sc = document.querySelector('.sparkline-table-container'); const x = document.createElement('div'); x.style.width = '3000px'; x.style.height = '1px'; sc.appendChild(x); }")
+    d1 = table_problems(page.evaluate(MEASURE))
+    caught['table horizontal bar'] = (not d0, any(p.startswith('T2') for p in d1), d1[:2])
     ctx.close()
     return caught
 
@@ -139,6 +195,8 @@ def main():
                    'ancestors': m['ancestors'], 'bars': m['bars'], 'strut': m['strut'], 'errors': errors}
             rows.append(row)
             if kind == 'table':
+                row['table'] = m.get('table')
+                row['problems'] = table_problems(m) + ([f'errors {errors[:1]}'] if errors else [])
                 table.append(row)
             elif bad:
                 failures.append(row)
@@ -153,16 +211,25 @@ def main():
         by_style[r['style']] = by_style.get(r['style'], 0) + 1
     if failures:
         print(f'  failures by style: {by_style}')
-    tbars = [r for r in table if r['bars'] or r['ancestors']]
-    print(f'TABLE renders (reported, not asserted): {len(table)}; with a scrollbar or overflow {len(tbars)}')
+    tbad = [r for r in table if r['problems']]
+    print(f'TABLE renders (asserted, T1-T5): {len(table)}; clean {len(table) - len(tbad)}; failing {len(tbad)}')
+    rules = {}
+    for r in tbad:
+        for p in r['problems']:
+            rules[p.split()[0]] = rules.get(p.split()[0], 0) + 1
+    if tbad:
+        print(f'  failing renders by rule: {rules}')
+        widths = sorted({r['vp'][0] for r in tbad})
+        print(f"  failing widths: {widths}; fixtures {sorted({r['fixture'] for r in tbad})}")
+    for r in tbad[:12]:
+        print(f"  TFAIL {r['doc']} {r['vp'][0]}x{r['vp'][1]} pad {r['pad']} title {r['title']} {r['fixture']}: {r['problems']}")
     for want in ((400, 300), (300, 200), (200, 150)):
         for doc in ('quirks', 'standards'):
             for r in table:
-                if tuple(r['vp']) == want and r['doc'] == doc and r['pad'] == 0 and r['title']:
-                    print(f"  TABLE {doc} {want[0]}x{want[1]} pad 0 title on: scrollbars {r['bars'] or 'none'}; ancestor overflow {r['ancestors'] or 'none'}; #host strut {r['strut']}px")
-    struts = sorted({(r['doc'], r['strut']) for r in table if r['strut'] > 0})
-    print(f'  TABLE #host overflow (strut) values seen: {struts or "none"}')
-    ok = not failures
+                if tuple(r['vp']) == want and r['doc'] == doc and r['pad'] == 0 and r['title'] and r['fixture'] == 'many':
+                    t = r['table'] or {}
+                    print(f"  TABLE {doc} {want[0]}x{want[1]} many: scroller {t.get('scroller')} {t.get('sh')}>{t.get('ch')}, last row ends {t.get('lastB')}, end gap {t.get('endGap')}; bars {r['bars']}; problems {r['problems'] or 'none'}")
+    ok = not failures and not tbad
     if caught is not None:
         for k, (control, hit, detail) in caught.items():
             print(f'PLANT {k}: control clean {control}; caught {hit} {detail}')

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Content padding cases (2026-11-16, object `contentPadding`: top/right/bottom/left, 0..64 px).
 
-  T1 P01-P03  absent (and an empty object) == the pre-change head (PRE_SHA), DOM and PNG, every Table and Cycle
+  T1 P01-P03  absent (and an empty object) == the pre-change head (PRE_SHA) for Table; for Cycle == every side saved
+              at its automatic value (Desktop fix round 1 changed Cycle drawing), DOM and PNG, every Table and Cycle
               fixture / mode / size / theme the existing suites cover
   T2 P04-P07  each side, each mode: N px (0, 8, 32) moves that content edge by exactly N relative to 0; the
               other three edges do not move
@@ -295,15 +296,27 @@ def snapshot(rig, fixture, objects, theme, vp, bundle):
     return dom, png
 
 
-def same_as_pre(rig, matrix):
-    """matrix: [(label, fixture, objects_pre, objects_now, theme, vp)] -> (identical, total, differing labels)"""
-    pre = pre_bundle()
+# the Cycle fixtures that draw an empty state instead of a plot (C refuses a percentage / a negative measure)
+EMPTY_AUTO = {'top': 20, 'right': 36, 'bottom': 20, 'left': 36}  # the empty / setup state's automatic distances (README)
+CYCLE_EMPTY = {('shareOfMonthBars', 'mixed-sign'), ('shareOfMonthBars', 'percent')}
+
+
+def cycle_auto(label):
+    style, fname = label.split('/')[:2]
+    return EMPTY_AUTO if (style, fname) in CYCLE_EMPTY else CYCLE_AUTO
+
+
+def same_as_pre(rig, matrix, ref=None, dom=True):
+    """matrix: [(label, fixture, objects_pre, objects_now, theme, vp)] -> (identical, total, differing labels).
+    ref: the bundle objects_pre renders with (default: the pre-change head's). dom=False compares pixels only (a
+    saved side writes its value inline, so the DOM differs by construction)."""
+    pre = ref or pre_bundle()
     differ = []
     for label, fixture, before, now, theme, vp in matrix:
         a = snapshot(rig, fixture, before, theme, vp, pre)
         b = snapshot(rig, fixture, now, theme, vp, rig.bundle)
-        if a[0] != b[0] or a[1] != b[1]:
-            differ.append(label + (' dom' if a[0] != b[0] else '') + (' png' if a[1] != b[1] else ''))
+        if (dom and a[0] != b[0]) or a[1] != b[1]:
+            differ.append(label + (' dom' if dom and a[0] != b[0] else '') + (' png' if a[1] != b[1] else ''))
     return len(matrix) - len(differ), len(matrix), differ
 
 
@@ -327,11 +340,18 @@ def table_matrix(extra):
 
 # ─── T1 ───────────────────────────────────────────────────────────
 
-@case('P01', 'T1 Cycle: contentPadding absent == pre-change head, 3 styles x 7 fixtures x light/dark/hc x 4 sizes, DOM + PNG')
+# Desktop fix round 1 (2026-11-19) changed what the Cycle plot draws (no scrollbar: shed / page / compact), so the
+# pre-change head is no longer the Cycle reference. Cycle's padding neutrality is held instead by: absent (and the
+# empty / unusable-only objects) == the same build with every side SAVED at Cycle's automatic 8 / 12 / 6 / 12, or the
+# empty state's automatic values where C refuses the fixture (a
+# different code path: saved sides replace the automatic ones), compared in pixels. Table stays against the pre-change
+# head, DOM and PNG (P02, and P03's Table half).
+@case('P01', 'T1 Cycle: contentPadding absent == every side saved at its automatic value (8/12/6/12), 3 styles x 7 fixtures x light/dark/hc x 4 sizes, PNG')
 def p01(rig):
-    same, total, differ = same_as_pre(rig, cycle_matrix({}))
+    matrix = [(label, fx, now, merge(now, pad_obj(**cycle_auto(label))), theme, vp) for label, fx, _, now, theme, vp in cycle_matrix({})]
+    same, total, differ = same_as_pre(rig, matrix, ref=rig.bundle, dom=False)
     check(not differ, f'{len(differ)}/{total} differ: {differ[:6]}')
-    return f'{same}/{total} identical (DOM and PNG)'
+    return f'{same}/{total} identical (PNG; DOM differs only by the saved inline padding)'
 
 
 @case('P02', 'T1 Table: contentPadding absent == pre-change head, 24 fixtures x (light/dark x narrow/wide + hc wide), DOM + PNG')
@@ -341,13 +361,16 @@ def p02(rig):
     return f'{same}/{total} identical (DOM and PNG)'
 
 
-@case('P03', 'T1 an empty contentPadding object, and one carrying only unusable values, == pre-change head (Table + Cycle, light narrow)')
+@case('P03', 'T1 an empty contentPadding object, and one carrying only unusable values: Table == pre-change head, Cycle == sides saved at automatic (light narrow)')
 def p03(rig):
     results = []
     for extra in ({'contentPadding': {}}, pad_obj(top='12', left='@@NaN', right=None, bottom='@@Inf')):
         matrix = [m for m in table_matrix(extra) if m[0].endswith('/light/narrow')]
-        matrix += [m for m in cycle_matrix(extra) if m[0].endswith('/light/narrow')]
         same, total, differ = same_as_pre(rig, matrix)
+        cyc = [(label, fx, merge(cycle_objects(label.split('/')[0]), pad_obj(**cycle_auto(label))), now, theme, vp)
+               for label, fx, _, now, theme, vp in cycle_matrix(extra) if label.endswith('/light/narrow')]
+        s2, t2, d2 = same_as_pre(rig, cyc, ref=rig.bundle, dom=False)
+        same, total, differ = same + s2, total + t2, differ + d2
         check(not differ, f'{json.dumps(extra)}: {len(differ)}/{total} differ: {differ[:6]}')
         results.append(f'{same}/{total}')
     return f'empty object {results[0]} identical; unusable-only object {results[1]} identical'
