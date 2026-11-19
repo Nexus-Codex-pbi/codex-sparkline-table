@@ -5,7 +5,8 @@
        name) is painted as set at every guarded ink site, in Dark, Neon and Light
   K02  with the toggle on: an untouched default still takes the mode ink, high contrast still paints the system
        ink, Automatic is unchanged, and an instance rule that differs from the pane stays exempt either way
-  K03  control vs the branch head this work started from (START_SHA, built from git archive by sha): with both
+  K03  control vs the branch head this work started from (START_SHA, built from git archive by sha; Table only since
+       Desktop fix round 1, Cycle cases compare defaults with absent in the same build): with both
        new properties absent, and saved at their defaults (keepReportColours false, show true), DOM, PNG and host
        receipts identical; Cycle styles x fixtures x light/dark/hc x overlap sizes, plus every legacy fixture and
        every Cycle style under forced Dark / Light / Neon
@@ -222,13 +223,16 @@ def control_matrix():
     return out
 
 
-@case('K03', 'control vs START_SHA: both properties absent, and saved at their defaults, give identical DOM, PNG and host receipts')
+# Desktop fix round 1 (2026-11-19) changed what the Cycle plot draws (no scrollbar), so START_SHA stays the reference
+# for Table mode only; a Cycle case's reference is the same build with both properties absent, and 'defaults' must
+# equal it (DOM + PNG + receipts). Table cases: absent and defaults both == START_SHA, as before.
+@case('K03', 'control: Table absent / defaults == START_SHA; Cycle defaults == absent in this build (Desktop fix round 1 changed Cycle drawing); DOM, PNG, receipts')
 def k03(rig):
     pre = start_bundle()
     matrix = control_matrix()
     differ = {'absent': [], 'defaults': []}
     for label, fx, objects, theme, vp in matrix:
-        a = snap(rig, fx, objects, theme, vp, pre)
+        a = snap(rig, fx, objects, theme, vp, pre if label.startswith('table/') else rig.bundle)
         for variant, extra in (('absent', {}), ('defaults', DEFAULTS)):
             b = snap(rig, fx, merge(objects, extra), theme, vp, rig.bundle)
             if a != b:
@@ -236,7 +240,8 @@ def k03(rig):
     n = len(matrix)
     check(not differ['absent'] and not differ['defaults'],
           f"absent {n - len(differ['absent'])}/{n}, defaults {n - len(differ['defaults'])}/{n}: {(differ['absent'] + differ['defaults'])[:6]}")
-    return f'absent {n}/{n} and defaults {n}/{n} identical to {START_SHA} (DOM + PNG + receipts)'
+    nt = sum(1 for m in matrix if m[0].startswith('table/'))
+    return f'absent {n}/{n} and defaults {n}/{n} identical (Table {nt} vs {START_SHA}; Cycle {n - nt} vs this build absent; DOM + PNG + receipts)'
 
 
 # ─── pane and capabilities ────────────────────────────────────────
