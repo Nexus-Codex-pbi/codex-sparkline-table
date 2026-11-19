@@ -34,7 +34,7 @@ PY
 ( cd "$T" && git init -q && git add -A && git -c user.name=probe -c user.email=probe@example.invalid commit -qm probe )
 ok=0
 for mode in mixed clean; do
-  out=$(cd "$T" && PROBE_MODE=$mode ST_CHROME=/bin/true ST_OUT="$T/out" bash tests/cycle_mutations.sh mean-as-sum 2>&1); rc=$?
+  out=$(cd "$T" && PROBE_MODE=$mode ST_TSC=true ST_CHROME=/bin/true ST_OUT="$T/out" bash tests/cycle_mutations.sh mean-as-sum 2>&1); rc=$?
   echo "PROBE $mode: exit $rc"
   echo "$out" | grep -E '^(MUTATION|MUTATIONS|HARNESS)' | sed 's/^/  /'
   if [ "$mode" = mixed ] && [ "$rc" -ne 3 ]; then ok=1; fi

@@ -42,7 +42,8 @@ s = open(p).read()
 assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
-  if [[ "$file" == src/*.ts ]] && ! npx tsc --noEmit -p . > "$ST_OUT/mutation-tsc.log" 2>&1; then
+  # ST_TSC overrides the type check (tests/mutation_parser_probe.sh runs in a repo with no TypeScript)
+  if [[ "$file" == src/*.ts ]] && ! ${ST_TSC:-npx tsc --noEmit -p .} > "$ST_OUT/mutation-tsc.log" 2>&1; then
     echo "MUTATION $name: HARNESS ERROR (the mutant does not type-check)"; head -3 "$ST_OUT/mutation-tsc.log"
     git checkout -- "$file"; fail=1; harness=$((harness + 1)); return
   fi
