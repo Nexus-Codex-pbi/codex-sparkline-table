@@ -90,7 +90,7 @@
    "name": "P2-row-colours-fx-honoured",
    "kind": "pane",
    "customer": "Row Background and Text Color conditional formatting (fx) now colours each row by its rule; a chosen colour still applies to every row.",
-   "reason": "Desktop findings 5, 6. The slices gain the wildcard selector (InstancesAndTotals) with altConstantSelector undefined, as Sparkline Color has; the descriptor's selector is the only pane change. In the three fixtures that draw a setup message (cycle-shape, no-bucket, no-data-view) update() returns before the fx wiring, exactly as it always has for Sparkline Color, so there the field equals main (equalsMainIn).",
+   "reason": "Desktop findings 5, 6. The slices gain the wildcard selector (InstancesAndTotals) with altConstantSelector undefined, as Sparkline Color has; the descriptor's selector is the only pane change. In the three fixtures that draw a setup message (cycle-shape, no-bucket, no-data-view) update() returns before the fx wiring, exactly as it always has for Sparkline Color, so there the field equals main (equalsMainIn); Cycle mode returns before it as well (tests/fxbg_tests.py K04 allows a Cycle model to equal the pre-change head there).",
    "uids": [
     "tableSettings-rowColor",
     "tableSettings-textColor"

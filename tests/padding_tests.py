@@ -178,7 +178,8 @@ TABLE_CROSS_JS = """() => {
     const d = [v.left - box.left, box.right - v.right, v.top - box.top, box.bottom - v.bottom];
     if (d.some(x => Math.abs(x) > 0.5)) problems.push('viewport is not the padded box ' + JSON.stringify(d.map(n => Math.round(n * 10) / 10)));
   }
-  const table = card.querySelector('table');
+  // Desktop fix round 2: the rows live in the body table, inside .st-table-body (the scroller)
+  const table = card.querySelector('.st-table-body > table') || card.querySelector('table');
   let boxes = 0;
   if (table) {
     // behavioural, not by class name: the nearest ancestor that clips the table (overflow not visible) must clip
@@ -194,7 +195,7 @@ TABLE_CROSS_JS = """() => {
       const dk = [kb.left - box.left, box.right - kb.right, kb.top - box.top, box.bottom - kb.bottom];
       if (dk[2] < -0.5 || dk[3] < -0.5) problems.push('rows clip outside the padded box ' + JSON.stringify(dk.map(n => Math.round(n * 10) / 10)));
     }
-    const scroller = vp || card;
+    const scroller = card.querySelector('.st-table-body') || vp || card;
     const t = table.getBoundingClientRect();
     if (scroller.scrollWidth <= scroller.clientWidth + 1 && (t.left < box.left - 0.5 || t.right > box.right + 0.5)) problems.push('table crosses the padded box sideways');
     if (t.top < box.top - 0.5) problems.push('table above the padded box');
@@ -288,9 +289,9 @@ def pre_bundle():
     return bundle
 
 
-def snapshot(rig, fixture, objects, theme, vp, bundle):
+def snapshot(rig, fixture, objects, theme, vp, bundle, legacy=False):
     rig.mount(fixture, objects, theme, vp, bundle=bundle)
-    dom = rig.ev('stSerialize()')
+    dom = rig.ev('t => stLegacyView(t).dom', render.dom_transforms()) if legacy else rig.ev('stSerialize()')
     png = rig.page.screenshot()
     rig.close()
     return dom, png
@@ -306,15 +307,21 @@ def cycle_auto(label):
     return EMPTY_AUTO if (style, fname) in CYCLE_EMPTY else CYCLE_AUTO
 
 
-def same_as_pre(rig, matrix, ref=None, dom=True):
+def same_as_pre(rig, matrix, ref=None, dom=True, legacy=False):
     """matrix: [(label, fixture, objects_pre, objects_now, theme, vp)] -> (identical, total, differing labels).
     ref: the bundle objects_pre renders with (default: the pre-change head's). dom=False compares pixels only (a
-    saved side writes its value inline, so the DOM differs by construction)."""
+    saved side writes its value inline, so the DOM differs by construction).
+    legacy=True (Desktop fix round 2, Table vs the pre-change head): this build's DOM is read through the
+    registered-delta legacy view (tests/registered_deltas.json) and its PNG is compared with this build's own
+    render of objects_pre (the Table's pixel deltas against the certified build are bounded by
+    tests/legacy_compare.py under control.sh, on these same 120 cases)."""
     pre = ref or pre_bundle()
     differ = []
     for label, fixture, before, now, theme, vp in matrix:
         a = snapshot(rig, fixture, before, theme, vp, pre)
-        b = snapshot(rig, fixture, now, theme, vp, rig.bundle)
+        b = snapshot(rig, fixture, now, theme, vp, rig.bundle, legacy=legacy)
+        if legacy:
+            a = (a[0], snapshot(rig, fixture, before, theme, vp, rig.bundle)[1])
         if (dom and a[0] != b[0]) or a[1] != b[1]:
             differ.append(label + (' dom' if dom and a[0] != b[0] else '') + (' png' if a[1] != b[1] else ''))
     return len(matrix) - len(differ), len(matrix), differ
@@ -354,11 +361,11 @@ def p01(rig):
     return f'{same}/{total} identical (PNG; DOM differs only by the saved inline padding)'
 
 
-@case('P02', 'T1 Table: contentPadding absent == pre-change head, 24 fixtures x (light/dark x narrow/wide + hc wide), DOM + PNG')
+@case('P02', 'T1 Table: contentPadding absent == pre-change head, 24 fixtures x (light/dark x narrow/wide + hc wide), DOM through the legacy view')
 def p02(rig):
-    same, total, differ = same_as_pre(rig, table_matrix({}))
+    same, total, differ = same_as_pre(rig, table_matrix({}), legacy=True)
     check(not differ, f'{len(differ)}/{total} differ: {differ[:6]}')
-    return f'{same}/{total} identical (DOM and PNG)'
+    return f'{same}/{total} identical (DOM through the legacy view; PNG held by control.sh)'
 
 
 @case('P03', 'T1 an empty contentPadding object, and one carrying only unusable values: Table == pre-change head, Cycle == sides saved at automatic (light narrow)')
@@ -366,7 +373,7 @@ def p03(rig):
     results = []
     for extra in ({'contentPadding': {}}, pad_obj(top='12', left='@@NaN', right=None, bottom='@@Inf')):
         matrix = [m for m in table_matrix(extra) if m[0].endswith('/light/narrow')]
-        same, total, differ = same_as_pre(rig, matrix)
+        same, total, differ = same_as_pre(rig, matrix, legacy=True)
         cyc = [(label, fx, merge(cycle_objects(label.split('/')[0]), pad_obj(**cycle_auto(label))), now, theme, vp)
                for label, fx, _, now, theme, vp in cycle_matrix(extra) if label.endswith('/light/narrow')]
         s2, t2, d2 = same_as_pre(rig, cyc, ref=rig.bundle, dom=False)
@@ -554,7 +561,8 @@ def p11(rig):
     out.append(f'Table narrow 64/64 floor {floor:g} -> {p["left"]:g}/{p["right"]:g}')
     # Table down: header + one row
     rig.mount(tfx, pad_obj(top=64, bottom=64), vp=(1024, 120))
-    hr = rig.ev("() => { const t = document.querySelector('.sparkline-table-container table'); return t.tHead.offsetHeight + t.tBodies[0].rows[0].offsetHeight; }")
+    # Desktop fix round 2: the header is its own box (.st-table-head) above the body table
+    hr = rig.ev("() => { const h = document.querySelector('.st-table-head'); const t = document.querySelector('.st-table-body > table') || document.querySelector('.sparkline-table-container table'); return (h ? h.offsetHeight : t.tHead.offsetHeight) + t.tBodies[0].rows[0].offsetHeight; }")
     p = rig.ev(PADS_JS)
     want = rule_axis(64, 64, True, True, p['H'], hr, 0, 0)
     check((p['top'], p['bottom']) == want and want != (64, 64), f'Table 1024x120 top/bottom 64 (min {hr}): got {p["top"]}/{p["bottom"]}, want {want}')

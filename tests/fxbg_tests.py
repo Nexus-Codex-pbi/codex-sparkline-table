@@ -199,11 +199,69 @@ RECEIPTS_JS = """() => { const r = ST.instances.host.receipts;
 DEFAULTS = {'codexTheme': {'keepReportColours': False}, 'background': {'show': True}}
 
 
-def snap(rig, fixture, objects, theme, vp, bundle):
+def snap(rig, fixture, objects, theme, vp, bundle, legacy=False):
     rig.mount(fixture, objects, theme, vp, bundle=bundle)
-    out = (rig.ev('stSerialize()'), rig.page.screenshot(), rig.ev(RECEIPTS_JS))
+    dom = rig.ev('t => stLegacyView(t).dom', render.dom_transforms()) if legacy else rig.ev('stSerialize()')
+    out = (dom, rig.page.screenshot(), rig.ev(RECEIPTS_JS))
     rig.close()
     return out
+
+
+def registered_pane_groups():
+    reg = json.loads((REPO / 'tests' / 'registered_deltas.json').read_text())
+    return [g for g in reg['groups'] if g.get('kind') == 'pane']
+
+
+def lift_registered(a, b, label):
+    """Desktop fix round 2 (tests/registered_deltas.json, kind 'pane'): in head's model b, each registered field must
+    hold its registered value; it is then set back to START_SHA's value from a, so the rest of the comparison is
+    unchanged. Returns the problems (a registered field not holding its value). A model whose update returns before
+    the fx wiring (equalsMainIn) keeps START_SHA's value there."""
+    def slices(m):
+        found = {}
+        def walk(x):
+            if isinstance(x, dict):
+                if 'uid' in x and 'control' in x:
+                    found[x['uid']] = x
+                for v in x.values():
+                    walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+        walk(m)
+        return found
+    sa, sb = slices(a), slices(b)
+    bad = []
+    fixture = label.split('/')[1]
+    for g in registered_pane_groups():
+        for uid in g['uids']:
+            if uid not in sb or uid not in sa:
+                continue
+            *parent, key = g['path']
+            pa, pb = sa[uid], sb[uid]
+            for k in parent:
+                pa, pb = (pa or {}).get(k), (pb or {}).get(k)
+            if not isinstance(pb, dict):
+                continue
+            have, absent = pb.get(key), key not in pb or pb.get(key) is None
+            exp = g['expect']
+            if fixture in g.get('equalsMainIn', []):
+                ok = True
+            elif not label.startswith('table/') and pb.get(key) == (pa or {}).get(key):
+                ok = True  # Cycle mode returns before the Table's fx wiring (as for Sparkline Color): equals START_SHA
+            elif 'absent' in exp:
+                ok = absent
+            elif 'equals' in exp:
+                ok = have == exp['equals']
+            else:
+                ok = isinstance(have, str) and exp['contains'] in have
+            if not ok:
+                bad.append(f'{label} {uid} {key}={have!r} not {exp}')
+            if isinstance(pa, dict) and key in pa:
+                pb[key] = pa[key]
+            else:
+                pb.pop(key, None)
+    return bad
 
 
 def control_matrix():
@@ -232,16 +290,22 @@ def k03(rig):
     matrix = control_matrix()
     differ = {'absent': [], 'defaults': []}
     for label, fx, objects, theme, vp in matrix:
-        a = snap(rig, fx, objects, theme, vp, pre if label.startswith('table/') else rig.bundle)
+        table = label.startswith('table/')
+        a = snap(rig, fx, objects, theme, vp, pre if table else rig.bundle)
+        own = snap(rig, fx, objects, theme, vp, rig.bundle) if table else a
         for variant, extra in (('absent', {}), ('defaults', DEFAULTS)):
-            b = snap(rig, fx, merge(objects, extra), theme, vp, rig.bundle)
-            if a != b:
-                differ[variant].append(label + ''.join(f' {k}' for k, x, y in zip(('dom', 'png', 'receipts'), a, b) if x != y))
+            b = snap(rig, fx, merge(objects, extra), theme, vp, rig.bundle, legacy=table)
+            # Desktop fix round 2: a Table case's DOM is compared through the registered-delta legacy view and its
+            # receipts with START_SHA; its PNG with this build's own absent render (the Table's pixel deltas against
+            # the certified build are bounded by tests/legacy_compare.py under control.sh and legacy_parity.py)
+            ref = (a[0], own[1], a[2]) if table else a
+            if ref != b:
+                differ[variant].append(label + ''.join(f' {k}' for k, x, y in zip(('dom', 'png', 'receipts'), ref, b) if x != y))
     n = len(matrix)
     check(not differ['absent'] and not differ['defaults'],
           f"absent {n - len(differ['absent'])}/{n}, defaults {n - len(differ['defaults'])}/{n}: {(differ['absent'] + differ['defaults'])[:6]}")
     nt = sum(1 for m in matrix if m[0].startswith('table/'))
-    return f'absent {n}/{n} and defaults {n}/{n} identical (Table {nt} vs {START_SHA}; Cycle {n - nt} vs this build absent; DOM + PNG + receipts)'
+    return f'absent {n}/{n} and defaults {n}/{n} identical (Table {nt} vs {START_SHA} through the legacy view, PNG vs this build absent; Cycle {n - nt} vs this build absent; DOM + PNG + receipts)'
 
 
 # ─── pane and capabilities ────────────────────────────────────────
@@ -319,6 +383,7 @@ def k04(rig):
         a = json.loads(rig.ev(PANE_JS))
         rig.mount(fx, objects, vp='narrow')
         b, removed = strip_added(json.loads(rig.ev(PANE_JS)))
+        bad.extend(lift_registered(a, b, label))
         n += 1
         # forced = the mode the visual actually reads: the fixture's own objects count, and no DataView means no objects
         eff = merge(fx.get('objects', {}), objects).get('codexTheme', {}).get('mode', 'auto')
