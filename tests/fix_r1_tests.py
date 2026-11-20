@@ -319,6 +319,121 @@ def f2c(rig):
     return f'{len(F2_FX)} properties x {len(RED_FORMS)} forms per-row = #ff0000 ({n} renders)'
 
 
+# ─── F3: Keep report colours, Alternate Row / Dot rules, saved-equal-default ──────────────────────────
+from desktop3_tests import RAW, rgb, over, contrast  # noqa: E402
+
+ROW_INKS = r"""() => Array.from(document.querySelectorAll('tbody tr')).map(tr => {
+  const dot = tr.querySelector('svg circle');
+  return { name: tr.cells[0].textContent.trim(), fill: getComputedStyle(tr).backgroundColor,
+    label: getComputedStyle(tr.cells[0]).color, value: getComputedStyle(tr.cells[2]).color,
+    dot: dot ? (dot.getAttribute('fill') || getComputedStyle(dot).fill) : null,
+    card: getComputedStyle(document.querySelector('.sparkline-table-container')).backgroundColor,
+    page: getComputedStyle(document.body).backgroundColor }; })"""
+
+
+def per_row(props_by_team, fixture=None):
+    fixture = fixture or FIX
+    per = {}
+    for team, props in props_by_team.items():
+        for i, r in enumerate(fixture['rows']):
+            if r['team'] == team:
+                for obj, kv in props.items():
+                    per.setdefault(str(i), {}).setdefault(obj, {}).update({k: {'solid': {'color': v}} for k, v in kv.items()})
+    return dict(fixture, categoryObjects={'team': per})
+
+
+def row_inks(rig, fixture, objects, theme='light'):
+    ctx, page, errors = rig.page(fixture, objects, 552, 320, theme)
+    got = {r['name']: r for r in page.evaluate(ROW_INKS)}
+    ctx.close()
+    check(not errors, f'page errors {errors}')
+    return got
+
+
+@case('F3a', 'forced Dark, white row fill by rule, a static #ffff00 Text / Measure Text colour: kept with Keep on; replaced only for contrast with Keep off; as set in Automatic')
+def f3a(rig):
+    fx = per_row({'Bravo': {'tableSettings': {'rowColor': '#ffffff'}}})
+    out = []
+    for prop in ('textColor', 'measureTextColor'):
+        part = 'label' if prop == 'textColor' else 'value'
+        for mode, keep in (('dark', True), ('dark', False), ('auto', False), ('auto', True)):
+            objs = {'codexTheme': {'mode': mode, 'keepReportColours': keep},
+                    'tableSettings': {prop: {'solid': {'color': '#ffff00'}}, 'bandTintValue': False}}
+            ink = row_inks(rig, fx, objs)['Bravo'][part]
+            if mode == 'dark' and not keep:
+                ratio = contrast(rgb(ink), (255, 255, 255, 1))
+                check(ratio >= 4.5, f'{prop} dark keep off: {ink} {ratio:.2f}:1 on the white row')
+            else:
+                check(ink == 'rgb(255, 255, 0)', f'{prop} {mode} keep {keep}: {ink}, want rgb(255, 255, 0)')
+            out.append(f'{prop} {mode}/keep {keep}: {ink}')
+    return '; '.join(out)
+
+
+@case('F3b', 'Alternate Row Color and Dot Color rules colour their own row (original category identity) through sort and a data update; static values unchanged')
+def f3b(rig):
+    alt = {'Alpha': '#ff8800', 'Bravo': '#00aa55', 'Charlie': '#3355ff', 'Delta': '#aa00aa'}
+    dots = {'Alpha': '#111111', 'Bravo': '#ff8800', 'Charlie': '#00aa55', 'Delta': '#3355ff'}
+    fx = per_row({t: {'tableSettings': {'alternateRowColor': alt[t]}, 'sparklineSettings': {'dotColor': dots[t]}} for t in alt})
+    out = []
+    for sort in (None, 'desc'):
+        objs = {'sparklineSettings': {'showDot': True}}
+        if sort:
+            objs['sortSettings'] = {'sortColumn': 0, 'sortDirection': sort}
+        got = row_inks(rig, fx, objs)
+        names = list(got)
+        for r, name in enumerate(names):
+            want_fill = hex_rgb(alt[name]) if r % 2 == 1 else None
+            if want_fill:
+                check(got[name]['fill'] == want_fill, f'sort {sort}: alternate row {name} fill {got[name]["fill"]}, want {want_fill}')
+            else:
+                check(got[name]['fill'] not in [hex_rgb(v) for v in alt.values()], f'sort {sort}: even row {name} took an alternate rule {got[name]["fill"]}')
+            check(norm(got[name]['dot']) == dots[name], f'sort {sort}: {name} dot {got[name]["dot"]}, want {dots[name]}')
+        out.append(f'sort {sort}: order {names}')
+    # live data update: reverse the rows (raw indexes move), rules follow the category
+    ctx, page, _ = rig.page(fx, {'sparklineSettings': {'showDot': True}})
+    rev = dict(fx, rows=list(reversed(fx['rows'])))
+    n = len(fx['rows'])
+    rev['categoryObjects'] = {'team': {str(n - 1 - int(i)): v for i, v in fx['categoryObjects']['team'].items()}}
+    page.evaluate('f => { ST.updateVisual("host", { fixture: f }); }', rev)
+    page.evaluate('ST.settle()')
+    got = {r['name']: r for r in page.evaluate(ROW_INKS)}
+    ctx.close()
+    for name in got:
+        check(norm(got[name]['dot']) == dots[name], f'after update: {name} dot {got[name]["dot"]}')
+    out.append(f'after a reversing update the dots follow their rows {list(got)}')
+    # static values unchanged: a static Orange dot (no rule) paints every dot orange with band tint off
+    static = row_inks(rig, FIX, {'sparklineSettings': {'showDot': True, 'bandTintDot': False, 'dotColor': {'solid': {'color': '#ffa500'}}}})
+    check(all(norm(v['dot']) == '#ffa500' for v in static.values()), f'static dot {[v["dot"] for v in static.values()]}')
+    return '; '.join(out) + '; static dot unchanged'
+
+
+def hex_rgb(h):
+    return 'rgb({}, {}, {})'.format(*(int(h[i:i + 2], 16) for i in (1, 3, 5)))
+
+
+def norm(c):
+    if c is None:
+        return None
+    if c.startswith('#'):
+        return c.lower()
+    v = rgb(c)
+    return '#%02x%02x%02x' % tuple(int(round(x)) for x in v[:3])
+
+
+@case('F3c', 'R2: a saved colour equal to its pane default counts as set (forced Dark, Keep on: kept; absent: the mode colour)')
+def f3c(rig):
+    out = []
+    keep = {'codexTheme': {'mode': 'dark', 'keepReportColours': True}}
+    absent = row_inks(rig, FIX, keep)
+    for prop, value, part, team in (('textColor', '#333333', 'label', 'Alpha'), ('rowColor', '#ffffff', 'fill', 'Alpha'),
+                                    ('alternateRowColor', '#faf9f5', 'fill', 'Bravo')):
+        saved = row_inks(rig, FIX, merge(keep, {'tableSettings': {prop: {'solid': {'color': value}}}}))
+        check(saved[team][part] == hex_rgb(value), f'{prop} saved {value}: {saved[team][part]}')
+        check(absent[team][part] != hex_rgb(value), f'{prop} absent already paints {value}: the case cannot see R2')
+        out.append(f'{prop}: saved {saved[team][part]} vs absent {absent[team][part]}')
+    return '; '.join(out)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bundle', default=str(render.OUT_ROOT / 'bundle' / 'visual.js'))

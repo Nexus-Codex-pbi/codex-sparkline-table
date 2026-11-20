@@ -243,14 +243,19 @@ function visibleChrome(preferred: string, surface: string, opacity = 1): string 
  *  while it still reads >= 4.5:1 on the Codex surface, else falls back to this
  *  surface's own adaptive default — which is what an untouched default (the
  *  `value === defaultValue` sentinel) resolves to in every mode. */
-function adaptiveInk(value: string, defaultValue: string, surface: string, codex: ResolvedCodexTheme, keep = false, hostInk?: string): string {
+function adaptiveInk(value: string, defaultValue: string, surface: string, codex: ResolvedCodexTheme, keep = false, hostInk?: string,
+    set: boolean = value !== defaultValue): string {
     // Keep report colours (2026-11-16): under a forced mode an explicitly set ink (a static swatch or a rule result,
     // hex or colour name: both arrive on the same field) is painted as set. An untouched default still resolves
     // below; callers keep high contrast ahead of this, and the resolver is always Automatic in high contrast.
-    if (keep && codex.mode !== "auto" && value !== defaultValue) return value;
+    // Fix round 1 (R2): `set` is the evidence that the author set the colour (presence in the data view objects),
+    // kept apart from its value, so a saved colour equal to the pane default counts as set.
+    if (keep && codex.mode !== "auto" && set) return value;
     // Show Background off in Automatic: an untouched ink starts from the host palette's foreground (see hostInk).
     const modeDefault = readableInk(hostInk ?? contrastInk(surface, defaultValue, surfaceTokens("dark").text), surface);
-    return forcedInk(value, modeDefault, codex, value === defaultValue);
+    // Keep off in a forced mode: a low-contrast author ink is judged on the surface it is drawn on (its row), not
+    // on the card (fix round 1, review Medium 3a)
+    return forcedInk(value, modeDefault, codex, !set, surface);
 }
 
 /** One distinct Sparkline Category value — the series is built from these,
@@ -809,17 +814,21 @@ export class Visual implements IVisual {
             // rowCatColumn.objects[raw index]), altConstantSelector stays undefined so a swatch pick persists
             // card-level. A per-row object exists only when a rule produced it, so it is painted as the report set
             // it, under every Codex mode (the forced-mode guards are for untouched and swatch colours).
-            for (const slice of [tblSettings.rowColor, tblSettings.textColor]) {
+            // Fix round 1 (review Medium 3b): Alternate Row Color and Dot Color advertised fx (ConstantOrRule) without a
+            // selector, so a rule could not reach a row; they get the same wildcard selector and per-row resolution.
+            for (const slice of [tblSettings.rowColor, tblSettings.textColor, tblSettings.alternateRowColor, spkSettings.dotColor]) {
                 slice.selector = dataViewWildcard.createDataViewWildcardSelector(
                     dataViewWildcard.DataViewWildcardMatchingOption.InstancesAndTotals
                 );
                 slice.altConstantSelector = undefined;
             }
-            const rowFxColour = (objects: powerbi.DataViewObjects | undefined, property: "rowColor" | "textColor"): string | null => {
-                const value = (objects as any)?.tableSettings?.[property];
+            const rowFxColour = (objects: powerbi.DataViewObjects | undefined, property: "rowColor" | "textColor" | "alternateRowColor" | "dotColor"): string | null => {
+                const objectName = property === "dotColor" ? "sparklineSettings" : "tableSettings";
+                const value = (objects as any)?.[objectName]?.[property];
                 if (value === undefined) return null;
-                const hex = new ColorHelper(this.host.colorPalette, { objectName: "tableSettings", propertyName: property },
-                    tblSettings[property].value.value).getColorForMeasure(objects, property);
+                const pane = property === "dotColor" ? spkSettings.dotColor.value.value : tblSettings[property].value.value;
+                const hex = new ColorHelper(this.host.colorPalette, { objectName, propertyName: property },
+                    pane).getColorForMeasure(objects, property);
                 return typeof hex === "string" && hex ? cssColourHex(hex) : null;
             };
 
@@ -831,7 +840,11 @@ export class Visual implements IVisual {
             //   3. else the report-theme palette background
             //   4. else the white sentinel
             const rowColorRaw = tblSettings.rowColor.value.value;
-            const rowUserSet = rowColorRaw !== "#ffffff";
+            // Fix round 1 (R2): a colour counts as set when the report saved it (presence in the data view's objects),
+            // even when it equals the pane default; the resolved value is kept apart from that evidence.
+            const tableSet = (property: string): boolean =>
+                (dataView.metadata?.objects?.tableSettings as Record<string, unknown> | undefined)?.[property] !== undefined;
+            const rowUserSet = tableSet("rowColor") || rowColorRaw !== "#ffffff";
             const bgPainted = (outerBgTransparencyPct ?? 100) < 100;
             const reportThemeBg = (this.host.colorPalette as any)?.background?.value as string | undefined;
             let visibleBackground = compositeOver(outerBgHex, outerBgTransparencyPct, reportThemeBg ?? "#ffffff");
@@ -906,16 +919,17 @@ export class Visual implements IVisual {
             // default must still swap to the dark token on a dark surface).
             const dk = surfaceTokens("dark");
             const tok = surfaceTokens(theme);
-            const adapt = (userHex: string, defHex: string, tokenKey: "card" | "canvas"): string => {
+            const adapt = (userHex: string, defHex: string, tokenKey: "card" | "canvas", set: boolean = userHex !== defHex): string => {
                 // Keep report colours: a set fill passes the chrome guard verbatim too, not only the ink guard
-                if (inkOverride) return keepInks && userHex !== defHex ? userHex : forcedChrome(userHex, tok[tokenKey], codex, userHex === defHex);
-                return (userHex === defHex && theme === "dark") ? dk[tokenKey] : userHex;
+                if (inkOverride) return keepInks && set ? userHex : forcedChrome(userHex, tok[tokenKey], codex, !set);
+                return (!set && theme === "dark") ? dk[tokenKey] : userHex;
             };
 
             // Retrieve settings values, applying high contrast overrides
-            const headerBg = this.isHighContrast ? this.hcBackground : adapt(tblSettings.headerBackground.value.value, "#f8f6f0", "card");
+            const headerBg = this.isHighContrast ? this.hcBackground
+                : adapt(tblSettings.headerBackground.value.value, "#f8f6f0", "card", tableSet("headerBackground"));
             const headerTextColor = this.isHighContrast ? this.hcForeground
-                : adaptiveInk(tblSettings.headerTextColor.value.value, "#333333", headerBg, codex, keepInks, hostInk);
+                : adaptiveInk(tblSettings.headerTextColor.value.value, "#333333", headerBg, codex, keepInks, hostInk, tableSet("headerTextColor"));
             // Rows follow the surface: an explicit Row Color is honoured; else
             // the rows go dark on a dark background (so the whole table adapts,
             // not just the text) and stay white on light (D-06 parity).
@@ -928,7 +942,9 @@ export class Visual implements IVisual {
             const rowColor = this.isHighContrast ? this.hcBackground
                 : (inkOverride ? (keepInks && rowUserSet ? rowColorRaw : forcedChrome(rowColorRaw, tok.card, codex, !rowUserSet))
                     : (rowUserSet ? rowColorRaw : (theme === "dark" ? dk.card : "#ffffff")));
-            const altRowColor = this.isHighContrast ? this.hcBackground : adapt(tblSettings.alternateRowColor.value.value, "#faf9f5", "canvas");
+            const altRowSet = tableSet("alternateRowColor") || tblSettings.alternateRowColor.value.value !== "#faf9f5";
+            const altRowColor = this.isHighContrast ? this.hcBackground
+                : adapt(tblSettings.alternateRowColor.value.value, "#faf9f5", "canvas", altRowSet);
 
             const bandTintValueEnabled = tblSettings.bandTintValue?.value ?? true;
             const bandTintDotEnabled = spkSettings.bandTintDot?.value ?? true;
@@ -1395,7 +1411,7 @@ export class Visual implements IVisual {
             const tbody = document.createElement("tbody");
             // Sparks are rendered in a 2nd pass (after the table lays out) so
             // each fills its cell's ACTUAL width — the flex Trend column.
-            const sparkQueue: Array<{ td: HTMLElement; values: (number | null)[]; color: string; band: string | null; glowHex: string }> = [];
+            const sparkQueue: Array<{ td: HTMLElement; values: (number | null)[]; color: string; band: string | null; glowHex: string; dot: string | null }> = [];
 
             for (let r = 0; r < rows.length; r++) {
                 const row = rows[r];
@@ -1414,7 +1430,9 @@ export class Visual implements IVisual {
                 const rowObjects = rowCatColumn.objects?.[row.firstRawIndex];
                 const fxRowFill = this.isHighContrast ? null : rowFxColour(rowObjects, "rowColor");
                 const fxText = this.isHighContrast ? null : rowFxColour(rowObjects, "textColor");
-                const rowBaseColor = fxRowFill ?? (r % 2 === 1 ? altRowColor : rowColor);
+                // fix round 1 (3b): an Alternate Row Color rule colours its own row when that row is an alternate row
+                const fxAltFill = this.isHighContrast || r % 2 !== 1 ? null : rowFxColour(rowObjects, "alternateRowColor");
+                const rowBaseColor = fxRowFill ?? fxAltFill ?? (r % 2 === 1 ? altRowColor : rowColor);
                 const rowSurface = this.isHighContrast ? this.hcBackground
                     : compositeOver(rowBaseColor, rowTransparencyPct, visibleBackground);
                 // Desktop fix round 3 (finding 7): on a row whose fill the report chose (a Row Background fx rule, or an
@@ -1423,13 +1441,18 @@ export class Visual implements IVisual {
                 // set (it read on the card, not on this row). Only a colour set by an fx rule stays as the rule gave it.
                 // An ink that already reads is returned unchanged, and every other row is untouched (registered delta
                 // B4-row-ink-reads-on-a-chosen-row-fill).
-                const chosenFill = !this.isHighContrast && (fxRowFill !== null
-                    || (r % 2 === 1 ? tblSettings.alternateRowColor.value.value !== "#faf9f5" : rowUserSet));
-                const onChosenFill = (ink: string) => chosenFill ? readableInk(ink, rowSurface) : ink;
+                const chosenFill = !this.isHighContrast && (fxRowFill !== null || fxAltFill !== null
+                    || (r % 2 === 1 ? altRowSet : rowUserSet));
+                // Fix round 1 (review Medium 3a): the chosen-fill adjustment applies to DEFAULT inks only (B4); an ink
+                // the author set follows Keep report colours alone (adaptiveInk: kept with Keep on, guarded against this
+                // row's own surface with it off in a forced mode, drawn as given in Automatic).
+                const textSet = tableSet("textColor");
+                const measureSet = tableSet("measureTextColor");
+                const onChosenFill = (ink: string, set: boolean) => chosenFill && !set ? readableInk(ink, rowSurface) : ink;
                 const textColor = this.isHighContrast ? this.hcForeground
-                    : (fxText ?? onChosenFill(adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk)));
+                    : (fxText ?? onChosenFill(adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk, textSet), textSet));
                 const measureTextColor = this.isHighContrast ? this.hcForeground
-                    : onChosenFill(adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk));
+                    : onChosenFill(adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk, measureSet), measureSet);
                 tr.style.color = textColor;
                 const rowRestingBg = this.isHighContrast
                     ? rowBaseColor
@@ -1674,7 +1697,9 @@ export class Visual implements IVisual {
                     // Neon scope "all". The line/area/bar fill itself is left
                     // exactly as resolved above; a spark is DATA, and the
                     // contract keeps the user's (and the band's) data colours.
-                    sparkQueue.push({ td: spkTd, values: row.sparklineValues, color: spkColorForRow, band: rowBandColor, glowHex: resolvedSpkColorHex });
+                    sparkQueue.push({ td: spkTd, values: row.sparklineValues, color: spkColorForRow, band: rowBandColor, glowHex: resolvedSpkColorHex,
+                        // fix round 1 (3b): a Dot Color rule colours this row's endpoint dot, as the rule gave it
+                        dot: this.isHighContrast ? null : rowFxColour(rowObjects, "dotColor") });
                 } else {
                     spkTd.textContent = "\u2014";
                 }
@@ -1853,9 +1878,9 @@ export class Visual implements IVisual {
                     ? Math.max(4, Math.min(availableWidth, savedWidth)) : availableWidth;
                 const svg = this.renderSparkline(
                     q.values, w, spkHeight, q.color, spkType,
-                    lineWidth, showDot, dotColor,
+                    lineWidth, showDot, q.dot ?? dotColor,
                     {
-                        theme, hc: this.isHighContrast, bandTint: bandTintDotEnabled, bandColorHex: q.band,
+                        theme, hc: this.isHighContrast, bandTint: q.dot ? false : bandTintDotEnabled, bandColorHex: q.band,
                         // Neon (#819) — ONE flare per row, on the row's whole
                         // <svg> group (line + area + bars + endpoint dot), so
                         // the table's primary data marks glow without a

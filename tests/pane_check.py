@@ -30,6 +30,7 @@ REPO = HERE.parent
 # top-level toggle slot and their reset-to-default descriptors are removed from this branch's model before comparing
 # (main has none); everything else must still be identical. The number removed is printed, so the filter is never
 # silently idle. PANE_KEEP_ADDED=1 keeps them (sensitivity proof).
+HIDDEN = [0]
 ADDED = [['codexTheme', 'keepReportColours'], ['background', 'show']]
 MODEL_JS = """([added, paneDeltas]) => {
   const m = ST.instances.host.visual.getFormattingModel();
@@ -135,12 +136,18 @@ def main():
         for uid in g['uids']:
             key = g['name'] + '|' + uid
             exempt = set(g.get('equalsMainIn', []))
-            same = [m for m in la if la[m][key] == lb[m][key] and m.split('/')[0] not in exempt]
+            # "hiddenWithMain": a slice the card hides in some models (Alternate Row Color with alternating rows
+            # off) is skipped where it is hidden on BOTH sides; hidden on one side only is still wrong
+            hidden = {m for m in la if g.get('hiddenWithMain') and la[m][key] == lb.get(m, {}).get(key) == '@@no-slice'}
+            same = [m for m in la if la[m][key] == lb[m][key] and m.split('/')[0] not in exempt and m not in hidden]
             if same:
                 stale.append(f'{key} equals main in {len(same)} models')
             exp = g['expect']
             for m in lb:
                 v = lb[m][key]
+                if m in hidden:
+                    HIDDEN[0] += 1
+                    continue
                 if m.split('/')[0] in exempt:
                     if v != la[m][key]:
                         wrong.append(f'{key} in {m}: {v} (registered to equal main here)')
@@ -150,7 +157,7 @@ def main():
                 if not ok:
                     wrong.append(f'{key} in {m}: {v}')
     print(f'PANE registered deltas: {len(PANE_DELTAS)} groups, {sum(len(g["uids"]) for g in PANE_DELTAS)} slices lifted per model; '
-          f'{len(stale)} stale; {len(wrong)} not holding the registered value')
+          f'{len(stale)} stale; {len(wrong)} not holding the registered value; {HIDDEN[0]} hidden on both sides (hiddenWithMain)')
     for x in stale[:10]:
         print('PANE STALE', x)
     for x in wrong[:10]:

@@ -164,6 +164,39 @@
    }
   },
   {
+   "name": "P6-alternate-row-and-dot-fx-honoured",
+   "kind": "pane",
+   "customer": "Alternate Row Color and Dot Color conditional formatting (fx) now colours each row by its rule; a chosen colour still applies to every row.",
+   "reason": "Fix round 1, fix 3b (review Medium 3). Alternate Row Color is hidden while alternating rows is off, on main as here; those models are skipped (hiddenWithMain, counted). The two slices advertised fx (ConstantOrRule) without a selector; they gain the wildcard selector (InstancesAndTotals) with altConstantSelector undefined, exactly as P2 did for Row Background and Text Color. The descriptor selector is the only pane change. Setup-message fixtures return before the fx wiring and equal main there, as for P2.",
+   "uids": [
+    "tableSettings-alternateRowColor",
+    "sparklineSettings-dotColor"
+   ],
+   "path": [
+    "control",
+    "properties",
+    "descriptor",
+    "selector"
+   ],
+   "expect": {
+    "equals": {
+     "data": [
+      {
+       "dataViewWildcard": {
+        "matchingOption": 0
+       }
+      }
+     ]
+    }
+   },
+   "hiddenWithMain": true,
+   "equalsMainIn": [
+    "cycle-shape",
+    "no-bucket",
+    "no-data-view"
+   ]
+  },
+  {
    "name": "B1-row-selects-its-whole-category",
    "kind": "behaviour",
    "gate": "tests/desktop2_tests.py (S01-S05)",
@@ -188,8 +221,8 @@
    "name": "B4-row-ink-reads-on-a-chosen-row-fill",
    "kind": "behaviour",
    "gate": "tests/desktop3_tests.py (C01-C06)",
-   "customer": "On a row whose background the report chose (a Row Background fx rule, or a set Row or Alternate Row colour), the row label, the values and the change pill always read at 4.5:1 or better against that row's own background, in Automatic, Light, Dark and Neon. A text colour set by an fx rule is painted exactly as the rule gives it. Rows on the default background are unchanged.",
-   "reason": "Desktop fix round 3, report finding 7 (Codex Dark: text on fx row backgrounds hard to read). The inks were judged against the card surface, not the row: a pane Text / Measure Text colour that read on the card was kept (forced modes, Automatic, Keep report colours) on a red or blue row at 1.4-4.2:1. Reproduced at a7aca51 by C05 (51 of 288 inks under 4.5:1) and C06 (42 of 192); the default-colour case C01 does not reproduce headlessly (see the round 3 report). readableInk returns an ink that already reads unchanged, so no legacy fixture's DOM moves (DOM identity 264/264 vs a7aca51), which is why this is a behaviour group with a gate rather than a DOM transform."
+   "customer": "On a row whose background the report chose (a Row Background fx rule, a set Row or Alternate Row colour, or an Alternate Row Color rule), the row label, the values and the change pill drawn in their DEFAULT ink always read at 4.5:1 or better against that row's own background, in Automatic, Light, Dark and Neon. An ink the author set follows Keep report colours and nothing else: with Keep on, or in Automatic, it is painted as set; with Keep off in Dark, Light or Neon, a set ink that is low contrast on its own row is replaced by the mode's ink. A text colour set by an fx rule is painted exactly as the rule gives it. Rows on the default background are unchanged.",
+   "reason": "Desktop fix round 3, report finding 7 (Codex Dark: text on fx row backgrounds hard to read). The inks were judged against the card surface, not the row: a pane Text / Measure Text colour that read on the card was kept (forced modes, Automatic, Keep report colours) on a red or blue row at 1.4-4.2:1. Reproduced at a7aca51 by C05 (51 of 288 inks under 4.5:1) and C06 (42 of 192); the default-colour case C01 does not reproduce headlessly (see the round 3 report). readableInk returns an ink that already reads unchanged, so no legacy fixture's DOM moves (DOM identity 264/264 vs a7aca51), which is why this is a behaviour group with a gate rather than a DOM transform. Fix round 1 (review Medium 3a, owner Keep rule) re-graded the group to DEFAULT inks: the round 3 adjustment also recoloured an author ink with Keep on (forced Dark, Keep on, white rule fill, static #ffff00 became #737300). C05 and C06 now assert the Keep rule: author inks exact with Keep on and in Automatic, >= 4.5:1 with Keep off in a forced mode (judged on the row, not the card), default inks >= 4.5:1 everywhere."
   },
   {
    "name": "B5-automatic-follows-a-dark-report-theme",
@@ -285,6 +318,22 @@
    "customer": "A colour saved as a CSS name or form other than #rrggbb (for example 'Orange', 'red', rgb(), hsl(), #f00 or an 8-digit hex) now paints exactly like its #rrggbb, everywhere the visual draws it: lines, dots, text, fills, borders and the card background. Before, such a value could paint nothing (an orange sparkline drew no line) or the default colour.",
    "reason": "Fix round 1, fix 2 (review High 2; reproduces on main). Colours were compared, composited and converted as #rrggbb; a name reached the shared toRgba / hexToRGBString (src/shared/colorHelpers.ts:32) and the SVG stroke unparsed. Every ColorPicker of the populated model is normalised once, at read (normaliseModelColours), each fx result through colourHex, and the objects handed to the shared resolveBorder (src/shared/borderSettings.ts:103, which re-reads metadata objects itself) through colourSafeObjects; src/shared is not edited. A #rrggbb value is returned unchanged, so hex renders are byte-identical.",
    "condition": "A saved colour value (static or an fx rule result) that is not #rrggbb. Fires: 13 colour properties x 7 forms (F2a), 4 per-row rule properties x 7 forms (F2c). Does not fire: every #rrggbb value (DOM identity of the legacy grid against the fix 1 commit)."
+  },
+  {
+   "name": "F3-alternate-row-and-dot-rules-honoured",
+   "kind": "behaviour",
+   "gate": "tests/fix_r1_tests.py (F3b) + tests/pane_check.py (P6)",
+   "customer": "An Alternate Row Color or Dot Color conditional-formatting rule now colours its own row: the endpoint dot of that row, and that row's background when it is an alternate (even-numbered) row, through sorting and data updates. Before, the fx button was offered but the rule was ignored. Without a rule nothing changes.",
+   "reason": "Fix round 1, fix 3b (review Medium 3; reproduces on main, which offers fx on both and ignores the rule: an ignored setting in the certified release). Both slices get the same dataViewWildcard selector Row Background and Text Color carry, and the colour is read per row from rowCatColumn.objects[row.firstRawIndex] (the row's original category identity). No capabilities change and no data-view mapping change.",
+   "condition": "An Alternate Row Color or Dot Color rule bound (per-row objects present). Fires: F3b (4 rows, sorted and unsorted, after a reversing data update). Does not fire: no rule (static Dot Color and Alternate Row Color unchanged, F3b static arm; DOM identity of the legacy grid)."
+  },
+  {
+   "name": "F3-saved-equal-to-default-counts-as-set",
+   "kind": "behaviour",
+   "gate": "tests/fix_r1_tests.py (F3c)",
+   "customer": "A colour the report saved is treated as set even when it equals the pane default (for example a Text Color saved as #333333): with Keep report colours on in Dark, Light or Neon it is kept as saved instead of being replaced by the mode's colour.",
+   "reason": "Fix round 1, fix 3c (orchestrator ruling R2). 'Set' was inferred from the value differing from the default; it is now the presence of the property in the data view's tableSettings objects (or a value differing from the default), kept apart from the resolved value.",
+   "condition": "A Row, Alternate Row, Header Background, Header Text, Text or Measure Text colour saved equal to its default, in a forced mode. Fires: F3c (Keep on, forced Dark, three properties). Does not fire: the property absent (F3c absent arm paints the mode colour)."
   }
  ]
 }

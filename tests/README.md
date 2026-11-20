@@ -97,4 +97,34 @@ node tests/build.cjs && python3 tests/fxbg_tests.py       # FXBG CASES: 9/9 pass
 bash tests/fxbg_mutations.sh                              # MUTATIONS: 17 run, 0 not seen by their cases, 0 harness errors
 ```
 
+## Fix round 1 (independent review 1, 2026-11-20)
+
+`tests/fix_r1_tests.py` holds the cases for this round (F1 exact totals and changes, F2 any CSS colour, F3 Keep
+report colours / Alternate Row and Dot rules / saved-equal-default, F4 default inks and marks on their real
+surface). `tests/legacy_compare.py` gained group kind `dom-lines` (a listed legacy case may differ only in the
+named line classes, for a change that is a different calculation rather than a different structure).
+
+```
+node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--only F1a,F4b ... for a subset)
+```
+
+### Orchestrator rulings (fix round 1; the owner reviews them with the visual)
+
+- **R1 Growth priority.** Table, highest first: (1) at least one whole row; (2) the header and every column being
+  reachable (drawn, or reachable by the horizontal scrollbar); (3) the number of whole rows in view; (4) other
+  furniture. Cycle, highest first: (1) panels (or rows) in view; (2) points and their value text; (3) labels,
+  headers and figures; (4) pager and other furniture. A fall at a lower priority is permitted ONLY at a step where
+  a strictly higher priority rises at that same step: class `yields-to-higher-priority`, counted, breakpoints
+  listed with what rose and what fell. Any other fall is a failure.
+- **R2 Saved equal to default counts as set.** A saved colour equal to its pane default counts as set, decided by
+  presence in the data view objects (as on KPI Driver Tree). The evidence that the author set a colour is kept
+  apart from its resolved RGB.
+- **R3 Default inks and marks on their real surface.** Default inks and default marks are resolved against the
+  surface actually behind them (row fill or stripe, composited over card and page at the card's transparency):
+  text 4.5:1; marks, dots, lines and focus strokes 3:1. Author-set inks and marks are drawn as given under the
+  Keep report colours rule.
+- **R4 One divisor.** An explicit Display units setting and a format with scaling commas apply ONE divisor: the
+  explicit unit wins and the format's scaling commas are not applied a second time. With Display units on Auto or
+  None the format's own scaling applies as before.
+
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.

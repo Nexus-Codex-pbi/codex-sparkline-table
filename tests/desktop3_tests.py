@@ -509,7 +509,8 @@ def measured_inks(b, bundle, fixture, objects, theme='light'):
         pill_under = over(rgb(r['pillBg']), fill) if r['pillBg'] else fill
         out[r['name']] = {'fill': r['fill'], 'label': (r['label'], contrast(rgb(r['label']), fill)),
                           'value': (r['value'], contrast(rgb(r['value']), fill)),
-                          'delta': (r['delta'], contrast(rgb(r['delta']), pill_under))}
+                          'delta': (r['delta'], contrast(rgb(r['delta']), pill_under)),
+                          'pill': bool(r['pillBg']) and rgb(r['pillBg'])[3] > 0}
     return out
 
 
@@ -569,10 +570,35 @@ def c04(b, bundle):
 STATICS = ('#ffffff', '#605e5c', '#252423')
 
 
-@case('C05', 'a pane Text / Measure Text colour (white, grey, near-black) on fx-filled rows reaches 4.5:1 with Keep report colours off and on, in every mode')
+def hex_rgb(h):
+    return 'rgb({}, {}, {})'.format(*(int(h[i:i + 2], 16) for i in (1, 3, 5)))
+
+
+def author_ink_verdict(inks, static, keep, mode, tint, fails, kept, guarded, worst):
+    """Fix round 1 (review Medium 3a, owner Keep rule): an ink the author SET follows Keep report colours alone.
+    Keep on (forced mode) or Automatic: painted exactly as set. Keep off in a forced Dark / Light / Neon mode: a
+    low-contrast author ink may be replaced, so every ink reads >= 4.5:1 on its row. The Δ ink on a band pill is a
+    default ink (readable on the pill); the value ink with band tint on is a default ink too."""
+    for team, v in inks.items():
+        for part in ('label', 'value', 'delta'):
+            colour, ratio = v[part]
+            default_ink = (part == 'value' and tint) or (part == 'delta' and v.get('pill'))
+            if default_ink or (mode != 'auto' and not keep):
+                guarded[0] += 1
+                if worst[0] is None or ratio < worst[0][0]:
+                    worst[0] = (round(ratio, 2), static, keep, mode, f'tint {tint}', team, part, colour)
+                if ratio < 4.5:
+                    fails.append((static, keep, mode, f'tint {tint}', team, part, colour, round(ratio, 2), 'under 4.5:1'))
+            else:
+                kept[0] += 1
+                if colour != hex_rgb(static):
+                    fails.append((static, keep, mode, f'tint {tint}', team, part, colour, round(ratio, 2), f'not as set {static}'))
+
+
+@case('C05', 'a pane Text / Measure Text colour (white, grey, near-black) on fx-filled rows follows Keep report colours: as set in Automatic and with Keep on; >= 4.5:1 with Keep off in Dark / Light / Neon (fix round 1)')
 def c05(b, bundle):
     fills = {'Alpha': '#e0405a', 'Bravo': '#2d8cf0', 'Charlie': '#ffd400', 'Delta': '#000000'}
-    worst, fails, n = None, [], 0
+    fails, kept, guarded, worst = [], [0], [0], [None]
     # band tint off as well, so the value cell shows the Measure Text Color rather than the band colour
     for static in STATICS:
         for keep in (False, True):
@@ -581,21 +607,14 @@ def c05(b, bundle):
                         'tableSettings': {'textColor': {'solid': {'color': static}}, 'measureTextColor': {'solid': {'color': static}},
                                           'bandTintValue': tint}}
                 inks = measured_inks(b, bundle, fx_rows(fills), objs)
-                for team in fills:
-                    for part in ('label', 'value', 'delta'):
-                        colour, ratio = inks[team][part]
-                        n += 1
-                        if worst is None or ratio < worst[0]:
-                            worst = (round(ratio, 2), static, keep, mode, f'tint {tint}', team, part, colour)
-                        if ratio < 4.5:
-                            fails.append((static, keep, mode, f'tint {tint}', team, part, colour, round(ratio, 2)))
-    check(not fails, f'{len(fails)} of {n} inks under 4.5:1, first {fails[:3]}')
-    return f'{n} inks >= 4.5:1 (3 pane colours x keep off/on x 4 modes x band tint on/off x 4 fills x 3 inks); lowest {worst}'
+                author_ink_verdict(inks, static, keep, mode, tint, fails, kept, guarded, worst)
+    check(not fails, f'{len(fails)} of {kept[0] + guarded[0]} inks wrong, first {fails[:3]}')
+    return f'{kept[0]} author inks painted as set (Automatic, Keep on); {guarded[0]} guarded inks >= 4.5:1 (Keep off in forced modes, default inks); lowest {worst[0]}'
 
 
-@case('C06', 'explicit Row and Alternate Row colours (no fx): every ink reaches 4.5:1 on its row in every mode')
+@case('C06', 'explicit Row and Alternate Row colours (no fx) with a set white Text Color: default inks reach 4.5:1 on their row; the author ink follows Keep report colours (fix round 1)')
 def c06(b, bundle):
-    worst, fails, n = None, [], 0
+    fails, kept, guarded, worst = [], [0], [0], [None]
     for row, alt in (('#e0405a', '#2d8cf0'), ('#ffd400', '#000000')):
         for keep in (False, True):
             for mode in ('auto', 'light', 'dark', 'neon'):
@@ -603,16 +622,10 @@ def c06(b, bundle):
                         'tableSettings': {'rowColor': {'solid': {'color': row}}, 'alternateRowColor': {'solid': {'color': alt}},
                                           'textColor': {'solid': {'color': '#ffffff'}}}}
                 inks = measured_inks(b, bundle, FIX, objs)
-                for team, v in inks.items():
-                    for part in ('label', 'value', 'delta'):
-                        colour, ratio = v[part]
-                        n += 1
-                        if worst is None or ratio < worst[0]:
-                            worst = (round(ratio, 2), row, alt, keep, mode, team, part, colour, v['fill'])
-                        if ratio < 4.5:
-                            fails.append((row, alt, keep, mode, team, part, colour, v['fill'], round(ratio, 2)))
-    check(not fails, f'{len(fails)} of {n} inks under 4.5:1, first {fails[:3]}')
-    return f'{n} inks >= 4.5:1; lowest {worst}'
+                # the Measure Text colour is not set here, so the value ink is a default ink (tint=True grades it so)
+                author_ink_verdict(inks, '#ffffff', keep, mode, True, fails, kept, guarded, worst)
+    check(not fails, f'{len(fails)} of {kept[0] + guarded[0]} inks wrong, first {fails[:3]}')
+    return f'{kept[0]} author inks as set; {guarded[0]} guarded or default inks >= 4.5:1; lowest {worst[0]}'
 
 
 # ─── Finding 4: Keep report colours ────────────────────────────────────────────────────────────────────
