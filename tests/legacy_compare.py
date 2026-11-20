@@ -96,6 +96,12 @@ def main():
                 if n in explained:
                     # a dom-lines case: its pixels follow its DOM, which was checked line class by line class above
                     message_groups = [True]
+                # fix round 1: a registered colour change (group flag pngFollowsDom) that fired in a case whose DOM
+                # is identical through the legacy view: its pixels follow that DOM (the inverse transform restored
+                # exactly the changed paint attributes, so nothing else in the DOM moved)
+                if b.exists() and a.read_bytes() == b.read_bytes() and any(
+                        g.get('pngFollowsDom') and fired.get(g['transform']) for g in groups):
+                    message_groups = [True]
                 if message_groups:
                     # D4 / D5 change the message itself; their DOM is checked line for line above
                     png_message += 1

@@ -68,6 +68,19 @@
    "reason": "Desktop finding 13. With nothing bound (no DataView) the full prompt is unchanged."
   },
   {
+   "name": "F4-min-max-ticks-readable",
+   "kind": "dom",
+   "transform": "whisker-mark",
+   "pngFollowsDom": true,
+   "scope": "every-table-render",
+   "restore": {
+    "light": "#5b5b74",
+    "dark": "#8f8ab8"
+   },
+   "customer": "The small minimum and maximum ticks on each sparkline are drawn a little darker on light cards and a little lighter on dark cards, so they stand out at 3:1 against the row behind them (they were 2.7:1 on white and 2.9:1 on the dark card).",
+   "reason": "Fix round 1, fix 4 (R3: a default mark reaches 3:1 on its real surface). The ticks are drawn at opacity 0.6 in the theme's muted ink: #5b5b74 at 0.6 on #ffffff is 2.67:1, #8f8ab8 at 0.6 on #0d0d24 is 2.85:1, so the brief's prediction (no change on an opaque white card with no row fill) is falsified by these ticks. readableMark moves the ink to the nearest that reaches 3.1:1 at 0.6 on the row surface. High contrast is unchanged. The transform restores the muted ink on every tick (svg.sparkline-svg > line[opacity=0.6]) whose stroke is not already one of the two muted inks."
+  },
+  {
    "name": "P1-header-colours-no-fx",
    "kind": "pane",
    "customer": "Header Background and Header Text Color no longer offer conditional formatting (fx). The header is one row, so a rule had nothing to vary by and was ignored; a chosen colour is unchanged.",

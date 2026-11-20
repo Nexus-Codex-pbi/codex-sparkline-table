@@ -70,7 +70,7 @@ def case_matrix(fixtures, sizes=('narrow', 'wide'), hc=True):
 def dom_transforms():
     """The registered DOM deltas' inverse transforms (tests/registered_deltas.json), for stLegacyView."""
     reg = json.loads((HERE / 'registered_deltas.json').read_text())
-    return [{'id': g['transform'], **({'text': g['text']} if 'text' in g else {})}
+    return [{'id': g['transform'], **{k: g[k] for k in ('text', 'restore') if k in g}}
             for g in reg['groups'] if g.get('kind') == 'dom']
 
 

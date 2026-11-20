@@ -68,6 +68,19 @@ window.stLegacyView = function (transforms, hostId = 'host') {
     if (want.has('title-tooltip')) {
         clone.querySelectorAll('.sparkline-table-title[title]').forEach(t => { t.removeAttribute('title'); mark('title-tooltip'); });
     }
+    if (want.has('whisker-mark')) {
+        // fix round 1 (R3): the min / max ticks (opacity 0.6) are drawn at 3:1 on their row instead of the theme's
+        // muted ink (2.67:1 on white, 2.85:1 on the dark card). Restores the muted ink: a tick darker than the light
+        // muted ink was lifted on a light surface (light theme), a lighter one on a dark surface (dark theme).
+        const r = opts['whisker-mark'].restore;
+        const lum = h => { const v = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+        clone.querySelectorAll('svg.sparkline-svg > line[opacity="0.6"]').forEach(l => {
+            const s = (l.getAttribute('stroke') || '').toLowerCase();
+            if (!/^#[0-9a-f]{6}$/.test(s) || s === r.light || s === r.dark) return;
+            l.setAttribute('stroke', lum(s) < lum(r.light) ? r.light : r.dark);
+            mark('whisker-mark');
+        });
+    }
     if (want.has('no-rows-message')) {
         clone.querySelectorAll('.st-body-message').forEach(m => { m.remove(); mark('no-rows-message'); });
     }

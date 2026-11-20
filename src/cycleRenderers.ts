@@ -43,6 +43,21 @@ export interface CyclePalette {
     track: string;
     up: string;
     down: string;
+    /** fix round 1 (R3): the Share-bars context bar colour and opacity on this palette's surface (absent: muted at
+     *  0.45, as before) */
+    bar?: string;
+    barOpacity?: number;
+    /** fix round 1 (R3): the palette resolved against the surface actually behind a stripe (absent: this one) */
+    at?: (stripe: CycleStripe) => CyclePalette;
+}
+
+/** The surfaces a Cycle mark or text can sit on: a panel track at its even (0.8) or odd (0.45) opacity over the
+ *  card, a Table-rows row on the track stripe, or a row on the card surface itself. */
+export type CycleStripe = "panelEven" | "panelOdd" | "rowTrack" | "rowSurface";
+
+/** fix round 1 (R3): the palette for stripe k (the base palette when no per-surface resolution is offered) */
+export function paletteOn(p: CyclePalette, stripe: CycleStripe): CyclePalette {
+    return p.at ? p.at(stripe) : p;
 }
 
 export interface CycleView {
@@ -50,6 +65,8 @@ export interface CycleView {
     palette: CyclePalette;
     /** the observation colour of panel i (host foreground in high contrast) */
     lineFor: (panel: number) => string;
+    /** fix round 1 (R3): the observation colour of panel i drawn on `stripe` (a default colour reaches 3:1 there) */
+    lineOn?: (panel: number, stripe: CycleStripe) => string;
     /** model number in the series format, negative sign as U+2212 */
     fmt: (v: number) => string;
     /** a share as 0.0%, negative sign as U+2212 */
@@ -443,7 +460,9 @@ export function renderWeekdayPanels(body: HTMLElement, model: CycleModel, v: Cyc
     const nb = model.buckets.length;
     const interactive = interactivePoints(model);
     model.panels.forEach((panel, i) => {
-        const line = v.lineFor(i);
+        const stripe: CycleStripe = i % 2 ? "panelOdd" : "panelEven";
+        const q = paletteOn(p, stripe);
+        const line = v.lineOn ? v.lineOn(i, stripe) : v.lineFor(i);
         const latest = panel.latest === null ? DASH : v.fmt(panel.latest);
         const label = labels[i];
         const at = model.partitioned && panel.latestBucket >= 0 ? model.buckets[panel.latestBucket].label : last;
@@ -453,8 +472,10 @@ export function renderWeekdayPanels(body: HTMLElement, model: CycleModel, v: Cyc
         track(b, i, v);
         const pad = 7;
         const xOf = (j: number) => nb === 1 ? b.w / 2 : pad + j * (b.w - 2 * pad) / (nb - 1);
-        if (lo < 0 && hi > 0) svg("line", { x1: 2, x2: r1(b.w - 2), y1: r1(yOf(0)), y2: r1(yOf(0)), stroke: p.muted, "stroke-width": 1, class: "st-cycle-zero" }, b.g);
-        if (model.settings.showMean && panel.mean !== null) meanLine(b.g, 4, b.w - 4, yOf(panel.mean), p.mean);
+        if (lo < 0 && hi > 0) svg("line", { x1: 2, x2: r1(b.w - 2), y1: r1(yOf(0)), y2: r1(yOf(0)), stroke: q.muted, "stroke-width": 1, class: "st-cycle-zero" }, b.g);
+        if (model.settings.showMean && panel.mean !== null) meanLine(b.g, 4, b.w - 4, yOf(panel.mean), q.mean);
+        // the point focus stroke is currentColor: the ink that reads on this panel's track
+        if (q !== p) b.g.style.color = q.text;
         const values = panel.cells.map(c => c.value);
         drawSeries(b.g, values, xOf, yOf, line, 1.8, model.partitioned);
         if (panel.latest !== null) svg("circle", { cx: r1(xOf(panel.latestBucket)), cy: r1(yOf(panel.latest)), r: 3.2, fill: line, stroke: p.surface, "stroke-width": 1.5, class: "st-cycle-latest" }, b.g);
@@ -502,7 +523,9 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
     const interactive = interactivePoints(model);
     const short = periods[fb].shortLabel || figLabel;
     model.panels.forEach((panel, i) => {
-        const line = v.lineFor(i);
+        const stripe: CycleStripe = i % 2 ? "panelOdd" : "panelEven";
+        const q = paletteOn(p, stripe);
+        const line = v.lineOn ? v.lineOn(i, stripe) : v.lineFor(i);
         const shares = s.shares[i];
         const figShare = shares[fb];
         const figure = figShare === null ? DASH : fb === nb - 1 ? v.pct(figShare) : v.t("Cycle_FigureAt", "{0} · {1}", v.pct(figShare), short);
@@ -517,11 +540,12 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
         const bw = Math.max(2, Math.min(14, slot * 0.62));
         const base = yOf(0);
         const stubH = Math.max(6, Math.min(14, (base - yOf(top)) * 0.25));
-        svg("line", { x1: 2, x2: r1(b.w - 2), y1: r1(base), y2: r1(base), stroke: p.muted, "stroke-width": 1, class: "st-cycle-baseline" }, b.g);
-        const suppressedLook = { fill: "none", stroke: p.muted, "stroke-width": 1, "stroke-dasharray": "2 2" };
+        if (q !== p) b.g.style.color = q.text;
+        svg("line", { x1: 2, x2: r1(b.w - 2), y1: r1(base), y2: r1(base), stroke: q.muted, "stroke-width": 1, class: "st-cycle-baseline" }, b.g);
+        const suppressedLook = { fill: "none", stroke: q.muted, "stroke-width": 1, "stroke-dasharray": "2 2" };
         const barLook = (isFigure: boolean): Record<string, string | number> => p.hc
             ? (isFigure ? { fill: line } : { fill: p.surface, stroke: line, "stroke-width": 1 })
-            : (isFigure ? { fill: line } : { fill: p.muted, "fill-opacity": 0.45 });
+            : (isFigure ? { fill: line } : { fill: q.bar ?? q.muted, "fill-opacity": q.barOpacity ?? 0.45 });
         // Above the node cap the bars are batched: every normal bar into one path and every suppressed stub into
         // another, each bar a closed rectangle at the same coordinates the rect form uses. No bar is omitted.
         // Paint order, in both forms: other bars and stubs, then the figure bar (dense bars are wider than their
@@ -556,7 +580,7 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
             const hit = svg("rect", { x: r1(cx - slot / 2), y: 0, width: r1(slot), height: r1(b.h), fill: "transparent", class: "st-cycle-point", tabindex: -1, role: "button", "aria-pressed": "false", "aria-label": pointLabel(model, v, panel, j, v.pct(sh), true) }, b.g);
             marks.push({ el: hit, kind: "point", panel: i, bucket: j });
         }
-        if (model.settings.showMean && meanShare !== null) meanLine(b.g, 3, b.w - 3, yOf(meanShare), p.mean);
+        if (model.settings.showMean && meanShare !== null) meanLine(b.g, 3, b.w - 3, yOf(meanShare), q.mean);
     });
     return { marks, reveal: finishPages(grid, g, v) };
 }
@@ -645,7 +669,10 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
     const [lo, hi] = model.domain;
     const interactive = interactivePoints(model);
     model.panels.forEach((panel, i) => {
-        const line = v.lineFor(i);
+        // fix round 1 (R3): this row's inks and marks are resolved on its own stripe (track or card surface)
+        const stripe: CycleStripe = i % 2 === 0 ? "rowTrack" : "rowSurface";
+        const q = paletteOn(p, stripe);
+        const line = v.lineOn ? v.lineOn(i, stripe) : v.lineFor(i);
         const label = panelLabel(panel, v);
         const row = div("st-cycle-row" + (stacked ? " st-cycle-row-stacked" : ""), rowsEl);
         if (!stacked) row.style.gridTemplateColumns = template;
@@ -658,7 +685,7 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
         lab.textContent = label;
         lab.title = label;
         lab.style.fontSize = `${f}px`;
-        lab.style.color = p.text;
+        lab.style.color = q.text;
         lab.setAttribute("role", "button");
         lab.setAttribute("aria-pressed", "false");
         lab.tabIndex = i === 0 ? 0 : -1;
@@ -674,18 +701,18 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
                 const cap = div("st-cycle-row-caption", host);
                 cap.textContent = heads[k];
                 cap.title = heads[k];
-                cap.style.color = p.muted;
+                cap.style.color = q.muted;
                 cap.style.fontSize = `${micro(v)}px`;
             }
             const c = div("st-cycle-num st-cycle-row-value" + (k === 1 ? " st-cycle-row-latest" : ""), host);
             c.textContent = text;
             c.style.fontSize = `${f}px`;
-            c.style.color = k === 0 ? p.muted : p.text;
+            c.style.color = k === 0 ? q.muted : q.text;
             return c;
         });
         if (stacked) row.appendChild(sparkCell);
         const d = panel.latestMinusMean;
-        if (d !== null && d !== 0 && !p.hc) cells[2].style.color = d > 0 ? p.up : p.down;
+        if (d !== null && d !== 0 && !p.hc) cells[2].style.color = d > 0 ? q.up : q.down;
         // the spark is measured after layout so it fills what the row has left
         const sw = Math.max(20, sparkCell.clientWidth);
         const sh = Math.max(12, sparkCell.clientHeight - 2);
@@ -695,8 +722,9 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
         const pad = 5;
         const xOf = (j: number) => nb === 1 ? sw / 2 : pad + j * (sw - 2 * pad) / (nb - 1);
         const yOf = (val: number) => scaleTo(val, model.domain, sh - 3, 3);
-        if (lo < 0 && hi > 0) svg("line", { x1: 0, x2: r1(sw), y1: r1(yOf(0)), y2: r1(yOf(0)), stroke: p.muted, "stroke-width": 1, class: "st-cycle-zero" }, gg);
-        if (model.settings.showMean && panel.mean !== null) meanLine(gg, xOf(0), xOf(nb - 1), yOf(panel.mean), p.mean);
+        if (lo < 0 && hi > 0) svg("line", { x1: 0, x2: r1(sw), y1: r1(yOf(0)), y2: r1(yOf(0)), stroke: q.muted, "stroke-width": 1, class: "st-cycle-zero" }, gg);
+        if (model.settings.showMean && panel.mean !== null) meanLine(gg, xOf(0), xOf(nb - 1), yOf(panel.mean), q.mean);
+        if (q !== p) sp.style.color = q.text;
         const values = panel.cells.map(c => c.value);
         drawSeries(gg, values, xOf, yOf, line, 1.6, model.partitioned);
         if (panel.latest !== null) svg("circle", { cx: r1(xOf(panel.latestBucket)), cy: r1(yOf(panel.latest)), r: 2.8, fill: line, stroke: p.surface, "stroke-width": 1.2, class: "st-cycle-latest" }, gg);

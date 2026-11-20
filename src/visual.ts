@@ -39,7 +39,7 @@ import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, f
 import { LicenseGate } from "./shared/licensing";
 import { directionColor } from "./shared/bandEngine";
 import { buildCycleModel, exactSum, stableMean, formatDateText, isPercentFormat, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
-import { interactivePoints, renderShareBars, renderTableRows, renderWeekdayPanels, panelLabel, CycleMark, CyclePalette, CycleView, cycleMinimumPlot } from "./cycleRenderers";
+import { interactivePoints, renderShareBars, renderTableRows, renderWeekdayPanels, panelLabel, CycleMark, CyclePalette, CycleStripe, CycleView, cycleMinimumPlot } from "./cycleRenderers";
 import { resolvePad, holdPad, yieldPad, yieldAxis, anyExplicit, cleanSide, CONTENT_PADDING_MAX, Pad } from "./contentPadding";
 
 /** Cycle mode's built-in spacing (the .st-cycle-root stylesheet padding: 8px 12px 6px), the AUTO value of
@@ -219,6 +219,20 @@ function readableInk(preferred: string, surface: string): string {
     for (let amount = 0.05; amount < 1; amount += 0.05) {
         const candidate = mix(preferred, best, amount);
         if (contrastRatio(candidate, surface) >= 4.6) return candidate;
+    }
+    return best;
+}
+
+/** Fix round 1 (R3): a default MARK (line, dot, min / max tick) painted at `opacity` over `surface` reaches 3:1
+ *  against it (aimed at 3.1, so compositor rounding cannot drop it under); otherwise it is mixed toward the
+ *  surface's contrast ink in 5% steps. A mark that already reads is returned unchanged. */
+function readableMark(preferred: string, surface: string, opacity = 1): string {
+    const reads = (c: string) => contrastRatio(compositeOver(c, Math.round((1 - opacity) * 100), surface), surface) >= 3.1;
+    if (reads(preferred)) return preferred;
+    const best = contrastInk(surface, "#000000", "#ffffff");
+    for (let amount = 0.05; amount < 1; amount += 0.05) {
+        const candidate = mix(preferred, best, amount);
+        if (reads(candidate)) return candidate;
     }
     return best;
 }
@@ -958,6 +972,7 @@ export class Visual implements IVisual {
             const spkTransparencyPct = spkSettings.sparklineTransparency.value ?? 0;
             const showDot = spkSettings.showDot.value;
             const dotColor = this.isHighContrast ? this.hcForeground : spkSettings.dotColor.value.value;
+            const dotSet = dataView.metadata?.objects?.sparklineSettings?.dotColor !== undefined;
             const lineWidth = bounded(spkSettings.lineWidth.value, 1.5, 0.5, Math.min(12, spkHeight / 2));
 
             // Per-surface text treatment (TEXT-01) — each composite's Font
@@ -1411,7 +1426,7 @@ export class Visual implements IVisual {
             const tbody = document.createElement("tbody");
             // Sparks are rendered in a 2nd pass (after the table lays out) so
             // each fills its cell's ACTUAL width — the flex Trend column.
-            const sparkQueue: Array<{ td: HTMLElement; values: (number | null)[]; color: string; band: string | null; glowHex: string; dot: string | null }> = [];
+            const sparkQueue: Array<{ td: HTMLElement; values: (number | null)[]; color: string; band: string | null; glowHex: string; dot: string | null; surface: string }> = [];
 
             for (let r = 0; r < rows.length; r++) {
                 const row = rows[r];
@@ -1686,7 +1701,8 @@ export class Visual implements IVisual {
                     const resolvedSpkColorHex = this.isHighContrast
                         ? this.hcForeground
                         : (rawSpk === "#130064" && !hasSparkColorOverride
-                            ? (rowBandColor ?? readableInk(rawSpk, rowSurface)) : rawSpk);
+                            // fix round 1 (R3): the default band line reaches 3:1 on this row's own surface
+                            ? (rowBandColor ? readableMark(rowBandColor, rowSurface) : readableInk(rawSpk, rowSurface)) : rawSpk);
                     const spkColorForRow = this.isHighContrast
                         ? resolvedSpkColorHex
                         : toRgba(resolvedSpkColorHex, spkTransparencyPct);
@@ -1699,7 +1715,7 @@ export class Visual implements IVisual {
                     // contract keeps the user's (and the band's) data colours.
                     sparkQueue.push({ td: spkTd, values: row.sparklineValues, color: spkColorForRow, band: rowBandColor, glowHex: resolvedSpkColorHex,
                         // fix round 1 (3b): a Dot Color rule colours this row's endpoint dot, as the rule gave it
-                        dot: this.isHighContrast ? null : rowFxColour(rowObjects, "dotColor") });
+                        dot: this.isHighContrast ? null : rowFxColour(rowObjects, "dotColor"), surface: rowSurface });
                 } else {
                     spkTd.textContent = "\u2014";
                 }
@@ -1880,6 +1896,8 @@ export class Visual implements IVisual {
                     q.values, w, spkHeight, q.color, spkType,
                     lineWidth, showDot, q.dot ?? dotColor,
                     {
+                        // fix round 1 (R3): default marks (band or untouched Dot Color, min / max ticks) read on the row
+                        markSurface: this.isHighContrast ? undefined : q.surface, dotSet: q.dot !== null || dotSet,
                         theme, hc: this.isHighContrast, bandTint: q.dot ? false : bandTintDotEnabled, bandColorHex: q.band,
                         // Neon (#819) — ONE flare per row, on the row's whole
                         // <svg> group (line + area + bars + endpoint dot), so
@@ -2276,6 +2294,9 @@ export class Visual implements IVisual {
         dotColor: string,
         v3: {
             theme: Theme; hc: boolean; bandTint: boolean; bandColorHex: string | null;
+            /** fix round 1 (R3): the row surface default marks must read on (absent: drawn as before), and whether
+             *  the Dot Color was set (static or by rule) */
+            markSurface?: string; dotSet?: boolean;
             /** Neon flare for this row's whole mark group, or null (#819). */
             neon: { color: string; glow: number } | null;
         }
@@ -2385,7 +2406,8 @@ export class Visual implements IVisual {
             // to annotate, so whisker ticks are line/area-only, matching
             // the KPI Sparkline Card original.
             if (!v3.hc && observed.length > 0 && minVal !== maxVal) {
-                const whiskerColor = surfaceTokens(v3.theme).muted;
+                const whiskerColor = v3.markSurface
+                    ? readableMark(surfaceTokens(v3.theme).muted, v3.markSurface, 0.6) : surfaceTokens(v3.theme).muted;
                 const minIdx = data.indexOf(minVal);
                 const maxIdx = data.indexOf(maxVal);
                 [minIdx, maxIdx].forEach((idx) => {
@@ -2416,9 +2438,13 @@ export class Visual implements IVisual {
         const dotIdx = lastObservedIndex(data);
         if (showDot && dotIdx >= 0) {
             const lastIdx = dotIdx;
-            const resolvedDotColor = v3.hc
+            const flatDot = v3.hc
                 ? dotColor
                 : (v3.bandTint ? (v3.bandColorHex ?? dotColor) : dotColor);
+            // fix round 1 (R3): a DEFAULT dot (band tint, or the untouched Dot Color) reaches 3:1 on its row; a set
+            // Dot Color or a Dot rule is drawn as given
+            const defaultDot = !v3.dotSet || (v3.bandTint && !!v3.bandColorHex);
+            const resolvedDotColor = !v3.hc && v3.markSurface && defaultDot ? readableMark(flatDot, v3.markSurface) : flatDot;
             const circle = document.createElementNS(svgNs, "circle");
             circle.setAttribute("cx", String(xScale(lastIdx)));
             circle.setAttribute("cy", String(yScale(data[lastIdx] as number)));
@@ -2557,7 +2583,15 @@ export class Visual implements IVisual {
         // On: the token and today's inks exactly.
         const track = !hc && this.backgroundOff() ? visibleChrome(tok.track, surface, 0.45) : tok.track;
         const onTrack = (ink: string) => !hc && this.backgroundOff() && settings.style === "tableRows" ? readableInk(ink, track) : ink;
-        const palette: CyclePalette = hc
+        // Fix round 1 (R3, review Medium 4): every default ink and mark is resolved against the surface actually behind
+        // it. The chained "against the surface, then the track" resolution could undo its first pass on the second
+        // (the direction ink at 1.01:1 on a grey page); each stripe now gets its own palette (CyclePalette.at), with
+        // the panel tracks composited at their drawn opacity (0.8 even, 0.45 odd) over the card surface.
+        const stripeSurface: Record<CycleStripe, string> = {
+            panelEven: compositeOver(track, 20, surface), panelOdd: compositeOver(track, 55, surface),
+            rowTrack: track, rowSurface: surface
+        };
+        const base: CyclePalette = hc
             ? { hc, surface, text: fg, muted: fg, mean: fg, track: surface, up: fg, down: fg }
             : {
                 hc, surface, text: onTrack(readableInk(hostInk ?? tok.text, surface)), muted: onTrack(readableInk(tok.muted, surface)),
@@ -2566,6 +2600,29 @@ export class Visual implements IVisual {
                 up: readableInk(readableInk(directionColor(1, theme), surface), track),
                 down: readableInk(readableInk(directionColor(-1, theme), surface), track)
             };
+        const stripePalettes = new Map<CycleStripe, CyclePalette>();
+        const palette: CyclePalette = hc ? base : {
+            ...base,
+            at: (stripe: CycleStripe) => {
+                let q = stripePalettes.get(stripe);
+                if (!q) {
+                    const on = stripeSurface[stripe];
+                    // an ink that already reads on this stripe is kept exactly as the base palette has it
+                    const ink = (baseInk: string, preferred: string) => contrastRatio(baseInk, on) >= 4.5 ? baseInk : readableInk(preferred, on);
+                    const mark = (baseMark: string) => contrastRatio(baseMark, on) >= 3 ? baseMark : readableMark(baseMark, on);
+                    // a context bar (Share bars) is a data mark drawn at 0.45: kept when it reads at 3:1 there, else
+                    // the nearest colour that does at 0.45, else (a mid-grey stripe, where no colour can at 0.45) opaque
+                    const barReads = (c: string, o: number) => contrastRatio(compositeOver(c, Math.round((1 - o) * 100), on), on) >= 3.1;
+                    const barAt = readableMark(base.muted, on, 0.45);
+                    const bar = barReads(barAt, 0.45) ? { bar: barAt, barOpacity: 0.45 } : { bar: readableMark(base.muted, on), barOpacity: 1 };
+                    q = { ...base, text: ink(base.text, hostInk ?? tok.text), muted: ink(base.muted, tok.muted), mean: mark(base.mean),
+                        up: ink(base.up, directionColor(1, theme)), down: ink(base.down, directionColor(-1, theme)),
+                        ...(bar.bar === base.muted && bar.barOpacity === 0.45 ? {} : bar) };
+                    stripePalettes.set(stripe, q);
+                }
+                return q;
+            }
+        };
 
         // Observation colour per panel: a per-category fx / instance colour, else a user-set Sparkline
         // Color, else the accent. Resolved once per panel; high contrast takes the host foreground.
@@ -2574,6 +2631,7 @@ export class Visual implements IVisual {
             { objectName: "sparklineSettings", propertyName: "sparklineColor" }, spk.sparklineColor.value.value);
         const constantSet = dataView?.metadata?.objects?.sparklineSettings?.sparklineColor !== undefined;
         const accent = readableInk(accentToken(theme), surface);
+        const lineSet = model.panels.map(panel => constantSet || rowColumn.objects?.[panel.firstSeen]?.sparklineSettings?.sparklineColor !== undefined);
         const lines = model.panels.map(panel => {
             if (hc) return fg;
             const objects = rowColumn.objects?.[panel.firstSeen];
@@ -2596,6 +2654,10 @@ export class Visual implements IVisual {
             font: bounded(this.formattingSettings.tableCardSettings.fontSize.value, 12, 8, 72),
             palette,
             lineFor: i => lines[i],
+            // fix round 1 (R3): a default observation colour (the accent) reaches 3:1 on the stripe it is drawn on;
+            // a per-category rule or a set Sparkline Color is drawn as given
+            lineOn: (i, stripe) => hc || lineSet[i] ? lines[i]
+                : (contrastRatio(lines[i], stripeSurface[stripe]) >= 3 ? lines[i] : readableMark(lines[i], stripeSurface[stripe])),
             fmt: v => minus(formatModelNumber(v, valueFormat, locale)),
             pct: v => minus(formatModelNumber(v, "0.0%", locale)),
             pts: v => this.cycleText("Cycle_Pts", "{0} pts", formatModelNumber(v * 100, "0." + "0".repeat(ptsDecimals), locale)),

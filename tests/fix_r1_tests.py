@@ -15,6 +15,7 @@ Prints "PASS <id> ..." / "FAIL <id> ..." per case and "FIXR1 N/M passed"; exit 1
 error.
 """
 import argparse
+import json
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -432,6 +433,108 @@ def f3c(rig):
         check(absent[team][part] != hex_rgb(value), f'{prop} absent already paints {value}: the case cannot see R2')
         out.append(f'{prop}: saved {saved[team][part]} vs absent {absent[team][part]}')
     return '; '.join(out)
+
+
+# ─── F4: default inks and marks on the surface actually behind them (R3) ──────────────────────────────
+# Every visible text with its own text node, and every default mark (stroked path, dot, tick / mean / zero line,
+# bar) and point focus colour, is measured against the surface composited behind it: the page, then every
+# ancestor's background, then (inside a Cycle panel) the panel track at its fill-opacity. Text >= 4.5:1, marks and
+# focus strokes >= 3:1 (WCAG 2.x relative luminance). Decorative area washes, transparent hit targets, the halo
+# ring around a dot and the tracks themselves are not marks.
+SURFACE_JS = r"""(limits) => {
+  const P = s => { const m = (s || '').match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(',').map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+  const hex = s => { if (!s || s[0] !== '#') return P(s); const h = s.slice(1); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)).concat([1]); };
+  const over = (t, u, a) => { a = (a === undefined ? t[3] : a); return [0, 1, 2].map(i => t[i] * a + u[i] * (1 - a)).concat([1]); };
+  const L = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const cr = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const page = P(getComputedStyle(document.body).backgroundColor);
+  const htmlSurface = el => { const chain = []; for (let e = el; e && e !== document.body; e = e.parentElement) chain.push(e);
+    let s = page; for (const e of chain.reverse()) { if (e instanceof SVGElement) continue; const c = P(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) s = over(c, s); } return s; };
+  const markSurface = el => { let s = htmlSurface(el); const g = el.closest('g');
+    const track = g ? (g.querySelector(':scope > rect.st-cycle-track') || (g.parentNode && g.parentNode.querySelector && g.parentNode.querySelector(':scope > rect.st-cycle-track'))) : null;
+    if (track && getComputedStyle(track).fill !== 'none') s = over(P(getComputedStyle(track).fill), s, Number(track.getAttribute('fill-opacity') || 1));
+    return s; };
+  const root = document.getElementById('host'); const out = { text: [], mark: [] };
+  const visible = el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0; };
+  for (const el of root.querySelectorAll('*')) {
+    if (el instanceof SVGElement) continue;
+    if (!Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+    if (!visible(el)) continue;
+    const ink = P(getComputedStyle(el).color); const s = htmlSurface(el); const r = cr(over(ink, s), s);
+    if (r < limits.text) out.text.push([el.className && el.className.baseVal === undefined ? String(el.className) : el.tagName, el.textContent.trim().slice(0, 20), getComputedStyle(el).color, Math.round(r * 100) / 100]);
+  }
+  const marks = root.querySelectorAll('svg path, svg circle, svg line, svg rect');
+  for (const el of marks) {
+    if (!visible(el) && el.tagName !== 'line') continue;
+    const cls = el.getAttribute('class') || '';
+    if (/st-cycle-track/.test(cls)) continue;
+    const cs = getComputedStyle(el); const op = Number(cs.opacity) || 1;
+    const s = markSurface(el);
+    const check = (paint, alpha, what) => { const c = P(paint) || hex(paint); if (!c || c[3] === 0) return; const r = cr(over(c, s, alpha * c[3]), s); if (r < limits.mark) out.mark.push([el.tagName + '.' + cls + ' ' + what, paint, Math.round(r * 100) / 100]); };
+    if (/st-cycle-point/.test(cls)) { check(cs.color, 1, 'focus'); continue; }
+    const stroke = cs.stroke, fill = cs.fill;
+    // a dot is its fill; the ring some dots carry (stroke = the card surface) is a separating halo, not a mark
+    if (el.tagName === 'circle' && fill && fill !== 'none') check(fill, op * Number(cs.fillOpacity || 1), 'fill');
+    else if (stroke && stroke !== 'none') check(stroke, op * Number(cs.strokeOpacity || 1), 'stroke');
+    else if (el.tagName !== 'path' && fill && fill !== 'none') check(fill, op * Number(cs.fillOpacity || 1), 'fill');
+  }
+  return out; }"""
+
+
+def surface_sweep(rig, views, greys, transparencies, limits=(4.5, 3.0)):
+    fails, n = [], 0
+    # the page colour reaches the visual through the host palette, which the fake host builds at mount: a new
+    # mount per page grey (a live update would leave the palette on the old page), transparency by live update
+    for name, fixture, objects in views:
+        for g in greys:
+            hx = '#%02x%02x%02x' % (g, g, g)
+            ctx, page, errors = rig.page(fixture, objects, 552, 320, extra={'pageBackground': hx})
+            for t in transparencies:
+                objs = merge(objects, {'background': {'transparency': t}})
+                page.evaluate('c => ST.updateVisual("host", c)', {'objects': objs})
+                page.evaluate('ST.settle()')
+                got = page.evaluate(SURFACE_JS, {'text': limits[0], 'mark': limits[1]})
+                n += 1
+                for kind in ('text', 'mark'):
+                    for f in got[kind]:
+                        fails.append((name, hx, t, kind, *f))
+            ctx.close()
+            check(not errors, f'{name} {hx}: page errors {errors[:2]}')
+    return fails, n
+
+
+def cycle_view(style):
+    from cycle_fixtures import cycle_objects
+    return cycle_objects(style)['cycleSettings']
+
+
+@case('F4a', "the reviewer's inputs: Table rows filled #1f8a3b by fx with rising readings (line and dot 1.00:1 before); Cycle Row view on a #8c8c8c page at transparency 100 ('-5' at 1.01:1 before)")
+def f4a(rig):
+    green = per_row({t: {'tableSettings': {'rowColor': '#1f8a3b'}} for t in ('Alpha', 'Bravo', 'Charlie')})
+    rising = dict(green, rows=[dict(r, rev=1000 * (1 + i % 6)) for i, r in enumerate(green['rows'])])
+    fails, n = surface_sweep(rig, [('table green fx rising', rising, {'sparklineSettings': {'showDot': True}})], [255], [0])
+    shape = json.loads((HERE / 'fixtures.json').read_text())['cycle-shape']
+    f2, n2 = surface_sweep(rig, [('cycle tableRows', shape, {'cycleSettings': cycle_view('tableRows')})], [0x8c], [100])
+    fails += f2
+    check(not fails, f'{len(fails)} under the bar, first {fails[:4]}')
+    return f'{n + n2} renders, every default text >= 4.5:1 and every default mark >= 3:1 on its own surface'
+
+
+@case('F4b', 'grey-page sweep: page greys 0-255 step 5 x transparency 0/30/70/100, Table (no fill; green, white, black, grey fx fills) and Cycle (Panels, Rows, Share bars): default text >= 4.5:1, default marks and focus strokes >= 3:1')
+def f4b(rig):
+    shape = json.loads((HERE / 'fixtures.json').read_text())['cycle-shape']
+    def fx(c):
+        return per_row({t: {'tableSettings': {'rowColor': c}} for t in ('Alpha', 'Charlie')})
+    dot = {'sparklineSettings': {'showDot': True}}
+    views = [('table', FIX, dot), ('table green', fx('#1f8a3b'), dot), ('table white', fx('#ffffff'), dot),
+             ('table black', fx('#000000'), dot), ('table grey', fx('#808080'), dot)]
+    views += [(f'cycle {st}', shape, {'cycleSettings': cycle_view(st)}) for st in ('weekdayPanels', 'tableRows', 'shareOfMonthBars')]
+    fails, n = surface_sweep(rig, views, list(range(0, 256, 5)), [0, 30, 70, 100])
+    by = {}
+    for f in fails:
+        by.setdefault((f[0], f[3]), []).append(f)
+    check(not fails, f'{len(fails)} under the bar in {n} renders: ' + '; '.join(f'{k}: {len(v)} e.g. {v[0][1:]}' for k, v in list(by.items())[:8]))
+    return f'{n} renders: every default text >= 4.5:1, every default mark and focus stroke >= 3:1'
 
 
 def main():
