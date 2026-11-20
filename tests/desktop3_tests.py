@@ -163,7 +163,9 @@ SWEEP_MEASURE = r"""() => {
     const text = (el.textContent || '').trim(); if (!text) return false;
     const r = el.getBoundingClientRect();
     // 1.5 px at the top: the body table's -1 px margin tucks the first row's top border under the header's own border
-    for (const b of clipBoxes(el)) if (r.left < b.l - 0.5 || r.right > b.r + 0.5 || r.top < b.t - 1.5 || r.bottom > b.b + 0.5) return false;
+    // (only while the header shows: without it nothing covers that pixel, so a row pulled up is a cut row)
+    const topTol = out.head ? 1.5 : 0.5;
+    for (const b of clipBoxes(el)) if (r.left < b.l - 0.5 || r.right > b.r + 0.5 || r.top < b.t - topTol || r.bottom > b.b + 0.5) return false;
     const s = getComputedStyle(el);
     const inner = el.clientWidth - px(s.paddingLeft) - px(s.paddingRight);
     if (el.scrollWidth <= el.clientWidth + 0.5) return inner > 0;
@@ -283,6 +285,9 @@ def run_sweep(browser, bundle):
     rows = []
     t0 = time.time()
     matrix = list(sweep_matrix())
+    widths = os.environ.get('ST_SWEEP_WIDTHS')
+    if widths:  # a mutation run's narrower sweep; the verdict run never sets it
+        matrix = [c for c in matrix if str(c[0]) in widths.split(',')]
     limit = int(os.environ.get('ST_SWEEP_LIMIT', '0')) or len(matrix)
     for k, (w, h, title, border, pad, nrows, theme) in enumerate(matrix[:limit]):
         if k and k % 500 == 0:
@@ -339,7 +344,10 @@ def z02(b, bundle):
     check(not rule, f'{len(rule)} renders against the column rule, first {label(rule[0])}: {rule[0]["barRule"]}' if rule else '')
     hb = sum(1 for m in rows if (m.get('hbar') or 0) > 0.5)
     shed = sum(1 for m in rows if m.get('colsShown') and m['colsShown'] < m['colsAll'])
-    return f'0 bar-dominated, 0 against the column rule; {hb} renders keep a horizontal scrollbar, {shed} shed columns'
+    # columns are shed only until nothing scrolls sideways: a shed layout never keeps a horizontal scrollbar
+    shed_bar = [m for m in rows if m.get('colsShown') and m['colsShown'] < m['colsAll'] and (m.get('hbar') or 0) > 0.5]
+    check(not shed_bar, f'{len(shed_bar)} renders shed columns and still scroll sideways, first {label(shed_bar[0])}' if shed_bar else '')
+    return f'0 bar-dominated, 0 against the column rule; {hb} renders keep a horizontal scrollbar, {shed} shed columns, 0 of them with a horizontal scrollbar'
 
 
 @case('Z03', 'small-card sweep: a card ends with no whole text only when nothing whole fits (finding 3 included)')
@@ -565,22 +573,24 @@ STATICS = ('#ffffff', '#605e5c', '#252423')
 def c05(b, bundle):
     fills = {'Alpha': '#e0405a', 'Bravo': '#2d8cf0', 'Charlie': '#ffd400', 'Delta': '#000000'}
     worst, fails, n = None, [], 0
+    # band tint off as well, so the value cell shows the Measure Text Color rather than the band colour
     for static in STATICS:
         for keep in (False, True):
-            for mode in ('auto', 'light', 'dark', 'neon'):
+            for mode, tint in [(m, t) for m in ('auto', 'light', 'dark', 'neon') for t in (True, False)]:
                 objs = {'codexTheme': {'mode': mode, 'keepReportColours': keep},
-                        'tableSettings': {'textColor': {'solid': {'color': static}}, 'measureTextColor': {'solid': {'color': static}}}}
+                        'tableSettings': {'textColor': {'solid': {'color': static}}, 'measureTextColor': {'solid': {'color': static}},
+                                          'bandTintValue': tint}}
                 inks = measured_inks(b, bundle, fx_rows(fills), objs)
                 for team in fills:
                     for part in ('label', 'value', 'delta'):
                         colour, ratio = inks[team][part]
                         n += 1
                         if worst is None or ratio < worst[0]:
-                            worst = (round(ratio, 2), static, keep, mode, team, part, colour)
+                            worst = (round(ratio, 2), static, keep, mode, f'tint {tint}', team, part, colour)
                         if ratio < 4.5:
-                            fails.append((static, keep, mode, team, part, colour, round(ratio, 2)))
+                            fails.append((static, keep, mode, f'tint {tint}', team, part, colour, round(ratio, 2)))
     check(not fails, f'{len(fails)} of {n} inks under 4.5:1, first {fails[:3]}')
-    return f'{n} inks >= 4.5:1 (3 pane colours x keep off/on x 4 modes x 4 fills x 3 inks); lowest {worst}'
+    return f'{n} inks >= 4.5:1 (3 pane colours x keep off/on x 4 modes x band tint on/off x 4 fills x 3 inks); lowest {worst}'
 
 
 @case('C06', 'explicit Row and Alternate Row colours (no fx): every ink reaches 4.5:1 on its row in every mode')
