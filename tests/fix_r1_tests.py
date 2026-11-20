@@ -153,6 +153,9 @@ F1_SERIES = {
     'huge-last': [1, 1, 1e307, None],
     'flat-max': [1e308, 1e308, 1e308, None],
     'cancel': [1e16, 1, -1e16],
+    # prior mean -1E+308, latest +1E+308: the change's numerator (last - mean) is 2E+308, past the double range,
+    # while the change itself is +200% (the latest reading over the prior mean's magnitude, minus its sign)
+    'swing': [-1e308, -1e308, 1e308, None],
     'control': [5, 1, 9, 7],
 }
 
@@ -196,7 +199,19 @@ def f1b(rig):
     want_asc = sorted(keyed, key=lambda n: ratios[n]) + nulls
     check(got['desc'] == want_desc, f'desc {got["desc"]} != exact {want_desc}')
     check(got['asc'] == want_asc, f'asc {got["asc"]} != exact {want_asc}')
-    return f'desc {got["desc"]}; asc {got["asc"]}'
+    # the measure column sorts by the same exact total it prints: 'cancel' totals exactly 1 (a running sum gives 0),
+    # so it sorts above 'half' (0.5)
+    tot_series = {'half': [0.5, None, None], 'cancel': F1_SERIES['cancel'], 'neg': [-1, None, None]}
+    tot = {}
+    for d in ('desc', 'asc'):
+        ctx, page, errors = rig.page(f1_fixture(tot_series), {'sortSettings': {'sortColumn': 1, 'sortDirection': d}}, 900, 400)
+        tot[d] = [r['cells'][0] for r in page.evaluate(READ_ROWS)]
+        ctx.close()
+    totals = {n: exact(v)[0] for n, v in tot_series.items()}
+    want_tdesc = sorted(tot_series, key=lambda n: -totals[n])
+    check(tot['desc'] == want_tdesc, f'total desc {tot["desc"]} != exact {want_tdesc}')
+    check(tot['asc'] == want_tdesc[::-1], f'total asc {tot["asc"]} != exact {want_tdesc[::-1]}')
+    return f'Δ desc {got["desc"]}; Δ asc {got["asc"]}; total desc {tot["desc"]}; total asc {tot["asc"]}'
 
 
 @case('F1c', 'beyond the double range: a total over 1.8E+308 and a change over 1.8E+310% print one explicit text')
