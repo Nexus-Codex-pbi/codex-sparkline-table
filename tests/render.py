@@ -24,7 +24,9 @@ CHROME = os.environ.get('ST_CHROME', '/usr/bin/google-chrome')
 
 VIEWPORTS = {'narrow': (360, 520), 'wide': (1024, 560),
              # Desktop fix round 2 legacy parity: the owner's default tile and full page
-             'tile': (552, 233), 'page': (1280, 720)}
+             'tile': (552, 233), 'page': (1280, 720),
+             # Desktop fix round 3: the owner's scrolling check size (DOM identity of fitted renders vs a7aca51)
+             'min': (300, 200)}
 THEMES = {
     'light': {'pageBackground': '#ffffff'},
     'dark': {'pageBackground': '#07071a'},

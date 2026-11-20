@@ -154,6 +154,27 @@
    "gate": "tests/desktop2_tests.py (S01-S05)",
    "customer": "Clicking a row now cross-filters the report to that whole row (every period of the sparkline), not only its first period. Ctrl+click, Enter and the selected-row outline use the whole row; rows outside the selection dim while anything is selected.",
    "reason": "Desktop finding 12 (and the minor list's dimming). The right-click menu still receives one identity because ISelectionManager.showContextMenu takes a single ISelectionId (powerbi-visuals-api 5.11)."
+  },
+  {
+   "name": "B2-small-card-fills-and-sheds-columns",
+   "kind": "behaviour",
+   "gate": "tests/desktop3_tests.py (Z01-Z03, 5280-render sweep with 17 px scrollbars)",
+   "customer": "On a very small card the rows fill all the room the card has left. A sideways scrollbar appears only when the header, one whole row and the label column still show beside the scrollbars; below that, columns are hidden from the right (the row label is kept longest, then the value, then the trend) so no sideways scrolling is needed. A card too small for anything else shows the first row's label, shortened to three letters and an ellipsis if need be, and is blank only when not even that fits.",
+   "reason": "Desktop fix round 3, report findings 1-3 (90x60 and 120x80: a small scroll box mostly scrollbar with the rest of the card empty; 90x60 with an 8 px border: a blank card). fitTableBody now measures the scrollbar it is given, tries title+header, header, rows-only with every column, then sheds columns in that order, and only then hides the grid; a lone label column may tighten its side padding to 4 px and drop its vertical scrollbar to stay readable. Cards that fitted with every column at round 2 (300x200 and up) render as before (DOM identity, tests/README.md)."
+  },
+  {
+   "name": "B3-header-and-rows-share-one-sideways-offset",
+   "kind": "behaviour",
+   "gate": "tests/desktop3_tests.py (A01-A02)",
+   "customer": "The column headers and the rows always scroll sideways together, whatever moved them: the wheel, the keyboard, tabbing onto a column resize handle, or a scroll set by the page.",
+   "reason": "Desktop fix round 3, report finding 6: tabbing onto a resize handle the header clip hides scrolled the clipped header box only, so the headers moved while the rows stayed. The header box now drives the body as the body drives the header (equal values fire no further scroll event, so it cannot loop)."
+  },
+  {
+   "name": "B4-row-ink-reads-on-a-chosen-row-fill",
+   "kind": "behaviour",
+   "gate": "tests/desktop3_tests.py (C01-C06)",
+   "customer": "On a row whose background the report chose (a Row Background fx rule, or a set Row or Alternate Row colour), the row label, the values and the change pill always read at 4.5:1 or better against that row's own background, in Automatic, Light, Dark and Neon. A text colour set by an fx rule is painted exactly as the rule gives it. Rows on the default background are unchanged.",
+   "reason": "Desktop fix round 3, report finding 7 (Codex Dark: text on fx row backgrounds hard to read). The inks were judged against the card surface, not the row: a pane Text / Measure Text colour that read on the card was kept (forced modes, Automatic, Keep report colours) on a red or blue row at 1.4-4.2:1. Reproduced at a7aca51 by C05 (51 of 288 inks under 4.5:1) and C06 (42 of 192); the default-colour case C01 does not reproduce headlessly (see the round 3 report). readableInk returns an ink that already reads unchanged, so no legacy fixture's DOM moves (DOM identity 264/264 vs a7aca51), which is why this is a behaviour group with a gate rather than a DOM transform."
   }
  ]
 }

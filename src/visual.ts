@@ -1104,6 +1104,9 @@ export class Visual implements IVisual {
             // the header's sort/click + the row context menu.
             const liveWidths = widths.slice();
             let minimumColumnWidths: number[] = [];
+            // Desktop fix round 3 (findings 1-3): on a card too small for a horizontal scrollbar, columns are shed
+            // (fitTableBody); a shed column leaves the floor, and a lone label column has none (it ellipsises).
+            let shownColumns: boolean[] | null = null;
             const fitTable = () => {
                 // The table's true floor is the SUM of the per-column minimums —
                 // the width at which every column can still show its content.
@@ -1113,8 +1116,9 @@ export class Visual implements IVisual {
                 // every other column off to the right and they read as vanished
                 // (Neil 2026-09-14). Proportions still hold above the floor;
                 // below it the card scrolls, which is what 1180.2.2 wants.
-                table.style.minWidth = Math.ceil(
-                    minimumColumnWidths.reduce((sum, minimum) => sum + minimum, 0)
+                const shown = shownColumns;
+                table.style.minWidth = shown && shown.filter(Boolean).length === 1 ? "0px" : Math.ceil(
+                    minimumColumnWidths.reduce((sum, minimum, index) => sum + (shown && !shown[index] ? 0 : minimum), 0)
                 ) + "px";
                 headTable.style.minWidth = table.style.minWidth;
                 syncHead();
@@ -1720,7 +1724,8 @@ export class Visual implements IVisual {
             // cell's REAL width (the flex Trend column, as wide as the card
             // allows). This is what makes the trend fill the card without any
             // manual width control (Neil 2026-07-15).
-            for (const q of sparkQueue) {
+            const drawSparks = () => { for (const q of sparkQueue) {
+                while (q.td.firstChild) q.td.removeChild(q.td.firstChild);
                 const savedWidth = dataView.metadata?.objects?.sparklineSettings?.sparklineWidth;
                 const availableWidth = Math.max(4, q.td.clientWidth - 8);
                 const w = typeof savedWidth === "number" && savedWidth > 0
@@ -1746,7 +1751,8 @@ export class Visual implements IVisual {
                     svg.style.margin = "0 auto";
                 }
                 q.td.appendChild(svg);
-            }
+            } };
+            drawSparks();
             if (padVertical) {
                 const firstRow = tbody.rows[0] as HTMLElement | undefined;
                 const floorH = headWrap.offsetHeight + (firstRow?.offsetHeight ?? 0);
@@ -1783,7 +1789,28 @@ export class Visual implements IVisual {
                 palette: this.host.colorPalette,
                 metadataObjects: dataView?.metadata?.objects,
             });
-            this.fitTableBody(contentHost, grid, headWrap, bodyWrap, table, syncHead);
+            // Shed order (finding 1, owner rule): the label stays, then the value, then the sparkline, so Δ and any
+            // Text Columns go first (right to left), then the sparkline, then the measures right to left.
+            const lastColumn = headerThs.length - 1;
+            const shedOrder: number[] = [lastColumn];
+            for (let t = textColCount - 1; t >= 0; t--) shedOrder.push(2 + tableMeasures.length + t);
+            shedOrder.push(1);
+            for (let m = tableMeasures.length - 1; m >= 1; m--) shedOrder.push(2 + m);
+            if (tableMeasures.length > 0) shedOrder.push(2);
+            const shedTo = (keep: boolean[]) => {
+                shownColumns = keep;
+                keep.forEach((on, index) => {
+                    if (on) return;
+                    cols[index].remove();
+                    headCols[index].remove();
+                    headerThs[index].style.display = "none";
+                    for (const tr of Array.from(tbody.rows)) (tr.cells[index] as HTMLElement).style.display = "none";
+                });
+                fitTable();
+                drawSparks();
+            };
+            this.fitTableBody(contentHost, grid, headWrap, bodyWrap, table, syncHead,
+                { mins: minimumColumnWidths, shedOrder: shedOrder.filter(i => i > 0 && i <= lastColumn), shedTo });
 
             this.eventService.renderingFinished(options);
         } catch (e) {
@@ -1799,28 +1826,115 @@ export class Visual implements IVisual {
      *    then the whole grid (nothing is drawn rather than a part row);
      *  - when the rows overflow, the body is sized to a whole number of rows, so no row is cut at the card edge. */
     private fitTableBody(host: HTMLElement, grid: HTMLElement, headWrap: HTMLElement, bodyWrap: HTMLElement,
-                         table: HTMLTableElement, syncHead: () => void): void {
+                         table: HTMLTableElement, syncHead: () => void,
+                         columns: { mins: number[]; shedOrder: number[]; shedTo: (keep: boolean[]) => void }): void {
         const title = Array.from(host.children).find(el => el.classList.contains("sparkline-table-title")) as HTMLElement | undefined;
         const rows = Array.from(table.tBodies[0]?.rows ?? []) as HTMLElement[];
         const hostStyle = getComputedStyle(host);
         const inner = host.clientHeight - (parseFloat(hostStyle.paddingTop) || 0) - (parseFloat(hostStyle.paddingBottom) || 0);
+        const innerW = host.clientWidth - (parseFloat(hostStyle.paddingLeft) || 0) - (parseFloat(hostStyle.paddingRight) || 0);
         syncHead();
         // the body's horizontal scrollbar, when the columns are wider than the card (there is no body border)
         const hBar = () => bodyWrap.offsetHeight - bodyWrap.clientHeight;
-        const firstRowH = rows[0]?.offsetHeight ?? 0;
         const message = bodyWrap.querySelector(".st-body-message") as HTMLElement | null;
-        const leadH = rows.length > 0 ? firstRowH : (message?.offsetHeight ?? 0);
-        const titleH = () => (title && title.style.display !== "none" ? title.offsetHeight : 0);
-        const headH = () => (headWrap.style.display !== "none" ? headWrap.offsetHeight : 0);
-        if (title && titleH() + headH() + leadH + hBar() > inner + 0.5) title.style.display = "none";
-        if (headH() + leadH + hBar() > inner + 0.5) {
-            headWrap.style.display = "none";
-            table.style.marginTop = "0"; // the 1 px pull-up shares the header's border; without a header it would cut row 1
+        // Desktop fix round 3 (findings 1-3, owner rules 2026-11-20). The choice is made from measured sizes before
+        // anything is hidden: the scrollbar thickness this host draws (Power BI Desktop on Windows: 17 px classic
+        // bars), the title, the header and every row's bottom edge.
+        //  - Keep every column when a layout exists where the rows fit at least one whole row and, if the columns
+        //    are wider than the card, the horizontal scrollbar has the header, one whole row and the whole label
+        //    column beside both scrollbars. The title goes first, then the header, as before.
+        //  - Otherwise shed columns (Δ and Text Columns, then the sparkline, then the measures; the label stays)
+        //    until nothing scrolls sideways, keeping the title and the header while one whole row still fits.
+        //  - The vertical scroller stays only while rows exceed the room, and only while the label beside it is
+        //    still whole or ellipsised after three characters; nothing at all is drawn only when no row fits.
+        const probe = document.createElement("div");
+        probe.style.cssText = "position:absolute;visibility:hidden;left:0;top:0;width:60px;height:60px;overflow:scroll";
+        host.appendChild(probe);
+        const bar = Math.max(0, probe.offsetWidth - probe.clientWidth);
+        host.removeChild(probe);
+        const titleH = title ? title.offsetHeight : 0;
+        const headH = headWrap.offsetHeight;
+        // with the header shown the body table is pulled up 1 px under it (see .st-table-body > table)
+        const bottoms = rows.length > 0 ? rows.map(row => row.offsetTop + row.offsetHeight)
+            : [message?.offsetHeight ?? 0];
+        const need = (head: boolean) => bottoms[bottoms.length - 1] - (head && rows.length > 0 ? 1 : 0);
+        const wholeRows = (avail: number, head: boolean) =>
+            bottoms.filter(bottom => bottom - (head && rows.length > 0 ? 1 : 0) <= avail + 0.5).length;
+        const tableMin = (keep: boolean[]) => keep.filter(Boolean).length === 1 ? 0
+            : columns.mins.reduce((sum, min, index) => sum + (keep[index] ? min : 0), 0);
+        // the label column as laid out with every column (a table wider than the card sits at its minimum width,
+        // so this is the width a horizontal scrollbar would leave beside the vertical one); the minimum alone
+        // under-reads it, because the percentage layout gives the label more than its minimum
+        const labelW = Math.max(columns.mins[0] ?? 0, ((rows[0] as HTMLTableRowElement | undefined)?.cells[0] as HTMLElement | undefined)?.offsetWidth ?? 0);
+        type Chrome = { title: boolean; head: boolean };
+        const chromes: Chrome[] = [...(title ? [{ title: true, head: true }] : []), { title: false, head: true }, { title: false, head: false }];
+        const evaluate = (chrome: Chrome, keep: boolean[]) => {
+            const avail = inner - (chrome.title ? titleH : 0) - (chrome.head ? headH : 0);
+            const minW = rows.length > 0 ? tableMin(keep) : 0;
+            let vb = need(chrome.head) > avail + 0.5 ? bar : 0;
+            let hb = 0;
+            for (let pass = 0; pass < 2; pass++) {
+                if (minW > innerW - vb + 0.5) hb = bar;
+                if (need(chrome.head) + hb > avail + 0.5) vb = bar;
+            }
+            if (wholeRows(avail - hb, chrome.head) < 1) return null;
+            if (hb > 0 && (!chrome.head || labelW > innerW - vb + 0.5)) return null;
+            return { hb, vb };
+        };
+        const all = columns.mins.map(() => true);
+        let chosen: { chrome: Chrome; keep: boolean[]; vb: number } | null = null;
+        for (const chrome of chromes) {
+            const fit = evaluate(chrome, all);
+            if (fit) { chosen = { chrome, keep: all, vb: fit.vb }; break; }
         }
-        if (leadH + hBar() > inner + 0.5) {
+        for (const chrome of chosen || rows.length === 0 ? [] : chromes) {
+            const keep = all.slice();
+            for (const index of columns.shedOrder) {
+                keep[index] = false;
+                const fit = evaluate(chrome, keep);
+                if (fit && fit.hb === 0) { chosen = { chrome, keep: keep.slice(), vb: fit.vb }; break; }
+            }
+            if (chosen) break;
+        }
+        if (!chosen) {
             grid.style.display = "none";
             return;
         }
+        if (title && !chosen.chrome.title) title.style.display = "none";
+        if (!chosen.chrome.head) {
+            headWrap.style.display = "none";
+            table.style.marginTop = "0"; // the 1 px pull-up shares the header's border; without a header it would cut row 1
+        }
+        if (chosen.keep.some(on => !on)) columns.shedTo(chosen.keep);
+        const label = (rows[0] as HTMLTableRowElement | undefined)?.cells[0] as HTMLElement | undefined;
+        if (label && chosen.keep.filter(Boolean).length === 1) {
+            // a lone label column must still read: three characters and the ellipsis, beside the vertical scroller
+            const style = getComputedStyle(label);
+            const context = document.createElement("canvas").getContext("2d");
+            if (context) context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            const text = (label.textContent ?? "").trim();
+            const textW = context ? context.measureText(text.length > 3 ? text.slice(0, 3) + "…" : text).width : 0;
+            const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+            // the label cells' 10 px side padding tightens to 4 px before the label stops reading (finding 3)
+            const TIGHT = 8;
+            if (textW + TIGHT > innerW + 0.5) {
+                grid.style.display = "none";
+                return;
+            }
+            let room = innerW - chosen.vb;
+            if (chosen.vb > 0 && textW + TIGHT > room + 0.5) {
+                bodyWrap.style.overflowY = "hidden";
+                room = innerW;
+            }
+            if (textW + pad > room + 0.5) {
+                for (const cell of [headWrap.querySelector("th"), ...rows.map(row => (row as HTMLTableRowElement).cells[0])]) {
+                    if (!cell) continue;
+                    (cell as HTMLElement).style.paddingLeft = `${TIGHT / 2}px`;
+                    (cell as HTMLElement).style.paddingRight = `${TIGHT / 2}px`;
+                }
+            }
+        }
+        syncHead();
         if (title && title.style.display !== "none" && title.scrollWidth > title.clientWidth) {
             title.setAttribute("title", title.textContent ?? "");
         }
