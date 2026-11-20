@@ -2091,16 +2091,16 @@ export class Visual implements IVisual {
                 grid.style.display = "none";
                 return;
             }
-            let room = innerW - chosen.vb;
-            if (chosen.vb > 0 && textW + TIGHT > room + 0.5) {
-                bodyWrap.style.overflowY = "hidden";
-                room = innerW;
-            }
+            // fix round 1 (review Medium 7): the vertical scroller is kept whenever rows overflow (it was given up
+            // here, leaving rows past the first screen out of reach of the wheel); the label's width comes from its
+            // side padding instead (4 px, then 0 beside the scroller), and its ellipsis
+            const room = innerW - chosen.vb;
             if (textW + pad > room + 0.5) {
+                const side = textW + TIGHT <= room + 0.5 ? TIGHT / 2 : 0;
                 for (const cell of [headWrap.querySelector("th"), ...rows.map(row => (row as HTMLTableRowElement).cells[0])]) {
                     if (!cell) continue;
-                    (cell as HTMLElement).style.paddingLeft = `${TIGHT / 2}px`;
-                    (cell as HTMLElement).style.paddingRight = `${TIGHT / 2}px`;
+                    (cell as HTMLElement).style.paddingLeft = `${side}px`;
+                    (cell as HTMLElement).style.paddingRight = `${side}px`;
                 }
             }
         }

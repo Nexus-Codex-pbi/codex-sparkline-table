@@ -537,6 +537,143 @@ def f4b(rig):
     return f'{n} renders: every default text >= 4.5:1, every default mark and focus stroke >= 3:1'
 
 
+# ─── F6 / F7: scrolling Tables (review Medium 7 and 8) ────────────────────────────────────────────────
+def grid_fixture(names, periods, measures):
+    cols = [{'key': 'res', 'roles': ['rowCategory'], 'place': 'category', 'type': 'text', 'name': 'Resource'},
+            {'key': 'per', 'roles': ['sparklineCategory'], 'place': 'category', 'type': 'text', 'name': 'Period'}]
+    cols += [{'key': f'm{k}', 'roles': ['measures'] + (['sparklineValue'] if k == 0 else []), 'place': 'value',
+              'type': 'numeric', 'name': f'Measure {k + 1}', 'format': '#,0'} for k in range(measures)]
+    rows = [dict({'res': n, 'per': f'P{j + 1}'}, **{f'm{k}': 100 + 7 * i + 3 * j + k for k in range(measures)})
+            for i, n in enumerate(names) for j in range(periods)]
+    return {'columns': cols, 'rows': rows}
+
+
+SCROLL_STATE = r"""() => { const b = document.querySelector('.st-table-body'); if (!b) return null;
+  // the body table is pulled up under the header by the 1 px border the two share (margin-top -1px): a row's
+  // top pixel under that border is the shared border, not a cut
+  const pull = -(parseFloat(getComputedStyle(b.querySelector('table')).marginTop) || 0);
+  const r = b.getBoundingClientRect(), top = r.top + b.clientTop - pull, bottom = r.top + b.clientTop + b.clientHeight;
+  const rows = [...b.querySelectorAll('tbody tr')].map(tr => tr.getBoundingClientRect());
+  const vis = rows.filter(x => x.bottom > top + 0.5 && x.top < bottom - 0.5);
+  const head = document.querySelector('.st-table-head');
+  return { st: b.scrollTop, max: b.scrollHeight - b.clientHeight, oy: getComputedStyle(b).overflowY, n: rows.length,
+    firstCut: vis.length ? Math.max(0, top - vis[0].top) : 0, lastCut: vis.length ? Math.max(0, vis[vis.length - 1].bottom - bottom) : 0,
+    lastIn: rows.length ? rows[rows.length - 1].bottom <= bottom + 0.5 && rows[rows.length - 1].top >= top - 0.5 : false,
+    sl: [b.scrollLeft, head ? head.scrollLeft : b.scrollLeft] }; }"""
+
+
+def settle_scroll(page):
+    page.evaluate("""() => new Promise(res => { const b = document.querySelector('.st-table-body'); let last = -1, same = 0;
+      const tick = () => { const v = b.scrollTop; same = v === last ? same + 1 : 0; last = v; if (same >= 6) res(); else requestAnimationFrame(tick); };
+      setTimeout(() => requestAnimationFrame(tick), 60); })""")
+    return page.evaluate(SCROLL_STATE)
+
+
+def scroll_walk(page, plant=False):
+    """Wheel, PageDown / PageUp, arrows, Home, End from a focused row; every resting position measured."""
+    if plant:
+        page.evaluate("() => { const b = document.querySelector('.st-table-body'); b.style.height = (b.offsetHeight + 2) + 'px'; }")
+    b = page.query_selector('.st-table-body')
+    box = b.bounding_box()
+    page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    stops = [('rest', settle_scroll(page))]
+    for k in range(8):
+        page.mouse.wheel(0, 100)
+        stops.append((f'wheel {k + 1}', settle_scroll(page)))
+    page.mouse.wheel(0, 100000)
+    stops.append(('wheel to end', settle_scroll(page)))
+    page.evaluate("() => { const b = document.querySelector('.st-table-body'); b.scrollTop = 0; }")
+    settle_scroll(page)
+    # keys go where a user's would: the focused row (rows are the visual's tab stops; arrows, Home and End move the
+    # focus row by row, PageDown / PageUp scroll the body)
+    page.evaluate("() => document.querySelector('.st-table-body tbody tr').focus({ preventScroll: true })")
+    for key, n in (('PageDown', 3), ('PageUp', 1), ('ArrowDown', 4), ('ArrowUp', 1), ('End', 1), ('Home', 1), ('End', 1)):
+        for k in range(n):
+            page.keyboard.press(key)
+            stops.append((f'{key} {k + 1}', settle_scroll(page)))
+    return stops
+
+
+def walk_problems(stops):
+    bad = []
+    for name, s in stops:
+        if s['firstCut'] > 0.5 or s['lastCut'] > 0.5:
+            bad.append(f"{name}: first row cut {s['firstCut']:.1f} px, last {s['lastCut']:.1f} px at {s['st']}")
+        if abs(s['sl'][0] - s['sl'][1]) > 0.5:
+            bad.append(f"{name}: header offset {s['sl'][1]} vs body {s['sl'][0]}")
+    return bad
+
+
+@case('F6', 'narrow Table, 12 long labels, font 24, padding 0 and 8, 90 x 60: the body keeps its vertical scroller and every row is reachable by wheel, PageDown, arrows and End')
+def f6(rig):
+    fx = grid_fixture([f'Wide WWW Kiln {i:02d}' for i in range(12)], 4, 1)
+    out, bad = [], []
+    for pad in (0, 8):
+        objs = {'tableSettings': {'fontSize': 24}, 'contentPadding': {'top': pad, 'right': pad, 'bottom': pad, 'left': pad}}
+        ctx, page, errors = rig.page(fx, objs, 90, 60)
+        s0 = page.evaluate(SCROLL_STATE)
+        if not s0:
+            bad.append(f'pad {pad}: no body drawn')
+            ctx.close()
+            continue
+        b = page.query_selector('.st-table-body').bounding_box()
+        page.mouse.move(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2)
+        page.mouse.wheel(0, 900)
+        w1 = settle_scroll(page)
+        page.mouse.wheel(0, 100000)
+        w2 = settle_scroll(page)
+        page.evaluate("() => { const b = document.querySelector('.st-table-body'); b.scrollTop = 0; b.querySelector('tbody tr').focus({ preventScroll: true }); }")
+        settle_scroll(page)
+        pd = None
+        for _ in range(30):  # a key at a time, each scroll left to come to rest (as a person presses it)
+            page.keyboard.press('PageDown')
+            pd = settle_scroll(page)
+            if pd['st'] >= pd['max'] - 0.5:
+                break
+        page.evaluate("() => { const b = document.querySelector('.st-table-body'); b.scrollTop = 0; b.querySelector('tbody tr').focus({ preventScroll: true }); }")
+        settle_scroll(page)
+        ad = None
+        for _ in range(30):
+            page.keyboard.press('ArrowDown')
+            ad = settle_scroll(page)
+            if ad['st'] >= ad['max'] - 0.5:
+                break
+        page.keyboard.press('End')
+        en = settle_scroll(page)
+        ctx.close()
+        out.append(f"pad {pad}: overflow-y {s0['oy']}, range {s0['max']}; wheel 900 -> {w1['st']}; wheel to end {w2['st']} last row in {w2['lastIn']}; PageDown {pd['st']} {pd['lastIn']}; arrows {ad['st']} {ad['lastIn']}; End {en['st']} {en['lastIn']}")
+        if s0['max'] > 0 and (s0['oy'] not in ('auto', 'scroll') or w1['st'] <= 0 or not all(x['lastIn'] for x in (w2, pd, ad, en))):
+            bad.append(out[-1])
+        if errors:
+            bad.append(f'pad {pad}: errors {errors[:1]}')
+    check(not bad, '; '.join(bad))
+    return '; '.join(out)
+
+
+@case('F7', '60 rows x 9 measures at 588 x 617, 302 x 198, 110 x 420: first and last visible rows whole (0.5 px) at every resting position by wheel, PageDown / PageUp, arrows, Home, End; header offset = body offset; a body 2 px too tall is caught')
+def f7(rig):
+    fx = grid_fixture([f'Row {i:02d}' for i in range(60)], 4, 9)
+    out, bad = [], []
+    for w, h in ((588, 617), (302, 198), (110, 420)):
+        ctx, page, errors = rig.page(fx, {}, w, h)
+        if not page.evaluate(SCROLL_STATE):
+            bad.append(f'{w}x{h}: no body')
+            ctx.close()
+            continue
+        stops = scroll_walk(page)
+        ctx.close()
+        p = walk_problems(stops)
+        ends = [s['st'] for n, s in stops if n.startswith('End')]
+        out.append(f'{w}x{h}: {len(stops)} resting positions, {len(p)} with a cut row; End at {ends[0]} of {stops[0][1]["max"]}')
+        bad += [f'{w}x{h} {x}' for x in p[:3]] + ([f'{w}x{h} errors {errors[:1]}'] if errors else [])
+    ctx, page, _ = rig.page(fx, {}, 588, 617)
+    planted = walk_problems(scroll_walk(page, plant=True))
+    ctx.close()
+    check(planted, 'the planted control (body 2 px too tall) was NOT caught')
+    check(not bad, '; '.join(bad[:6]))
+    return '; '.join(out) + f'; planted body +2 px caught at {len(planted)} resting positions'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bundle', default=str(render.OUT_ROOT / 'bundle' / 'visual.js'))
