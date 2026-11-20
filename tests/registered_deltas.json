@@ -238,6 +238,45 @@
    "condition": "A model number format using one of the round 3 classes: exponent (0.00E+00), leading-zero padding (00000), text inside or after the digits (quoted, escaped or unquoted literal text), or an explicit negative section printed as written.",
    "customer": "Number formats with an exponent, zero padding, text around the digits or a separate negative pattern print as Power BI prints them.",
    "reason": "Fix round 1 Step 0 (home eaaa4f22, shared-code round 3). No legacy, Cycle or Desktop-round fixture format uses any of these classes."
+  },
+  {
+   "name": "F1-exact-totals-and-changes",
+   "kind": "behaviour",
+   "gate": "tests/fix_r1_tests.py (F1a-F1c)",
+   "condition": "Table mode: a row whose total, period sum or prior mean overflows or cancels under plain left-to-right addition (finite readings near 1e308, or large readings that cancel, such as 1e16, 1, -1e16), or whose change times 100 is not finite or is 1E+21% and over.",
+   "customer": "Totals, the prior mean and the change are computed exactly for any finite readings: a flat series of very large readings shows 0.0%, cancelling readings show their true total, a change too large to print shows in E notation (for example +1.0E+309%), and a total beyond the largest representable number shows '> 1.8E+308' instead of an infinity sign. The cell, tooltip, change pill and sort order always agree.",
+   "reason": "Review 1 High 1 (reproduces on main 65abcf8: '+Infinity%', total 0 for 1e16, 1, -1e16). Exact sum and stable mean reused from src/cycle.ts (exactSum, stableMean); (last - mean) / |mean| unchanged unless the difference overflows. Ordinary data: DOM identity over the legacy grid (fix round 1 report)."
+  },
+  {
+   "name": "F1-extreme-fixture-exact-totals",
+   "kind": "dom-lines",
+   "scope": "listed",
+   "cases": [
+    "extreme__light__narrow",
+    "extreme__light__wide",
+    "extreme__light__tile",
+    "extreme__light__page",
+    "extreme__dark__narrow",
+    "extreme__dark__wide",
+    "extreme__dark__tile",
+    "extreme__dark__page",
+    "extreme__hc__wide"
+   ],
+   "lines": [
+    "^<table .*min-width: \\d+px;\">$",
+    "^\"\\$[^\"]*\"$",
+    "^\"—\"$",
+    "^<path d=\"",
+    "^<circle ",
+    "^<svg class=\"sparkline-svg\" ",
+    "^<line opacity=\"0.6\" stroke=\"#[0-9a-f]{6}\" stroke-width=\"1\" x1=\"",
+    "^<td class=\"measure-cell\" ",
+    "^<span style=\"display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; ",
+    "^\"[▲▼] [+−][^\"]*%\"$"
+   ],
+   "customer": "On the extreme legacy sample (readings near the largest number a report can hold, mixed with tiny ones), each row's total and change are now worked out exactly: a total that plain addition overflowed to '∞' prints its true value ('$0' where the huge readings cancel), and a change that showed '—' because the prior mean overflowed now shows its real percentage, with the row's rising or falling colour on the value, line and dot.",
+   "reason": "Fix round 1, fix 1 (review High 1, reproduces on main). The same exact-arithmetic change as F1-exact-totals-and-changes, seen on the one legacy fixture whose data reaches it. It is a different calculation, not a different structure, so no DOM transform can undo it: the group lists the line classes allowed to differ (table min-width from the pill width, the total text, the Δ cell, the band-tinted line, dot and value colour, the spark viewBox and the x of its min / max marker lines, which follow the Trend column width) and every other line must match main.",
+   "condition": "A row whose total or prior mean overflows or cancels under plain addition. Of the legacy fixtures only 'extreme' does (in all 9 rendered cases); every other legacy case stays line-for-line identical (tests/control.sh, tests/legacy_parity.py)."
   }
  ]
 }

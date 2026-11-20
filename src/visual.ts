@@ -38,7 +38,7 @@ import { applyCardSignature, resolveCardSignature } from "./shared/cardSignature
 import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, forcedInk, forcedChrome, isFxResolved, backgroundColorIsUnset, ResolvedCodexTheme, CodexThemeInput } from "./shared/codexThemeSettings";
 import { LicenseGate } from "./shared/licensing";
 import { directionColor } from "./shared/bandEngine";
-import { buildCycleModel, formatDateText, isPercentFormat, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
+import { buildCycleModel, exactSum, stableMean, formatDateText, isPercentFormat, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
 import { interactivePoints, renderShareBars, renderTableRows, renderWeekdayPanels, panelLabel, CycleMark, CyclePalette, CycleView, cycleMinimumPlot } from "./cycleRenderers";
 import { resolvePad, holdPad, yieldPad, yieldAxis, anyExplicit, cleanSide, CONTENT_PADDING_MAX, Pad } from "./contentPadding";
 
@@ -80,12 +80,38 @@ function lastObserved(values: (number | null)[]): number | null {
 function trendDelta(values: (number | null)[]): { lastIndex: number; last: number | null; baseline: number | null; ratio: number | null } {
     const lastIndex = lastObservedIndex(values);
     const last = lastIndex < 0 ? null : (values[lastIndex] as number);
-    const prior = (lastIndex < 0 ? [] : values.slice(0, lastIndex)).filter((v): v is number => v != null);
-    const baseline = prior.length > 0 ? prior.reduce((a, b) => a + b, 0) / prior.length : null;
-    const ratio = (last != null && baseline != null && baseline !== 0 && Number.isFinite(baseline) && Number.isFinite(last))
-        ? (last - baseline) / Math.abs(baseline)
-        : null;
+    const prior = (lastIndex < 0 ? [] : values.slice(0, lastIndex)).filter((v): v is number => v != null && Number.isFinite(v));
+    // Fix round 1 (review High 1): the equal-weight mean of the exact sum (Cycle's stableMean) never overflows on
+    // finite readings ([1e308, 1e308] -> 1e308) and never loses a small baseline to cancellation.
+    const baseline = stableMean(prior);
+    // (last - b) / |b| as always; only when the difference itself overflows ([-1e308 .. 1e308]) it is taken as
+    // last / |b| - sign(b). A ratio truly beyond the double range comes out +/-Infinity and is presented by
+    // deltaText, never printed raw.
+    let ratio: number | null = null;
+    if (last != null && baseline != null && baseline !== 0 && Number.isFinite(baseline) && Number.isFinite(last)) {
+        const diff = last - baseline;
+        ratio = Number.isFinite(diff) ? diff / Math.abs(baseline) : last / Math.abs(baseline) - Math.sign(baseline);
+    }
     return { lastIndex, last, baseline, ratio };
+}
+
+/** Fix round 1 (review High 1): a finite total beyond the double range (the exact sum of finite readings can be)
+ *  has one explicit presentation, never "Infinity" and never a blank. */
+const OUT_OF_RANGE_TEXT = (v: number): string => (v > 0 ? "> 1.8E+308" : "< \u22121.8E+308");
+
+/** The Δ pill's text from the change ratio, computed without an overflowing ratio x 100. Ordinary changes print as
+ *  they always have (toFixed(1) of the percentage); a percentage of 1E+21 and up prints in E notation from the
+ *  ratio's own digits; a ratio beyond the double range prints "more than 1.8E+310%" with its arrow. */
+function deltaText(ratio: number): string {
+    if (ratio === 0) return "0.0%";
+    const up = ratio >= 0;
+    const head = `${up ? "\u25b2" : "\u25bc"} ${up ? "+" : "\u2212"}`;
+    const mag = Math.abs(ratio);
+    if (!Number.isFinite(mag)) return `${head}>1.8E+310%`;
+    const pct = mag * 100;
+    if (Number.isFinite(pct) && pct < 1e21) return `${head}${pct.toFixed(1)}%`;
+    const [m, e] = mag.toExponential(1).split("e");
+    return `${head}${m}E+${Number(e) + 2}%`;
 }
 
 let colourProbe: CanvasRenderingContext2D | null | undefined;
@@ -185,6 +211,8 @@ interface RowData {
     textBucketPos: number[];        // bucket position each textValue came from
     sparkSums: number[];            // per-bucket sum of the sparkline measure
     sparkCounts: number[];          // per-bucket count of non-null readings
+    measureObs: number[][];         // fix round 1: observed readings per measure, summed exactly once
+    sparkObs: number[][];           // fix round 1: observed readings per bucket, summed exactly once
     sparklineValues: (number | null)[]; // one entry per bucket; null = a genuine GAP
     selectionId: ISelectionId | null;
     // Desktop fix round 2 (finding 12): the view carries one data row per Row Category x Sparkline Category, and
@@ -559,6 +587,8 @@ export class Visual implements IVisual {
                         textBucketPos: new Array(textColCount).fill(-1),
                         sparkSums: new Array(bucketCount).fill(0),
                         sparkCounts: new Array(bucketCount).fill(0),
+                        measureObs: tableMeasures.map(() => []),
+                        sparkObs: Array.from({ length: bucketCount }, () => []),
                         sparklineValues: [],
                         selectionId,
                         selectionIds: [],
@@ -579,7 +609,7 @@ export class Visual implements IVisual {
                 for (let m = 0; m < tableMeasures.length; m++) {
                     const v = tableMeasures[m].values[i] as number;
                     if (typeof v === "number" && Number.isFinite(v)) {
-                        row.measureValues[m] += v;
+                        row.measureObs[m].push(v);
                         row.measureCounts[m]++;
                     }
                 }
@@ -607,18 +637,23 @@ export class Visual implements IVisual {
                 // zero, so "no reading" and "an observed zero" stay distinct.
                 const sv = sparklineMeasure.values[i] as number;
                 if (pos >= 0 && typeof sv === "number" && Number.isFinite(sv)) {
-                    row.sparkSums[pos] += sv;
+                    row.sparkObs[pos].push(sv);
                     row.sparkCounts[pos]++;
                 }
             }
 
             for (const [, row] of rowMap) {
-                // Average percentage measures instead of leaving as sum
+                // Average percentage measures instead of leaving as sum. Fix round 1 (review High 1): the total is
+                // the correctly rounded exact sum (Cycle's exactSum: [1e16, 1, -1e16] -> 1, not 0) and the average
+                // Cycle's stableMean, so no finite input overflows or cancels to a wrong total.
                 for (let m = 0; m < tableMeasures.length; m++) {
-                    if (measureFormat[m] === "percent" && row.measureCounts[m] > 0) {
-                        row.measureValues[m] /= row.measureCounts[m];
-                    }
+                    const obs = row.measureObs[m];
+                    row.measureValues[m] = obs.length === 0 ? 0
+                        : measureFormat[m] === "percent" ? stableMean(obs) as number : exactSum(obs);
                 }
+                row.sparkSums = row.sparkObs.map(obs => (obs.length ? exactSum(obs) : 0));
+                row.measureObs = [];
+                row.sparkObs = [];
                 // Resolve each bucket: an observed reading, or a genuine gap.
                 // The leading/trailing ZERO TRIM that used to run here is gone
                 // (§1) — it deleted real readings, so [10,20,0] plotted as the
@@ -1492,11 +1527,9 @@ export class Visual implements IVisual {
                 deltaTd.className = "measure-cell";
                 deltaTd.style.color = textColor;
                 if (deltaRatio != null) {
-                    const deltaPct = deltaRatio * 100;
-                    const up = deltaPct >= 0;
+                    const up = deltaRatio >= 0;
                     const pill = document.createElement("span");
-                    pill.textContent = deltaRatio === 0 ? "0.0%"
-                        : `${up ? "▲" : "▼"} ${up ? "+" : "−"}${Math.abs(deltaPct).toFixed(1)}%`;
+                    pill.textContent = deltaText(deltaRatio);
                     pill.style.display = "inline-flex";
                     pill.style.alignItems = "center";
                     pill.style.fontSize = "11px";
@@ -1634,7 +1667,7 @@ export class Visual implements IVisual {
                         { displayName: "Period", value: spkCatLabels.length
                             ? `${spkCatLabels[0]} – ${spkCatLabels[spkCatLabels.length - 1]}` : "\u2014" },
                         { displayName: "Latest", value: lastSpkVal == null ? "\u2014"
-                            : formatModelNumber(lastSpkVal, sparklineMeasure.source.format, this.host.locale) },
+                            : !Number.isFinite(lastSpkVal) ? OUT_OF_RANGE_TEXT(lastSpkVal) : formatModelNumber(lastSpkVal, sparklineMeasure.source.format, this.host.locale) },
                         { displayName: "Latest category", value: bucketOrder[lastSpkIdx]?.label ?? "\u2014" },
                         { displayName: "Prior mean", value: spkBaseline == null ? "\u2014"
                             : formatModelNumber(spkBaseline, sparklineMeasure.source.format, this.host.locale) },
@@ -2033,6 +2066,7 @@ export class Visual implements IVisual {
      *  model symbols and the host locale still govern. */
     private formatMeasure(value: number, count: number, kind: string, modelFormat: string): string {
         if (count <= 0) return "—";
+        if (!Number.isFinite(value)) return OUT_OF_RANGE_TEXT(value);
         const ts = this.formattingSettings.tableCardSettings as any;
         const rawUnits = String(ts.displayUnits?.value?.value ?? "auto");
         const rawDecimals = String(ts.decimalPlaces?.value?.value ?? "auto");
