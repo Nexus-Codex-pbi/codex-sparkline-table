@@ -77,6 +77,9 @@ MEASURE = """() => { const out = { ancestors: [], bars: [] };
   for (const el of [...chain.reverse(), host, ...host.querySelectorAll('*')]) {
     if (!(el instanceof HTMLElement)) continue;
     const cs = getComputedStyle(el);
+    // an inline box has no client box (clientWidth 0) and cannot scroll: offsetWidth - clientWidth is its width,
+    // not a scrollbar (fix round 1: the shortened message's aria-hidden span read as a 'scroller')
+    if (cs.display === 'inline') continue;
     const bx = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth), by = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
     const isRoot = el === document.documentElement;
     const vbar = isRoot ? window.innerWidth - el.clientWidth : el.offsetWidth - el.clientWidth - bx;
@@ -267,12 +270,82 @@ def plant(browser, bundle):
     return caught
 
 
+# Fix round 1 (review Medium 5): every non-chart state, both modes, 90 x 48 up to 1280 x 720. The root and its
+# ancestors carry no scroll range and no gutter, nothing inside scrolls, and the message is whole (a shortened
+# message carries the full text as its tooltip and accessible name).
+STATE_SIZES = [(90, 48), (110, 60), (120, 80), (150, 100), (210, 136), (110, 420), (300, 200), (552, 320), (1280, 720)]
+STATE_MEASURE = """() => { const out = [];
+  for (const m of document.querySelectorAll('#host .empty-state, #host .st-body-message')) {
+    if (m.scrollHeight > m.clientHeight + 0.5 || m.scrollWidth > m.clientWidth + 0.5) out.push(`message cut ${m.scrollWidth}x${m.scrollHeight}>${m.clientWidth}x${m.clientHeight}`);
+    // whole inside the card: a message pushed past the root, which clips it, is cut as well
+    const host = document.querySelector('#host').getBoundingClientRect(), r = m.getBoundingClientRect();
+    if (r.width > 0 && (r.top < host.top - 0.5 || r.bottom > host.bottom + 0.5 || r.left < host.left - 0.5 || r.right > host.right + 0.5))
+      out.push(`message past the card ${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)} vs ${Math.round(host.right)}x${Math.round(host.bottom)}`);
+    const shown = m.textContent.trim(), name = m.getAttribute('aria-label');
+    if (name !== null && (m.getAttribute('title') !== name || !m.firstElementChild || m.firstElementChild.getAttribute('aria-hidden') !== 'true')) out.push('shortened without tooltip / single accessible name');
+    if (name !== null && shown && name.indexOf(shown) !== 0 && shown !== 'Add fields' && shown !== 'Not drawn' && shown !== 'No data') out.push(`ladder word not a whole shorter message: ${shown}`);
+  }
+  if (!document.querySelector('#host .empty-state, #host .st-body-message')) out.push('no message drawn');
+  return out; }"""
+
+
+def state_fixtures():
+    legacy = render.load_fixtures()
+    many = legacy['many']
+    out = {'landing': legacy['no-data-view'], 'no rows': legacy['empty-rows']}
+    roles = {'row': 'rowCategory', 'bucket': 'sparklineCategory', 'value': None}
+    def keep(*names):
+        cols = [c for c in many['columns'] if any((r in c['roles']) if r else ('measures' in c['roles'] or 'sparklineValue' in c['roles'])
+                                                   for r in (roles[n] for n in names))]
+        keys = {c['key'] for c in cols}
+        return {'columns': cols, 'rows': [{k: v for k, v in r.items() if k in keys} for r in many['rows']]}
+    for combo in (('row',), ('bucket',), ('value',), ('row', 'bucket'), ('row', 'value'), ('bucket', 'value')):
+        out['only ' + '+'.join(combo)] = keep(*combo)
+    return out
+
+
+def states(browser, bundle, quick=False):
+    """Returns (renders, failures)."""
+    fx = state_fixtures()
+    cyc = cycle_fixtures()
+    jobs = []
+    for doc in ('quirks', 'standards'):
+        for vp in (STATE_SIZES[::3] if quick else STATE_SIZES):
+            for name, f in fx.items():
+                jobs.append((doc, vp, 'table', name, f, {}))
+                jobs.append((doc, vp, 'cycle', name, f, ct.obj('weekdayPanels')))
+            jobs.append((doc, vp, 'cycle', 'share: negative series', cyc['mixed-sign'], ct.obj('shareOfMonthBars')))
+            jobs.append((doc, vp, 'cycle', 'share: percentage measure', cyc['percent'], ct.obj('shareOfMonthBars')))
+    fails = []
+    for doc, vp, mode, name, f, objs in jobs:
+        ctx, page, errors = mount(browser, bundle, doc, vp, f, objs)
+        m = page.evaluate(MEASURE)
+        st = page.evaluate(STATE_MEASURE)
+        ctx.close()
+        probs = ([f'root/ancestor {a}' for a in m['ancestors']] + [f'scroller {x}' for x in m.get('scrollers', [])]
+                 + [f'bar {b}' for b in m['bars']] + st + ([f'errors {errors[:1]}'] if errors else []))
+        if probs:
+            fails.append((doc, vp, mode, name, probs))
+    return len(jobs), fails
+
+
+def plant_states(browser, bundle):
+    """A message pushed past its box (padding 400 px) must be caught."""
+    ctx, page, _ = mount(browser, bundle, 'standards', (300, 200), render.load_fixtures()['no-data-view'], {})
+    clean = page.evaluate(MEASURE)['ancestors'] + page.evaluate(STATE_MEASURE)
+    page.evaluate("() => { const e = document.querySelector('.empty-state'); e.style.paddingTop = '400px'; }")
+    hit = page.evaluate(MEASURE)['ancestors'] + page.evaluate(STATE_MEASURE)
+    ctx.close()
+    return (not clean, bool(hit), hit[:2])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bundle', default=str(render.OUT_ROOT / 'bundle' / 'visual.js'))
     ap.add_argument('--plant', action='store_true')
     ap.add_argument('--quick', action='store_true')
     ap.add_argument('--json', default=None)
+    ap.add_argument('--states-only', action='store_true', help='only the non-chart states (a diagnostic run, never the gate verdict)')
     ap.add_argument('--table-only', action='store_true', help='skip the Cycle renders (a diagnostic run, never the gate verdict)')
     args = ap.parse_args()
     bundle = Path(args.bundle)
@@ -292,7 +365,7 @@ def main():
             print('GATE ERROR: scrollbars are hidden')
             sys.exit(3)
         for doc, vp, pad, title, kind, style, fname, fixture, border in matrix(args.quick):
-            if args.table_only and kind != 'table':
+            if (args.table_only and kind != 'table') or args.states_only:
                 continue
             ctx, page, errors = mount(browser, bundle, doc, vp, fixture, objects(kind, style, pad, title, border))
             m = page.evaluate(MEASURE)
@@ -309,7 +382,13 @@ def main():
             elif bad:
                 failures.append(row)
         caught = plant(browser, bundle) if args.plant else None
+        n_states, state_fails = states(browser, bundle, args.quick)
+        if caught is not None:
+            caught['state message past its box'] = plant_states(browser, bundle)
         browser.close()
+    print(f'STATES renders (setup, missing fields, no rows, diagnostics; Table and Cycle): {n_states}; clean {n_states - len(state_fails)}; failing {len(state_fails)}')
+    for r in state_fails[:15]:
+        print(f'  SFAIL {r[0]} {r[1][0]}x{r[1][1]} {r[2]} {r[3]}: {r[4][:3]}')
     cyc = [r for r in rows if r['kind'] == 'cycle']
     print(f'CYCLE renders: {len(cyc)}; clean {len(cyc) - len(failures)}; with a scrollbar or overflow {len(failures)}')
     for r in failures[:25]:
@@ -341,7 +420,7 @@ def main():
                 if tuple(r['vp']) == want and r['doc'] == doc and r['pad'] == 0 and r['title'] and r['fixture'] == 'many':
                     t = r['table'] or {}
                     print(f"  TABLE {doc} {want[0]}x{want[1]} many: scroller {t.get('scroller')} {t.get('sh')}>{t.get('ch')}, last row ends {t.get('lastB')}, end gap {t.get('endGap')}; bars {r['bars']}; problems {r['problems'] or 'none'}")
-    ok = not failures and not tbad
+    ok = not failures and not tbad and not state_fails
     if caught is not None:
         for k, (control, hit, detail) in caught.items():
             print(f'PLANT {k}: control clean {control}; caught {hit} {detail}')

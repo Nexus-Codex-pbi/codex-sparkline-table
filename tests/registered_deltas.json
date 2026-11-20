@@ -347,6 +347,13 @@
    "customer": "A colour the report saved is treated as set even when it equals the pane default (for example a Text Color saved as #333333): with Keep report colours on in Dark, Light or Neon it is kept as saved instead of being replaced by the mode's colour.",
    "reason": "Fix round 1, fix 3c (orchestrator ruling R2). 'Set' was inferred from the value differing from the default; it is now the presence of the property in the data view's tableSettings objects (or a value differing from the default), kept apart from the resolved value.",
    "condition": "A Row, Alternate Row, Header Background, Header Text, Text or Measure Text colour saved equal to its default, in a forced mode. Fires: F3c (Keep on, forced Dark, three properties). Does not fire: the property absent (F3c absent arm paints the mode colour)."
+  },
+  {
+   "name": "F5-setup-and-diagnostic-screens-never-scroll",
+   "kind": "behaviour",
+   "gate": "tests/scrollbar_gate.py (STATES, 324 renders, plant 'state message past its box')",
+   "customer": "On a small card, a setup, no-data, no-rows or diagnostic message no longer makes the visual scroll. If the whole message does not fit it is shortened to its first clause, then to a short label (Add fields, No data, Not drawn); the full text stays in the tooltip and is what a screen reader announces.",
+   "reason": "Fix round 1, fix 5 (review Medium 5). On main 152 and on c98f87e 124 of the 324 state renders scrolled or cut the message. The shortening only fires where the whole message does not fit, so no legacy fixture changes (control absent: 0 unexplained)."
   }
  ]
 }

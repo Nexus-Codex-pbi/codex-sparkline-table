@@ -497,14 +497,14 @@ export class Visual implements IVisual {
             // A transient update with no DataView carries no saved objects, so it reads as Table: after a
             // Cycle draw it keeps a Cycle-worded empty state instead of the Table's field prompt.
             if (!dataView && this.lastDrawnMode === "cycle") {
-                this.renderEmpty(this.cycleText("Cycle_Empty_NoData", "No data in this update. The Cycle plot redraws when the report sends data again."));
+                this.renderEmpty(this.cycleText("Cycle_Empty_NoData", "No data in this update. The Cycle plot redraws when the report sends data again."), "No data");
                 this.eventService.renderingFinished(options);
                 return;
             }
             this.lastDrawnMode = "table";
 
             if (!dataView || !dataView.categorical || !dataView.categorical.categories || !dataView.categorical.values) {
-                this.renderEmpty(this.missingFieldsText(dataView) ?? (this.localizationManager.getDisplayName("Visual_Empty_DropFields") || "Drop a Row Category, Sparkline Category, and Measures"));
+                this.renderEmpty(this.missingFieldsText(dataView) ?? (this.localizationManager.getDisplayName("Visual_Empty_DropFields") || "Drop a Row Category, Sparkline Category, and Measures"), "Add fields");
                 this.eventService.renderingFinished(options);
                 return;
             }
@@ -524,7 +524,7 @@ export class Visual implements IVisual {
             }
 
             if (rowCatIndex < 0 || sparklineCatIndex < 0 || valueColumns.length === 0) {
-                this.renderEmpty(this.missingFieldsText(dataView) ?? (this.localizationManager.getDisplayName("Visual_Empty_RequiresFields") || "Requires Row Category, Sparkline Category, and at least one Measure"));
+                this.renderEmpty(this.missingFieldsText(dataView) ?? (this.localizationManager.getDisplayName("Visual_Empty_RequiresFields") || "Requires Row Category, Sparkline Category, and at least one Measure"), "Add fields");
                 this.eventService.renderingFinished(options);
                 return;
             }
@@ -570,7 +570,7 @@ export class Visual implements IVisual {
             const textColCount = textColNames.length;
 
             if (tableMeasures.length === 0 && textColCount === 0) {
-                this.renderEmpty(this.localizationManager.getDisplayName("Visual_Empty_NeedMeasure") || "Drop at least one Measure or Text Column");
+                this.renderEmpty(this.localizationManager.getDisplayName("Visual_Empty_NeedMeasure") || "Drop at least one Measure or Text Column", "Add fields");
                 this.eventService.renderingFinished(options);
                 return;
             }
@@ -580,7 +580,7 @@ export class Visual implements IVisual {
                 sparklineMeasure = tableMeasures[tableMeasures.length - 1];
             }
             if (!sparklineMeasure) {
-                this.renderEmpty("Add a numeric Measure or Sparkline Value to draw the trend.");
+                this.renderEmpty("Add a numeric Measure or Sparkline Value to draw the trend.", "Add fields");
                 this.eventService.renderingFinished(options);
                 return;
             }
@@ -2001,6 +2001,12 @@ export class Visual implements IVisual {
         // the body's horizontal scrollbar, when the columns are wider than the card (there is no body border)
         const hBar = () => bodyWrap.offsetHeight - bodyWrap.clientHeight;
         const message = bodyWrap.querySelector(".st-body-message") as HTMLElement | null;
+        // fix round 1 (review Medium 5, see fitEmptyState): with no rows there is nothing to scroll to sideways, so
+        // columns wider than the card draw no horizontal bar under the message
+        if (message && rows.length === 0) {
+            bodyWrap.style.overflowX = "";
+            if (bodyWrap.scrollWidth > bodyWrap.clientWidth + 0.5) bodyWrap.style.overflowX = "hidden";
+        }
         // Desktop fix round 3 (findings 1-3, owner rules 2026-11-20). The choice is made from measured sizes before
         // anything is hidden: the scrollbar thickness this host draws (Power BI Desktop on Windows: 17 px classic
         // bars), the title, the header and every row's bottom edge.
@@ -2116,6 +2122,8 @@ export class Visual implements IVisual {
                 bodyWrap.style.flex = "none";
             }
         }
+        // fix round 1 (review Medium 5): the no-rows message is whole or shortened (full text in its tooltip)
+        if (message && rows.length === 0) this.fitEmptyState(message, message.textContent ?? "", "No data", bodyWrap);
         syncHead();
     }
 
@@ -2222,7 +2230,7 @@ export class Visual implements IVisual {
         return this.cycleText("Visual_Empty_Missing", "Drop {0}", list);
     }
 
-    private renderEmpty(message: string): void {
+    private renderEmpty(message: string, short = "Not drawn"): void {
         while (this.container.firstChild) {
             this.container.removeChild(this.container.firstChild);
         }
@@ -2258,6 +2266,39 @@ export class Visual implements IVisual {
         }
         this.container.appendChild(empty);
         this.padEmptyState(empty);
+        this.fitEmptyState(empty, message, short);
+    }
+
+    /** Fix round 1 (review Medium 5): a setup or diagnostic message never gives the root a scroll range. When the
+     *  whole message does not fit, the stylesheet's 20 px inset tightens to 4 px (not when Content padding set
+     *  it), then a fixed ladder of whole shorter wordings is tried: the first clause, the short label, nothing.
+     *  A shortened message carries the full text as its tooltip and accessible name, read once (the visible
+     *  words are hidden from assistive technology). A message that fits is left exactly as it was. */
+    private fitEmptyState(empty: HTMLElement, message: string, short: string, body?: HTMLElement): void {
+        // `body`: a message inside the Table body, which may be wider than the card (its columns); only the
+        // body's vertical range counts there, its sideways overflow is hidden and never scrolls
+        const c = this.container;
+        const fits = () => (body ? body.scrollHeight <= body.clientHeight
+            : c.scrollHeight <= c.clientHeight && c.scrollWidth <= c.clientWidth)
+            && empty.scrollHeight <= empty.clientHeight && empty.scrollWidth <= empty.clientWidth;
+        if (fits()) return;
+        if (!empty.style.padding) {
+            empty.style.padding = "4px";
+            if (fits()) return;
+        }
+        const clause = message.split(/[:;.](?:\s|$)/)[0].trim();
+        const ladder = [clause, short, ""].filter((t, i, all) => t !== message && all.indexOf(t) === i);
+        empty.title = message;
+        empty.setAttribute("role", "note");
+        empty.setAttribute("aria-label", message);
+        const words = document.createElement("span");
+        words.setAttribute("aria-hidden", "true");
+        empty.textContent = "";
+        empty.appendChild(words);
+        for (const text of ladder) {
+            words.textContent = text;
+            if (fits()) return;
+        }
         // §8 — the empty state's corner brackets were the one applyCardSignature
         // call site that passed no high-contrast parameters, so they kept
         // painting the brand violet on a high-contrast canvas. Found by the
@@ -2512,7 +2553,7 @@ export class Visual implements IVisual {
             { categories: categories.map(toColumn), values: values.map(toColumn), segment: !!dataView?.metadata?.segment },
             settings, (raw, column) => raw instanceof Date ? formatDateText(raw, column.format, locale) : this.categoryLabel(raw as powerbi.PrimitiveValue));
         if (result.ok === false) {
-            this.renderEmpty(this.cycleDiagnosticText(result.diagnostic, result.count, num));
+            this.renderEmpty(this.cycleDiagnosticText(result.diagnostic, result.count, num), "Not drawn");
             return;
         }
         const model = result.model;
@@ -2549,7 +2590,7 @@ export class Visual implements IVisual {
             }
         }
         if (settings.style === "shareOfMonthBars" && model.shares.state !== "ok") {
-            this.renderEmpty(this.cycleShareText(model));
+            this.renderEmpty(this.cycleShareText(model), "Not drawn");
             return;
         }
         const rowColumn = categories[model.roles.rowIndex];
