@@ -2137,10 +2137,11 @@ export class Visual implements IVisual {
         if (rows.length > 0 && bodyWrap.scrollHeight > bodyWrap.clientHeight + 0.5) {
             const view = bodyWrap.clientHeight;
             const top = bodyWrap.getBoundingClientRect().top;
-            let whole = 0;
+            let whole = 0, before = 0;
             for (const row of rows) {
                 const bottom = row.getBoundingClientRect().bottom - top;
                 if (bottom > view + 0.5) break;
+                before = whole;
                 whole = bottom;
             }
             if (whole > 0) {
@@ -2150,7 +2151,14 @@ export class Visual implements IVisual {
                 // counts it: the view takes that overhang too, so the furthest scroll is a row top (the line's lower
                 // half shows under the last whole row, as it does under the last row of the table)
                 const lastRow = rows[rows.length - 1].getBoundingClientRect().bottom;
-                const overhang = Math.max(0, Math.min(1, table.getBoundingClientRect().bottom - lastRow));
+                let overhang = Math.max(0, Math.min(1, table.getBoundingClientRect().bottom - lastRow));
+                // the view never grows past the room it has: when the last whole row ends at its very bottom, the
+                // view stops one row earlier (with only one whole row, it keeps that row and no overhang)
+                const room = bodyWrap.getBoundingClientRect().height - hBar();
+                if (whole + overhang > room + 0.01) {
+                    if (before > 0) whole = before;
+                    else overhang = 0;
+                }
                 bodyWrap.style.height = `${Math.round((whole + overhang) * 64) / 64 + hBar()}px`;
                 bodyWrap.style.flex = "none";
                 // fix round 1 (review Medium 8): the LAST resting position starts on a row as well. The furthest
@@ -2327,8 +2335,8 @@ export class Visual implements IVisual {
     }
 
     /** Fix round 1 (review Medium 5): a setup or diagnostic message never gives the root a scroll range. When the
-     *  whole message does not fit, the stylesheet's 20 px inset tightens to 4 px (not when Content padding set
-     *  it), then a fixed ladder of whole shorter wordings is tried: the first clause, the short label, nothing.
+     *  whole message does not fit, a fixed ladder of whole shorter wordings is tried: the first clause, the short
+     *  label, nothing. The inset is never changed (it is the automatic value Content padding resolves against).
      *  A shortened message carries the full text as its tooltip and accessible name, read once (the visible
      *  words are hidden from assistive technology). A message that fits is left exactly as it was. */
     private fitEmptyState(empty: HTMLElement, message: string, short: string, body?: HTMLElement): void {
@@ -2339,10 +2347,6 @@ export class Visual implements IVisual {
             : c.scrollHeight <= c.clientHeight && c.scrollWidth <= c.clientWidth)
             && empty.scrollHeight <= empty.clientHeight && empty.scrollWidth <= empty.clientWidth;
         if (fits()) return;
-        if (!empty.style.padding) {
-            empty.style.padding = "4px";
-            if (fits()) return;
-        }
         const clause = message.split(/[:;.](?:\s|$)/)[0].trim();
         const ladder = [clause, short, ""].filter((t, i, all) => t !== message && all.indexOf(t) === i);
         empty.title = message;

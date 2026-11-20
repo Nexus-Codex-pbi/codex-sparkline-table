@@ -307,6 +307,28 @@ def cycle_auto(label):
     return EMPTY_AUTO if (style, fname) in CYCLE_EMPTY else CYCLE_AUTO
 
 
+def dom_lines_explained(label, a, b):
+    """Fix round 1: a Table case listed by a registered 'dom-lines' group (a different calculation, e.g. exact
+    totals on the extreme fixture) is the same as the pre-change head when every differing line, on either side,
+    matches one of that group's patterns (the rule tests/legacy_compare.py applies under control.sh)."""
+    import difflib
+    parts = label.split('/')
+    if parts[0] != 'table' or len(parts) < 4:
+        return False
+    case = '__'.join(parts[1:4])
+    reg = json.loads((HERE / 'registered_deltas.json').read_text())
+    ra, rb = a.splitlines(), b.splitlines()
+    for g in reg['groups']:
+        if g.get('kind') != 'dom-lines' or case not in g.get('cases', []):
+            continue
+        pats = [re.compile(x) for x in g['lines']]
+        bad = [ln for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ra, rb, autojunk=False).get_opcodes()
+               if tag != 'equal' for ln in ra[i1:i2] + rb[j1:j2] if not any(p.search(ln.strip()) for p in pats)]
+        if not bad:
+            return True
+    return False
+
+
 def same_as_pre(rig, matrix, ref=None, dom=True, legacy=False):
     """matrix: [(label, fixture, objects_pre, objects_now, theme, vp)] -> (identical, total, differing labels).
     ref: the bundle objects_pre renders with (default: the pre-change head's). dom=False compares pixels only (a
@@ -322,6 +344,8 @@ def same_as_pre(rig, matrix, ref=None, dom=True, legacy=False):
         b = snapshot(rig, fixture, now, theme, vp, rig.bundle, legacy=legacy)
         if legacy:
             a = (a[0], snapshot(rig, fixture, before, theme, vp, rig.bundle)[1])
+        if legacy and dom and a[0] != b[0] and dom_lines_explained(label, a[0], b[0]):
+            a = (b[0], a[1])
         if (dom and a[0] != b[0]) or a[1] != b[1]:
             differ.append(label + (' dom' if dom and a[0] != b[0] else '') + (' png' if a[1] != b[1] else ''))
     return len(matrix) - len(differ), len(matrix), differ
