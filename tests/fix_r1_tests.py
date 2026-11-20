@@ -209,6 +209,116 @@ def f1c(rig):
     return f"over {texts['over']['cells']}; neg {texts['neg']['cells']}"
 
 
+# ─── F2: colour names and every CSS colour form ──────────────────────────────────────────────────────
+from desktop3_tests import FIX, TEAMS  # noqa: E402
+
+RED_FORMS = ['Red', 'red', 'rgb(255, 0, 0)', 'hsl(0, 100%, 50%)', '#f00', '#f00f', '#ff0000ff']
+# property -> (object, extra objects that make the property paint)
+F2_PROPS = {
+    'headerBackground': ('tableSettings', {}),
+    'headerTextColor': ('tableSettings', {}),
+    'rowColor': ('tableSettings', {}),
+    'alternateRowColor': ('tableSettings', {}),
+    'textColor': ('tableSettings', {}),
+    'measureTextColor': ('tableSettings', {'tableSettings': {'bandTintValue': False}}),
+    'sparklineColor': ('sparklineSettings', {}),
+    'dotColor': ('sparklineSettings', {'sparklineSettings': {'showDot': True, 'bandTintDot': False}}),
+    'backgroundColor': ('background', {'background': {'transparency': 0}}),
+    'titleColor': ('titleSettings', {'titleSettings': {'showTitle': True, 'titleText': 'Codex Sparkline Table'}}),
+    'neonColor': ('codexTheme', {'codexTheme': {'mode': 'neon', 'neon': True}}),
+    'color@cardSignature': ('cardSignature', {'cardSignature': {'show': True, 'autoColor': False}}),
+    'color@visualBorder': ('visualBorder', {'visualBorder': {'show': True, 'width': 4}}),
+}
+
+
+def dom_of(rig, fixture, objects, w=552, h=320, theme='light'):
+    ctx, page, errors = rig.page(fixture, objects, w, h, theme)
+    dom = page.evaluate('() => stSerialize()')
+    ctx.close()
+    check(not errors, f'page errors {errors}')
+    return dom
+
+
+def colour_obj(prop, value):
+    obj, extra = F2_PROPS[prop]
+    name = prop.split('@')[0]
+    return merge(extra, {obj: {name: {'solid': {'color': value}}}})
+
+
+@case('F2a', 'a static saved colour in any CSS form (name, rgb(), hsl(), 3/4/8-digit hex) paints exactly as its #rrggbb, for every colour property')
+def f2a(rig):
+    out, unexercised = [], []
+    for prop, (obj, extra) in F2_PROPS.items():
+        base = dom_of(rig, FIX, extra)
+        hexdom = dom_of(rig, FIX, colour_obj(prop, '#ff0000'))
+        if hexdom == base:
+            unexercised.append(prop)
+        for form in RED_FORMS:
+            got = dom_of(rig, FIX, colour_obj(prop, form))
+            check(got == hexdom, f'{prop} = {form!r}: DOM differs from #ff0000 (first diff {first_diff(hexdom, got)})')
+        out.append(prop)
+    check(not unexercised, f'#ff0000 paints like the default for {unexercised}: the case cannot see them')
+    return f'{len(out)} properties x {len(RED_FORMS)} forms DOM-identical to #ff0000; every #ff0000 render differs from the default'
+
+
+def first_diff(a, b):
+    al, bl = a.splitlines(), b.splitlines()
+    for i, (x, y) in enumerate(zip(al, bl)):
+        if x != y:
+            return f'line {i}: {x[:140]!r} -> {y[:140]!r}'
+    return f'length {len(al)} vs {len(bl)}'
+
+
+PAINTED = r"""() => {
+    const cs = e => e ? getComputedStyle(e) : null;
+    const path = [...document.querySelectorAll('tbody tr svg path')].find(p => p.getAttribute('stroke'));
+    const card = document.querySelector('.sparkline-table-container');
+    return { stroke: path ? cs(path).stroke : null, cardBg: cs(card).backgroundColor };
+}"""
+
+
+@case('F2b', 'the reviewer\'s painted elements: Orange Sparkline Color draws an orange stroke (static and per-row rule); an Orange Background paints the card orange')
+def f2b(rig):
+    res = {}
+    ctx, page, _ = rig.page(FIX, {'sparklineSettings': {'sparklineColor': {'solid': {'color': 'Orange'}}}})
+    res['static spark'] = page.evaluate(PAINTED)['stroke']
+    ctx.close()
+    per = {str(i): {'sparklineSettings': {'sparklineColor': {'solid': {'color': 'Orange'}}}} for i in range(len(FIX['rows']))}
+    ctx, page, _ = rig.page(dict(FIX, categoryObjects={'team': per}), {})
+    res['rule spark'] = page.evaluate(PAINTED)['stroke']
+    ctx.close()
+    ctx, page, _ = rig.page(FIX, {'background': {'transparency': 0, 'backgroundColor': {'solid': {'color': 'Orange'}}}})
+    res['background'] = page.evaluate(PAINTED)['cardBg']
+    ctx.close()
+    check(res['static spark'] == 'rgb(255, 165, 0)', f'static spark stroke {res["static spark"]}')
+    check(res['rule spark'] == 'rgb(255, 165, 0)', f'rule spark stroke {res["rule spark"]}')
+    check(res['background'] == 'rgb(255, 165, 0)', f'card background {res["background"]}')
+    return '; '.join(f'{k} {v}' for k, v in res.items())
+
+
+F2_FX = {'rowColor': 'tableSettings', 'textColor': 'tableSettings', 'measureTextColor': 'tableSettings', 'sparklineColor': 'sparklineSettings'}
+
+
+@case('F2c', 'a per-row rule result in any CSS form paints exactly as its #rrggbb, for every per-row colour property')
+def f2c(rig):
+    rows_of = {}
+    for i, r in enumerate(FIX['rows']):
+        rows_of.setdefault(r['team'], []).append(i)
+    n = 0
+    for prop, obj in F2_FX.items():
+        def fx(value):
+            per = {str(i): {obj: {prop: {'solid': {'color': value}}}} for i in rows_of['Bravo']}
+            return dict(FIX, categoryObjects={'team': per})
+        base = dom_of(rig, FIX, {})
+        hexdom = dom_of(rig, fx('#ff0000'), {})
+        check(hexdom != base, f'{prop}: a #ff0000 rule paints like no rule')
+        for form in RED_FORMS:
+            got = dom_of(rig, fx(form), {})
+            check(got == hexdom, f'{prop} rule = {form!r}: DOM differs from #ff0000 ({first_diff(hexdom, got)})')
+            n += 1
+    return f'{len(F2_FX)} properties x {len(RED_FORMS)} forms per-row = #ff0000 ({n} renders)'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bundle', default=str(render.OUT_ROOT / 'bundle' / 'visual.js'))

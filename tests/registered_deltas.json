@@ -277,6 +277,14 @@
    "customer": "On the extreme legacy sample (readings near the largest number a report can hold, mixed with tiny ones), each row's total and change are now worked out exactly: a total that plain addition overflowed to '∞' prints its true value ('$0' where the huge readings cancel), and a change that showed '—' because the prior mean overflowed now shows its real percentage, with the row's rising or falling colour on the value, line and dot.",
    "reason": "Fix round 1, fix 1 (review High 1, reproduces on main). The same exact-arithmetic change as F1-exact-totals-and-changes, seen on the one legacy fixture whose data reaches it. It is a different calculation, not a different structure, so no DOM transform can undo it: the group lists the line classes allowed to differ (table min-width from the pill width, the total text, the Δ cell, the band-tinted line, dot and value colour, the spark viewBox and the x of its min / max marker lines, which follow the Trend column width) and every other line must match main.",
    "condition": "A row whose total or prior mean overflows or cancels under plain addition. Of the legacy fixtures only 'extreme' does (in all 9 rendered cases); every other legacy case stays line-for-line identical (tests/control.sh, tests/legacy_parity.py)."
+  },
+  {
+   "name": "F2-any-css-colour-paints-as-its-hex",
+   "kind": "behaviour",
+   "gate": "tests/fix_r1_tests.py (F2a-F2c) + DOM identity vs the fix 1 commit (no legacy render moves: every legacy fixture saves #rrggbb)",
+   "customer": "A colour saved as a CSS name or form other than #rrggbb (for example 'Orange', 'red', rgb(), hsl(), #f00 or an 8-digit hex) now paints exactly like its #rrggbb, everywhere the visual draws it: lines, dots, text, fills, borders and the card background. Before, such a value could paint nothing (an orange sparkline drew no line) or the default colour.",
+   "reason": "Fix round 1, fix 2 (review High 2; reproduces on main). Colours were compared, composited and converted as #rrggbb; a name reached the shared toRgba / hexToRGBString (src/shared/colorHelpers.ts:32) and the SVG stroke unparsed. Every ColorPicker of the populated model is normalised once, at read (normaliseModelColours), each fx result through colourHex, and the objects handed to the shared resolveBorder (src/shared/borderSettings.ts:103, which re-reads metadata objects itself) through colourSafeObjects; src/shared is not edited. A #rrggbb value is returned unchanged, so hex renders are byte-identical.",
+   "condition": "A saved colour value (static or an fx rule result) that is not #rrggbb. Fires: 13 colour properties x 7 forms (F2a), 4 per-row rule properties x 7 forms (F2c). Does not fire: every #rrggbb value (DOM identity of the legacy grid against the fix 1 commit)."
   }
  ]
 }

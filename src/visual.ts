@@ -1,7 +1,7 @@
 "use strict";
 
 import powerbi from "powerbi-visuals-api";
-import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
+import { FormattingSettingsService, formattingSettings } from "powerbi-visuals-utils-formattingmodel";
 import { scaleLinear } from "d3-scale";
 import { line, area, curveMonotoneX } from "d3-shape";
 import "./../style/visual.less";
@@ -124,11 +124,75 @@ function cssColourHex(value: string): string | null {
     if (!colourProbe) return null;
     colourProbe.fillStyle = "#000000";
     colourProbe.fillStyle = v;
-    const out = String(colourProbe.fillStyle);
+    let out = String(colourProbe.fillStyle);
+    // Fix round 1 (review High 2): a 4/8-digit hex, rgba() or hsla() with alpha under 1 serialises as rgba(): its
+    // colour is kept (transparency is the pane's own slider); a fully transparent value resolves to nothing.
+    const rgba = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(out);
+    if (rgba) {
+        if (Number(rgba[4]) <= 0) return null;
+        out = "#" + [rgba[1], rgba[2], rgba[3]].map(c => Number(c).toString(16).padStart(2, "0")).join("");
+    }
     if (!/^#[0-9a-f]{6}$/i.test(out)) return null;
     // an unparseable value leaves the probe at black: accept black only when it was asked for
     if (out === "#000000") { colourProbe.fillStyle = "#ffffff"; colourProbe.fillStyle = v; if (String(colourProbe.fillStyle) !== "#000000") return null; }
     return out;
+}
+
+/** Fix round 1 (review High 2): a colour as read (a static saved value or an fx result) in the #rrggbb every painter,
+ *  compositor and contrast test here (and shared toRgba / hexToRGBString) expects. A #rrggbb value is returned
+ *  as is (byte-identical renders for hex); any other valid CSS colour (names, rgb(), hsl(), 3/4/8-digit hex) is
+ *  converted; a value that is not a colour falls back. */
+function colourHex(raw: unknown, fallback: string): string {
+    if (typeof raw !== "string") return fallback;
+    if (/^#[0-9a-f]{6}$/i.test(raw)) return raw;
+    return cssColourHex(raw) ?? fallback;
+}
+
+/** Fix round 1 (review High 2): normalise every ColorPicker of the populated model ONCE, at the point the colours
+ *  are read, before any comparison, compositing, contrast test or conversion. #rrggbb values are untouched; a
+ *  value that is not a colour takes the slice's default (read from a fresh model). */
+function normaliseModelColours(model: object, defaults: object): void {
+    const seen = new Set<object>();
+    const walk = (node: any, dflt: any, depth: number) => {
+        if (!node || typeof node !== "object" || seen.has(node) || depth > 4) return;
+        seen.add(node);
+        for (const key of Object.keys(node)) {
+            const v = node[key];
+            if (v instanceof formattingSettings.ColorPicker) {
+                const raw = (v.value as any)?.value;
+                if (typeof raw === "string" && !/^#[0-9a-f]{6}$/i.test(raw)) {
+                    const fallback = dflt?.[key]?.value?.value;
+                    v.value = { value: colourHex(raw, typeof fallback === "string" ? fallback : raw) };
+                }
+            } else if (v && typeof v === "object" && !Array.isArray(v)) {
+                walk(v, dflt?.[key], depth + 1);
+            }
+        }
+    };
+    walk(model, defaults, 0);
+}
+
+/** Fix round 1 (review High 2): a copy of a DataViewObjects with every fill ({ solid: { color } }) that is not
+ *  #rrggbb converted, for the shared resolvers that re-read objects themselves (src/shared/borderSettings.ts
+ *  resolveBorder reads metadata.objects through ColorHelper and hands the raw value to toRgba / hexToRGBString,
+ *  which cannot parse a name). Unchanged objects are returned as given. */
+function colourSafeObjects<T>(objects: T): T {
+    if (!objects || typeof objects !== "object") return objects;
+    let changed = false;
+    const out: any = {};
+    for (const [name, obj] of Object.entries(objects as any)) {
+        if (!obj || typeof obj !== "object") { out[name] = obj; continue; }
+        const copy: any = { ...(obj as any) };
+        for (const [prop, val] of Object.entries(obj as any)) {
+            const color = (val as any)?.solid?.color;
+            if (typeof color === "string" && !/^#[0-9a-f]{6}$/i.test(color)) {
+                const hex = cssColourHex(color);
+                if (hex) { copy[prop] = { ...(val as any), solid: { ...(val as any).solid, color: hex } }; changed = true; }
+            }
+        }
+        out[name] = copy;
+    }
+    return changed ? out : objects;
 }
 
 function categoryKey(value: powerbi.PrimitiveValue): string {
@@ -365,6 +429,7 @@ export class Visual implements IVisual {
             this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(
                 VisualFormattingSettingsModel, dataView
             );
+            normaliseModelColours(this.formattingSettings, new VisualFormattingSettingsModel());
 
             // ─── Dedicated background layer (D-05) ─────────────────────
             // Suite-wide shared Background card (Colour + Transparency,
@@ -1452,7 +1517,7 @@ export class Visual implements IVisual {
                 // data it is painted verbatim under every mode.
                 const measureTextPaneHex = tblSettings.measureTextColor.value.value;
                 const rawMeasureTextColor = hasMeasureTextColorOverride
-                    ? (this.measureTextColorHelper?.getColorForMeasure(rowInstanceObjects, "measureTextColor") ?? measureTextPaneHex)
+                    ? colourHex(this.measureTextColorHelper?.getColorForMeasure(rowInstanceObjects, "measureTextColor"), measureTextPaneHex)
                     : measureTextPaneHex;
                 const measureTextIsFx = isFxResolved(rawMeasureTextColor, measureTextPaneHex);
                 const resolvedMeasureTextColor = this.isHighContrast
@@ -1591,8 +1656,8 @@ export class Visual implements IVisual {
                     // on dark, so light-theme sparks stayed navy — Neil 2026-07-15):
                     // an untouched default spark colour follows the row signal;
                     // a user-set colour / fx rule is honoured verbatim.
-                    const rawSpk = this.sparklineColorHelper?.getColorForMeasure(instanceObjects, "sparklineColor")
-                        ?? spkSettings.sparklineColor.value.value;
+                    const rawSpk = colourHex(this.sparklineColorHelper?.getColorForMeasure(instanceObjects, "sparklineColor"),
+                        spkSettings.sparklineColor.value.value);
                     const hasSparkColorOverride = instanceObjects?.sparklineSettings?.sparklineColor !== undefined
                         || dataView.metadata?.objects?.sparklineSettings?.sparklineColor !== undefined;
                     const resolvedSpkColorHex = this.isHighContrast
@@ -1843,7 +1908,7 @@ export class Visual implements IVisual {
                 hcActive: this.isHighContrast,
                 hcColor: this.hcForeground,
                 palette: this.host.colorPalette,
-                metadataObjects: dataView?.metadata?.objects,
+                metadataObjects: colourSafeObjects(dataView?.metadata?.objects),
             });
             // Shed order (finding 1, owner rule): the label stays, then the value, then the sparkline, so Δ and any
             // Text Columns go first (right to left), then the sparkline, then the measures right to left.
@@ -2488,7 +2553,7 @@ export class Visual implements IVisual {
             if (hc) return fg;
             const objects = rowColumn.objects?.[panel.firstSeen];
             if (objects?.sparklineSettings?.sparklineColor !== undefined) {
-                return colorHelper.getColorForMeasure(objects, "sparklineColor") ?? accent;
+                return colourHex(colorHelper.getColorForMeasure(objects, "sparklineColor"), accent);
             }
             return constantSet ? spk.sparklineColor.value.value : accent;
         });
@@ -2643,7 +2708,7 @@ export class Visual implements IVisual {
             hcActive: hc,
             hcColor: fg,
             palette: this.host.colorPalette,
-            metadataObjects: dataView?.metadata?.objects,
+            metadataObjects: colourSafeObjects(dataView?.metadata?.objects),
         });
         this.applyCycleSelection();
     }
@@ -3008,7 +3073,7 @@ export class Visual implements IVisual {
     private settingsBorderWidth(dataView: DataView | undefined): number {
         const border = resolveBorder(this.formattingSettings.visualBorder, {
             hcActive: this.isHighContrast, hcColor: this.hcForeground, palette: this.host.colorPalette,
-            metadataObjects: dataView?.metadata?.objects,
+            metadataObjects: colourSafeObjects(dataView?.metadata?.objects),
         });
         return border ? border.width : 0;
     }
