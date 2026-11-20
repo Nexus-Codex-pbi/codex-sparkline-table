@@ -1674,6 +1674,12 @@ export class Visual implements IVisual {
             grid.appendChild(bodyWrap);
             contentHost.appendChild(grid);
             this.listen(bodyWrap, "scroll", () => { headWrap.scrollLeft = bodyWrap.scrollLeft; });
+            // Desktop fix round 3 (finding 6): the header box scrolls too when focus lands on a resize handle the
+            // clip hides (Tab), and a scroll may come from anywhere, so the body follows the header as well: one
+            // horizontal offset whatever moved it. Equal values fire no further scroll event, so this cannot loop.
+            this.listen(headWrap, "scroll", () => {
+                if (bodyWrap.scrollLeft !== headWrap.scrollLeft) bodyWrap.scrollLeft = headWrap.scrollLeft;
+            });
             // Finding 14: a filter that leaves no rows says so in the body, under the header it keeps.
             if (rows.length === 0) {
                 const message = document.createElement("div");
