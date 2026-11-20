@@ -676,6 +676,65 @@ def f7(rig):
     return '; '.join(out) + f'; planted body +2 px caught at {len(planted)} resting positions'
 
 
+# ─── F9: one divisor (R4) ─────────────────────────────────────────────────────────────────────────────
+F9_UNITS = {'thousands': (1e3, 'K'), 'millions': (1e6, 'M'), 'billions': (1e9, 'B')}
+
+
+def scale_power(fmt):
+    """Independent: scaling commas (unquoted, immediately left of the point or closing the first section)."""
+    if not fmt:
+        return 0
+    sec = fmt.split(';')[0]
+    anchor = sec.index('.') if '.' in sec else len(sec)
+    k = anchor
+    while k > 0 and sec[k - 1] == ',':
+        k -= 1
+    return anchor - k if k < anchor and k > 0 and sec[k - 1] in '0#' else 0
+
+
+def f9_expect(units, decimals, fmt, value):
+    """(divisor, suffix) R4 gives: an explicit K / M / B wins; None and Auto keep the format's scaling; Auto without
+    a scaling format adds the auto unit only when Decimal Places is explicit."""
+    if units in F9_UNITS:
+        return F9_UNITS[units]
+    p = scale_power(fmt)
+    if p:
+        return 1000 ** p, ''
+    if units == 'auto' and decimals != 'auto':
+        return (1e9, 'B') if abs(value) >= 1e9 else (1e6, 'M') if abs(value) >= 1e6 else (1, '')
+    return 1, ''
+
+
+@case('F9', 'one divisor: 4,500,000 under Thousands / Millions / Billions / None / Auto (and Auto, Thousands with 1 decimal) x formats #,0, 0,,.0 #,0 and none: the text reads back to the value through ONE divisor')
+def f9(rig):
+    value = 4500000
+    combos = [(u, 'auto') for u in ('thousands', 'millions', 'billions', 'none', 'auto')] + [('auto', '1'), ('thousands', '1')]
+    out, bad = [], []
+    for fmt in ('#,0,', '0,,.0', '#,0', None):
+        cols = [dict(c) for c in F1_COLUMNS]
+        if fmt is None:
+            cols[2].pop('format')
+        else:
+            cols[2]['format'] = fmt
+        fx = {'columns': cols, 'rows': [{'station': 'A', 'bucket': 'B1', 'reading': value}]}
+        for units, dec in combos:
+            ctx, page, errors = rig.page(fx, {'tableSettings': {'displayUnits': units, 'decimalPlaces': dec}})
+            text = page.evaluate("() => { const td = document.querySelector('tbody td.measure-cell'); return td ? td.textContent.trim() : null; }")
+            ctx.close()
+            div, suf = f9_expect(units, dec, fmt, value)
+            out.append(f'{fmt}/{units}/{dec}: {text!r}')
+            ok = text is not None and text.endswith(suf) if suf else (text is not None and text[-1:].isdigit())
+            if ok:
+                num = text[:-len(suf)] if suf else text
+                dp = len(num.split('.')[1]) if '.' in num else 0
+                got = float(num.replace(',', '')) * div
+                ok = abs(got - value) <= 0.5 * 10 ** -dp * div + 1e-6
+            if not ok or errors:
+                bad.append(f'{fmt}/{units}/{dec}: {text!r} (want ONE divisor {div:g}{suf})')
+    check(not bad, '; '.join(bad[:6]))
+    return f'{len(out)} renders through one divisor: ' + '; '.join(out)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bundle', default=str(render.OUT_ROOT / 'bundle' / 'visual.js'))

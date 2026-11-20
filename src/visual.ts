@@ -99,6 +99,31 @@ function trendDelta(values: (number | null)[]): { lastIndex: number; last: numbe
  *  has one explicit presentation, never "Infinity" and never a blank. */
 const OUT_OF_RANGE_TEXT = (v: number): string => (v > 0 ? "> 1.8E+308" : "< \u22121.8E+308");
 
+/** Fix round 1 (R4, one divisor): the number-scaling commas of a format (each unquoted comma immediately left of the
+ *  decimal point, or closing the section, after a digit placeholder: `#,0,` and `0,,.0`), dropped from every
+ *  section, with how many there were in the first. Mirrors the rule src/shared/numberFormat.ts applies (its
+ *  scalePowerOf is not exported, and src/shared is not edited in this round). */
+function dropScalingCommas(format: string): { format: string; power: number } {
+    let power = -1;
+    const out = format.split(";").map(section => {
+        const raw: boolean[] = [];
+        let dot = -1;
+        for (let i = 0; i < section.length; i++) {
+            const c = section[i];
+            if (c === "\\" && i + 1 < section.length) i++;
+            else if (c === '"' || c === "'") { const end = section.indexOf(c, i + 1); if (end < 0) return section; i = end; }
+            else { raw[i] = true; if (c === "." && dot < 0) dot = i; }
+        }
+        const anchor = dot < 0 ? section.length : dot;
+        let start = anchor;
+        while (start > 0 && raw[start - 1] && section[start - 1] === ",") start--;
+        const ok = start !== anchor && start > 0 && raw[start - 1] && "0#".indexOf(section[start - 1]) >= 0;
+        if (power < 0) power = ok ? anchor - start : 0;
+        return ok ? section.slice(0, start) + section.slice(anchor) : section;
+    });
+    return { format: out.join(";"), power: Math.max(0, power) };
+}
+
 /** The Δ pill's text from the change ratio, computed without an overflowing ratio x 100. Ordinary changes print as
  *  they always have (toFixed(1) of the percentage); a percentage of 1E+21 and up prints in E notation from the
  *  ratio's own digits; a ratio beyond the double range prints "more than 1.8E+310%" with its arrow. */
@@ -2227,7 +2252,13 @@ export class Visual implements IVisual {
         }
         let divisor = 1;
         let suffix = "";
-        if (kind !== "percent") {
+        // fix round 1 (R4): ONE divisor. An explicit Thousands / Millions / Billions wins and the format's scaling
+        // commas are not applied a second time; on Auto a format that scales keeps its own scaling and no auto
+        // unit is added on top; None keeps the format's scaling as before.
+        const scaled = dropScalingCommas(format);
+        const explicitUnit = rawUnits === "thousands" || rawUnits === "millions" || rawUnits === "billions";
+        if (explicitUnit && kind !== "percent") format = scaled.format;
+        if (kind !== "percent" && !(rawUnits === "auto" && scaled.power > 0)) {
             const units = rawUnits === "auto"
                 ? (Math.abs(value) >= 1e9 ? "billions" : Math.abs(value) >= 1e6 ? "millions" : "none")
                 : rawUnits;

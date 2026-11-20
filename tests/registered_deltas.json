@@ -368,6 +368,13 @@
    "gate": "tests/fix_r1_tests.py F7 (22 resting positions at 3 sizes, planted +2 px caught)",
    "customer": "When the Table scrolls, the first and last rows in view are always whole: after the wheel, PageDown / PageUp, the arrow keys, Home and End, including at the very end of the list.",
    "reason": "Fix round 1, fix 7 (review Medium 8). Row snapping is mandatory and lands on the row's first pixel below the shared header border; the body height is the exact bottom of the last whole row plus the table's 0.5 px collapsed-border overhang (it was floored, cutting half-pixel rows, and the furthest scroll stopped 1 px past a row top). A spacer after the table is added only when rows of uneven height leave the furthest scroll off a row top. c98f87e: 'first row cut 31.0 px, last 1.0 px' after one wheel step. No legacy fixture scrolls (control absent: 0 unexplained)."
+  },
+  {
+   "name": "F9-one-divisor",
+   "kind": "behaviour",
+   "gate": "tests/fix_r1_tests.py F9 (28 renders)",
+   "customer": "A number format that scales by itself (for example #,0, or 0,,.0) is divided once: with Display Units Auto or None the format's own scaling applies; an explicit Thousands, Millions or Billions replaces it. 4,500,000 with #,0, prints 4,500 (Auto) and 4,500K (Thousands), not 5K or 0M.",
+   "reason": "Fix round 1, fix 9 (R4). c98f87e applied both divisors ('#,0,' / Thousands '5K', Millions '0M'). main ignores scaling commas (B7), so it never double-scaled; the change from main is B7's, not new. Percent formats are untouched."
   }
  ]
 }
