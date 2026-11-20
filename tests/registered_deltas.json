@@ -149,6 +149,21 @@
    }
   },
   {
+   "name": "P5-automatic-mode-description",
+   "kind": "pane",
+   "customer": "The Codex Theme mode's description now says Automatic follows the report theme when no Background colour is set.",
+   "reason": "Shared-code round 2, rule 1 (home c4f5e913): the shared CodexThemeSettings mode slice's description text gains ', or the report theme when none is set'. Text only; no type, value or option change.",
+   "uids": [
+    "codexTheme-mode"
+   ],
+   "path": [
+    "description"
+   ],
+   "expect": {
+    "contains": "or the report theme when none is set"
+   }
+  },
+  {
    "name": "B1-row-selects-its-whole-category",
    "kind": "behaviour",
    "gate": "tests/desktop2_tests.py (S01-S05)",
@@ -175,6 +190,38 @@
    "gate": "tests/desktop3_tests.py (C01-C06)",
    "customer": "On a row whose background the report chose (a Row Background fx rule, or a set Row or Alternate Row colour), the row label, the values and the change pill always read at 4.5:1 or better against that row's own background, in Automatic, Light, Dark and Neon. A text colour set by an fx rule is painted exactly as the rule gives it. Rows on the default background are unchanged.",
    "reason": "Desktop fix round 3, report finding 7 (Codex Dark: text on fx row backgrounds hard to read). The inks were judged against the card surface, not the row: a pane Text / Measure Text colour that read on the card was kept (forced modes, Automatic, Keep report colours) on a red or blue row at 1.4-4.2:1. Reproduced at a7aca51 by C05 (51 of 288 inks under 4.5:1) and C06 (42 of 192); the default-colour case C01 does not reproduce headlessly (see the round 3 report). readableInk returns an ink that already reads unchanged, so no legacy fixture's DOM moves (DOM identity 264/264 vs a7aca51), which is why this is a behaviour group with a gate rather than a DOM transform."
+  },
+  {
+   "name": "B5-automatic-follows-a-dark-report-theme",
+   "kind": "behaviour",
+   "gate": "tests/shared2_tests.py (S01-S05)",
+   "condition": "Codex Theme Automatic (not high contrast), Show Background on with transparency under 100, NO Background colour saved in the report, and a dark report theme behind the visual (host colorPalette.background reads dark). Table, Cycle plot and the setup / no-rows messages.",
+   "customer": "In Automatic theme on a dark report theme, a visual whose Background colour was never set now paints the Codex dark card (at the Background transparency) with light text, instead of a white card. A Background colour you set, white included, is kept; light report themes, Dark / Light / Neon modes, a transparent background and high contrast are unchanged.",
+   "reason": "Shared-code round 2, rule 1 (owner 2026-11-20; owner's Desktop finding 5 on this visual, decided at src/visual.ts theme ladder). The three resolveCodexTheme calls pass autoBgIsUnset = painted && backgroundColorIsUnset(metadata objects). The Background Colour slice has no selector, so a conditional-formatting result arrives in metadata.objects.background.backgroundColor, the field backgroundColorIsUnset reads, and counts as set. When it fires the render equals main's render of the same card with #0d0d24 SAVED (S01-S03 compare DOM line for line with the pre-round head), so every ink, row and chrome colour is the one the visual already uses on a dark Background. No legacy fixture paints a Background (the visual's Background transparency defaults to 100), so none meets the condition: legacy view and DOM identity unchanged."
+  },
+  {
+   "name": "B6-corner-accent-shrinks-on-small-cards",
+   "kind": "behaviour",
+   "gate": "tests/shared2_tests.py (S06)",
+   "condition": "Corner Brackets or Glass Tube corner accent on a card whose shorter inner side (the visual element's client box) is under 156 px (3 x the 52 px arm). Accent Bar is untouched.",
+   "customer": "On a small card the corner accent shrinks with the card (a third of the shorter side, never under 12 px) instead of staying 52 px; it never grows, its stroke keeps its thickness, and cards 156 px and up are unchanged.",
+   "reason": "Shared-code round 2, rule 2 (owner 2026-11-20, home 5aa5e5ee and 3447cf67). This visual keeps the accent handle made in the constructor on the visual element and calls update() (applyCardSignature) on every render, so the arm is re-measured against the laid-out element each update; the append-before-style change (3447cf67) only matters to visuals that rebuild the accent. The visual's border is drawn on the inner container, so a border does not change the arm. The smallest legacy viewport is 300x200, so no legacy fixture meets the condition."
+  },
+  {
+   "name": "B7-number-scaling-commas",
+   "kind": "behaviour",
+   "gate": "tests/shared2_tests.py (S07-S08)",
+   "condition": "A model number format with a scaling comma Microsoft's formatter scales: one or more commas immediately left of the decimal point, or closing the section (#,0, / #,0,, / #,0,,.0\"M\" / $#,0,.0). Formats whose commas follow the decimals or a literal (#,0.0,,\"M\", #,0,,\"M\") are not scaled by Microsoft and print as before.",
+   "customer": "Number formats that use scaling commas now print the scaled value as Power BI does (#,0, shows 12345 as 12; #,0,,.0\"M\" shows 4567890 as 4.6M).",
+   "reason": "Shared-code round 2, rule 3 (owner 2026-11-20 'match', home c4f5e913), measured against powerbi-visuals-utils-formattingutils 6.1.2. No legacy, Cycle or Desktop-round fixture format carries a scaling comma ($#,0, #,0, 0.0%), so none meets the condition."
+  },
+  {
+   "name": "B8-shared-round-1-carried-in",
+   "kind": "behaviour",
+   "gate": "tests/shared2_tests.py (S06 tiny sizes, S07 quoted literals)",
+   "condition": "(a) a corner accent larger than the visual element's inner box (a card side under the arm plus stroke, 16 px at the 12 px minimum arm) is capped to the box, and hidden when a side is under the stroke; (b) a number format with quoted or escaped literals around the digits (0.0\" kg\", #,0.00 \"hrs\") prints them; (c) a percent format on a value above about 1.8e306 prints digits instead of an infinity sign.",
+   "customer": "A corner accent never draws outside a tiny card, and number formats with a unit in quotes (for example 0.0\" kg\") now print the unit.",
+   "reason": "Shared-code round 1 (home b92bf992, dd68aa2d, 85da4cb1, owner-approved for the suite 2026-11-19) was not vendored here before; the round 2 copy of cardSignature.ts and numberFormat.ts carries it. No legacy fixture meets any of the three conditions (DOM identity 264/264 vs d725a56 after the copy alone)."
   }
  ]
 }
