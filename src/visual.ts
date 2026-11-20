@@ -2120,7 +2120,13 @@ export class Visual implements IVisual {
             // fix round 1 (review Medium 7): the vertical scroller is kept whenever rows overflow (it was given up
             // here, leaving rows past the first screen out of reach of the wheel); the label's width comes from its
             // side padding instead (4 px, then 0 beside the scroller), and its ellipsis
-            const room = innerW - chosen.vb;
+            let room = innerW - chosen.vb;
+            // when not even three characters and an ellipsis read beside the scrollbar (Desktop round 3, finding 3),
+            // the body still scrolls by wheel, keys and touch, but draws no bar: the label takes the bar's width
+            if (chosen.vb > 0 && textW + TIGHT > room + 0.5) {
+                bodyWrap.style.setProperty("scrollbar-width", "none");
+                room = innerW;
+            }
             if (textW + pad > room + 0.5) {
                 const side = textW + TIGHT <= room + 0.5 ? TIGHT / 2 : 0;
                 for (const cell of [headWrap.querySelector("th"), ...rows.map(row => (row as HTMLTableRowElement).cells[0])]) {
@@ -2137,11 +2143,10 @@ export class Visual implements IVisual {
         if (rows.length > 0 && bodyWrap.scrollHeight > bodyWrap.clientHeight + 0.5) {
             const view = bodyWrap.clientHeight;
             const top = bodyWrap.getBoundingClientRect().top;
-            let whole = 0, before = 0;
+            let whole = 0;
             for (const row of rows) {
                 const bottom = row.getBoundingClientRect().bottom - top;
                 if (bottom > view + 0.5) break;
-                before = whole;
                 whole = bottom;
             }
             if (whole > 0) {
@@ -2153,12 +2158,10 @@ export class Visual implements IVisual {
                 const lastRow = rows[rows.length - 1].getBoundingClientRect().bottom;
                 let overhang = Math.max(0, Math.min(1, table.getBoundingClientRect().bottom - lastRow));
                 // the view never grows past the room it has: when the last whole row ends at its very bottom, the
-                // view stops one row earlier (with only one whole row, it keeps that row and no overhang)
+                // overhang takes only what is left (a whole row is never given up for it; that left a row's height
+                // unused while rows were hidden, desktop3 Z01)
                 const room = bodyWrap.getBoundingClientRect().height - hBar();
-                if (whole + overhang > room + 0.01) {
-                    if (before > 0) whole = before;
-                    else overhang = 0;
-                }
+                overhang = Math.max(0, Math.min(overhang, room - whole));
                 bodyWrap.style.height = `${Math.round((whole + overhang) * 64) / 64 + hBar()}px`;
                 bodyWrap.style.flex = "none";
                 // fix round 1 (review Medium 8): the LAST resting position starts on a row as well. The furthest
