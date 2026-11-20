@@ -354,6 +354,20 @@
    "gate": "tests/scrollbar_gate.py (STATES, 324 renders, plant 'state message past its box')",
    "customer": "On a small card, a setup, no-data, no-rows or diagnostic message no longer makes the visual scroll. If the whole message does not fit it is shortened to its first clause, then to a short label (Add fields, No data, Not drawn); the full text stays in the tooltip and is what a screen reader announces.",
    "reason": "Fix round 1, fix 5 (review Medium 5). On main 152 and on c98f87e 124 of the 324 state renders scrolled or cut the message. The shortening only fires where the whole message does not fit, so no legacy fixture changes (control absent: 0 unexplained)."
+  },
+  {
+   "name": "F6-narrow-table-rows-reachable-by-wheel",
+   "kind": "behaviour",
+   "gate": "tests/fix_r1_tests.py F6; tests/scrollbar_gate.py (Table T0-T9)",
+   "customer": "On a narrow Table whose row labels are wider than the card, the rows below the first screen can be scrolled to with the mouse wheel and touchpad again (the vertical scrollbar was dropped there). The label column gets its room by trimming its side padding, then by its ellipsis.",
+   "reason": "Fix round 1, fix 6 (review Medium 7). c98f87e: 'overflow-y hidden, range 408; wheel 900 -> 0'. main draws no split body at this size (single table: 'no body drawn'), so it never had the case; no legacy fixture scrolls (control absent: 0 unexplained)."
+  },
+  {
+   "name": "F7-whole-rows-at-every-resting-position",
+   "kind": "behaviour",
+   "gate": "tests/fix_r1_tests.py F7 (22 resting positions at 3 sizes, planted +2 px caught)",
+   "customer": "When the Table scrolls, the first and last rows in view are always whole: after the wheel, PageDown / PageUp, the arrow keys, Home and End, including at the very end of the list.",
+   "reason": "Fix round 1, fix 7 (review Medium 8). Row snapping is mandatory and lands on the row's first pixel below the shared header border; the body height is the exact bottom of the last whole row plus the table's 0.5 px collapsed-border overhang (it was floored, cutting half-pixel rows, and the furthest scroll stopped 1 px past a row top). A spacer after the table is added only when rows of uneven height leave the furthest scroll off a row top. c98f87e: 'first row cut 31.0 px, last 1.0 px' after one wheel step. No legacy fixture scrolls (control absent: 0 unexplained)."
   }
  ]
 }

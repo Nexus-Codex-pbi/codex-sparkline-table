@@ -2074,6 +2074,7 @@ export class Visual implements IVisual {
         if (!chosen.chrome.head) {
             headWrap.style.display = "none";
             table.style.marginTop = "0"; // the 1 px pull-up shares the header's border; without a header it would cut row 1
+            bodyWrap.style.setProperty("--st-pull", "0px");
         }
         if (chosen.keep.some(on => !on)) columns.shedTo(chosen.keep);
         const label = (rows[0] as HTMLTableRowElement | undefined)?.cells[0] as HTMLElement | undefined;
@@ -2118,8 +2119,33 @@ export class Visual implements IVisual {
                 whole = bottom;
             }
             if (whole > 0) {
-                bodyWrap.style.height = `${Math.floor(whole) + hBar()}px`;
+                // fix round 1 (review Medium 8): the exact bottom of the last whole row (it was floored, which cut
+                // the row by the fraction when rows sit on half pixels)
+                // The table's box ends half a collapsed grid line (0.5 px) below its last row, and the scroll range
+                // counts it: the view takes that overhang too, so the furthest scroll is a row top (the line's lower
+                // half shows under the last whole row, as it does under the last row of the table)
+                const lastRow = rows[rows.length - 1].getBoundingClientRect().bottom;
+                const overhang = Math.max(0, Math.min(1, table.getBoundingClientRect().bottom - lastRow));
+                bodyWrap.style.height = `${Math.round((whole + overhang) * 64) / 64 + hBar()}px`;
                 bodyWrap.style.flex = "none";
+                // fix round 1 (review Medium 8): the LAST resting position starts on a row as well. The furthest
+                // scroll is content height minus the view; when that is not a row's top (the row snap point, below
+                // the 1 px it shares with the header), the first row in view at End is cut. A spacer after the table
+                // moves the furthest scroll to the first row top at or past it.
+                // fractional sizes throughout (scrollHeight and clientHeight are rounded)
+                const viewH = bodyWrap.getBoundingClientRect().height - hBar();
+                const pull = -(parseFloat(getComputedStyle(table).marginTop) || 0);
+                const tops = rows.map(row => row.getBoundingClientRect().top - top + bodyWrap.scrollTop + pull);
+                const natural = table.getBoundingClientRect().bottom - top + bodyWrap.scrollTop - viewH;
+                const from = tops.find(t => t >= natural - 0.5);
+                const extra = from === undefined ? 0 : Math.round((from - natural) * 64) / 64;
+                if (extra >= 0.5) {
+                    const spacer = document.createElement("div");
+                    spacer.className = "st-end-spacer";
+                    spacer.setAttribute("aria-hidden", "true");
+                    spacer.style.height = `${extra}px`;
+                    bodyWrap.appendChild(spacer);
+                }
             }
         }
         // fix round 1 (review Medium 5): the no-rows message is whole or shortened (full text in its tooltip)

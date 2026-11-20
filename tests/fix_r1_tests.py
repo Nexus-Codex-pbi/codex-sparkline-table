@@ -552,7 +552,9 @@ SCROLL_STATE = r"""() => { const b = document.querySelector('.st-table-body'); i
   // the body table is pulled up under the header by the 1 px border the two share (margin-top -1px): a row's
   // top pixel under that border is the shared border, not a cut
   const pull = -(parseFloat(getComputedStyle(b.querySelector('table')).marginTop) || 0);
-  const r = b.getBoundingClientRect(), top = r.top + b.clientTop - pull, bottom = r.top + b.clientTop + b.clientHeight;
+  // fractional edges: clientHeight is rounded, the view may end on a half pixel (the bottom bar is a whole number)
+  const r = b.getBoundingClientRect(), top = r.top + b.clientTop - pull,
+    bottom = r.bottom - parseFloat(getComputedStyle(b).borderBottomWidth) - (b.offsetHeight - b.clientHeight - b.clientTop - parseFloat(getComputedStyle(b).borderBottomWidth));
   const rows = [...b.querySelectorAll('tbody tr')].map(tr => tr.getBoundingClientRect());
   const vis = rows.filter(x => x.bottom > top + 0.5 && x.top < bottom - 0.5);
   const head = document.querySelector('.st-table-head');
