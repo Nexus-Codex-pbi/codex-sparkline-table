@@ -222,6 +222,22 @@
    "condition": "(a) a corner accent larger than the visual element's inner box (a card side under the arm plus stroke, 16 px at the 12 px minimum arm) is capped to the box, and hidden when a side is under the stroke; (b) a number format with quoted or escaped literals around the digits (0.0\" kg\", #,0.00 \"hrs\") prints them; (c) a percent format on a value above about 1.8e306 prints digits instead of an infinity sign.",
    "customer": "A corner accent never draws outside a tiny card, and number formats with a unit in quotes (for example 0.0\" kg\") now print the unit.",
    "reason": "Shared-code round 1 (home b92bf992, dd68aa2d, 85da4cb1, owner-approved for the suite 2026-11-19) was not vendored here before; the round 2 copy of cardSignature.ts and numberFormat.ts carries it. No legacy fixture meets any of the three conditions (DOM identity 264/264 vs d725a56 after the copy alone)."
+  },
+  {
+   "name": "grouping-follows-pattern",
+   "kind": "behaviour",
+   "gate": "tests/shared2_tests.py (S07 GROUPING, UNSCALED separators aside) + DOM identity vs c98f87e (fix round 1 report)",
+   "condition": "A printed number whose model format has no grouping comma in its integer part (0, 0.0, 0.0%, $0.00, 0, , a quoted-unit format such as 0.0\" kg\", or no format) and four or more integer digits: printed without thousands separators; a #,0...% pattern now groups. The Cycle plot's own counts in its notices and diagnostics (no format) print without separators.",
+   "customer": "Numbers show thousands separators only where the number format asks for them (for example #,0); a format such as 0 or 0.0, or no format, prints 12345 rather than 12,345, as Power BI does.",
+   "reason": "Fix round 1 Step 0: shared numberFormat.ts copied from home eaaa4f22 (owner decision 2026-11-20, 'i prefer the no comma by default'). No legacy fixture meets the condition (formats $#,0 / #,0 / 0.0% with percentages under 1000%): DOM identity 264/264 against c98f87e after the copy."
+  },
+  {
+   "name": "format-literals-and-sections",
+   "kind": "behaviour",
+   "gate": "_shared/tests/numberFormat.placement.cjs (P1-P4 against the recorded Microsoft oracle) + tests/shared2_tests.py S07",
+   "condition": "A model number format using one of the round 3 classes: exponent (0.00E+00), leading-zero padding (00000), text inside or after the digits (quoted, escaped or unquoted literal text), or an explicit negative section printed as written.",
+   "customer": "Number formats with an exponent, zero padding, text around the digits or a separate negative pattern print as Power BI prints them.",
+   "reason": "Fix round 1 Step 0 (home eaaa4f22, shared-code round 3). No legacy, Cycle or Desktop-round fixture format uses any of these classes."
   }
  ]
 }

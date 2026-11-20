@@ -866,10 +866,10 @@ def b18(rig):
     check(build(small)['model']['completeness'] == 'partial', 'segment is not partial')
     p = rig.mount(text_bucket_fx(big_rows(30000, WEEKDAYS, 100)), obj())
     healthy(p)
-    check(p['notice'] and s('Cycle_Notice_Capped', '30,000') in p['notice'], f"capped notice {p['notice']!r}")
+    check(p['notice'] and s('Cycle_Notice_Capped', '30000') in p['notice'], f"capped notice {p['notice']!r}")
     p = rig.mount(text_bucket_fx(big_rows(30001, WEEKDAYS, 100)), obj())
     healthy(p, drawn=False)
-    check(p['empty'] == s('Cycle_Diag_OverRows', '30,000', '30,001'), f"over rows {p['empty']!r}")
+    check(p['empty'] == s('Cycle_Diag_OverRows', '30000', '30001'), f"over rows {p['empty']!r}")
     p = rig.mount(small, obj())
     check(p['notice'] and s('Cycle_Notice_Partial') in p['notice'], f"partial notice {p['notice']!r}")
     return 'every boundary exact in production and reference; notices and diagnostic shown'
@@ -1372,7 +1372,7 @@ def ra7(rig):
         healthy(p)
         nodes = rig.page.evaluate("() => document.querySelectorAll('.st-cycle-point').length")
         check(nodes == 0, f'{style}: {nodes} point nodes above the cap')
-        check(s('Cycle_Notice_PointCap', '19,999', '2,000') in (p['notice'] or ''), f'{style} notice {p["notice"]!r}')
+        check(s('Cycle_Notice_PointCap', '19999', '2000') in (p['notice'] or ''), f'{style} notice {p["notice"]!r}')
         if style != 'shareOfMonthBars':
             segs = rig.page.evaluate("() => { const d = document.querySelector('.st-cycle-line').getAttribute('d'); return (d.match(/[ML]/g) || []).length; }")
             check(segs == 2857, f'{style}: first line has {segs} vertices, want 2857 (every observation)')
@@ -1383,7 +1383,7 @@ def ra7(rig):
         res = rig.act(panel_marks(p)[0][0])
         check(res['select'] and len(res['select'][0]['keys']) == 2857, f'{style}: panel select still works ({len(res["select"][0]["keys"]) if res["select"] else 0} ids)')
     p = rig.mount(fixtures()['weekday'], obj())
-    check(len(point_marks(p)) == 70 and not (p['notice'] or '').count(s('Cycle_Notice_PointCap', '70', '2,000')), 'below the cap every point is a node')
+    check(len(point_marks(p)) == 70 and not (p['notice'] or '').count(s('Cycle_Notice_PointCap', '70', '2000')), 'below the cap every point is a node')
     return 'all three styles: 0 point nodes, every vertex/bar drawn, cap notice, panel select 2857 ids; 70 nodes below the cap'
 
 

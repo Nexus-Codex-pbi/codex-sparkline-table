@@ -33,6 +33,7 @@ error.
 """
 import argparse
 import json
+import re
 import math
 import os
 import shutil
@@ -406,14 +407,24 @@ LITERALS = {
     '0.0" kg"': ([0, 999, -0.4, 12.25], ['0.0 kg', '999.0 kg', '-0.4 kg', '12.3 kg']),
 }
 # Shared-code divergences from Microsoft, pinned at today's output (OPEN: red the day the shared code changes).
+# Fix round 1 (Step 0, home eaaa4f22): the two `0,` pins ("ours groups, Microsoft does not") are WITHDRAWN: the
+# shared code now groups only where the pattern has a grouping comma, so they moved to GROUPING below.
 OPEN = {
-    # a scaling format with no grouping comma: Microsoft prints 4568 / -1235, the shared code groups the digits
-    ('0,', 4567890): ('4,568', '4568'),
-    ('0,', -1234567): ('-1,235', '-1235'),
     # a negative section whose comma is followed by a literal: Microsoft does not scale it, the shared code scales
     # every section by the positive section's power
     ('#,0,;(#,0,)', -1234567): ('(1,235)', '(1,234,567)'),
 }
+# Step 0 (registered grouping-follows-pattern): separators only where the pattern's integer part has a grouping comma.
+# Literals measured with Microsoft's formatter (re-measured with --oracle); the head prints them, c98f87e did not.
+GROUPING = {
+    ('0,', 4567890): '4568',
+    ('0,', -1234567): '-1235',
+    ('0.0" kg"', 12345): '12345.0 kg',
+    ('0', 1234.5): '1235',
+    ('', 1234.5): '1234.5',
+    ('#,0.0%', 123.4): '12,340.0%',
+}
+GROUPING_PRE = 'c98f87e'
 
 
 def fmt_eval(pairs, rev=None, out=None):
@@ -439,6 +450,13 @@ process.stdout.write(JSON.stringify(out));"""
 def s07(rig, ctx):
     lit = [[v, f] for f, (vals, _) in LITERALS.items() for v in vals]
     pairs = [[v, f] for f in SCALED for v in VALUES] + [[v, f] for f in UNSCALED for v in VALUES] + [[v, f] for (f, v) in OPEN] + lit
+    gpairs = [[v, f] for (f, v) in GROUPING]
+    ghead, gpre = fmt_eval(gpairs), fmt_eval(gpairs, GROUPING_PRE)
+    if ctx.oracle:
+        check(oracle_eval(gpairs, ctx.oracle) == list(GROUPING.values()), 'GROUPING oracle values moved')
+    for (k, want), got, old in zip(GROUPING.items(), ghead, gpre):
+        check(got == want, f'GROUPING {k}: {got!r} vs Microsoft {want!r}')
+        check(old != want, f'GROUPING {k}: {GROUPING_PRE} already printed {want!r} (the case cannot see Step 0)')
     head = fmt_eval(pairs)
     pre = fmt_eval(pairs, PRE_SHA)
     if ctx.oracle:
@@ -458,6 +476,9 @@ def s07(rig, ctx):
         i += len(VALUES)
     for f in UNSCALED:
         got, old = head[i:i + len(VALUES)], pre[i:i + len(VALUES)]
+        if not re.search(r'[#0],[#0]', f.split(';')[0].split('.')[0]):
+            # Step 0 (grouping-follows-pattern): no grouping comma in the integer part, so separators aside
+            got, old = [x.replace(',', '') for x in got], [x.replace(',', '') for x in old]
         check(got == old, f'{f}: {got} vs pre-round {old}')
         i += len(VALUES)
     for (f, v), (pinned, ms) in OPEN.items():
@@ -471,7 +492,7 @@ def s07(rig, ctx):
     src = 'live oracle' if ctx.oracle else 'recorded literals'
     return (f'{len(SCALED)} scaling formats x {len(VALUES)} values = Microsoft ({src}); pre-round head wrong on {before_wrong} of '
             f'{len(SCALED) * len(VALUES)}; {len(UNSCALED)} unscaled formats x {len(VALUES)} byte-identical; {len(OPEN)} OPEN pins hold; '
-            f'B8 literals: {len(lit)} outputs = Microsoft, pre-round head without the unit')
+            f'B8 literals: {len(lit)} outputs = Microsoft, pre-round head without the unit; GROUPING {len(GROUPING)} = Microsoft, {GROUPING_PRE} grouped')
 
 
 def measure_fixture(fmt):

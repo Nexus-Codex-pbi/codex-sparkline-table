@@ -2337,7 +2337,7 @@ export class Visual implements IVisual {
         switch (model.shares.state) {
             case "needsSum": return this.cycleText("Cycle_Share_NeedsSum", "Share-of-month bars need Sum aggregation: shares of a mean do not add up. Set Duplicate bucket aggregation to Sum");
             case "nonAdditive": return this.cycleText("Cycle_Share_Percent", "Share-of-month bars need an additive measure; this measure is a percentage. Switch Style to Weekday panels or Table rows.");
-            case "nonFinite": return this.cycleText("Cycle_Share_NonFinite", "Share-of-month bars need finite readings: {0} readings are infinite or not a number. Filter them out, or switch Style to Weekday panels or Table rows.", (model.rawNonFinite).toLocaleString(this.host?.locale || undefined));
+            case "nonFinite": return this.cycleText("Cycle_Share_NonFinite", "Share-of-month bars need finite readings: {0} readings are infinite or not a number. Filter them out, or switch Style to Weekday panels or Table rows.", (model.rawNonFinite).toLocaleString(this.host?.locale || undefined, { useGrouping: false }));
             case "overflow": return this.cycleText("Cycle_Share_Overflow", "Period totals are too large to represent, so shares cannot be computed. Use a smaller unit, or switch Style to Weekday panels or Table rows.");
             case "negative": return this.cycleText("Cycle_Share_Negative", "Share-of-month bars need non-negative values: a share of a total with negative parts is not defined. Switch Style to Weekday panels or Table rows, or filter out negative values.");
             case "capped": return this.cycleText("Cycle_Share_Capped", "Data limit reached; completeness not verified, so shares of the period total are not shown");
@@ -2348,7 +2348,9 @@ export class Visual implements IVisual {
 
     private renderCycle(dataView: DataView | undefined, settings: CycleSettings, options?: VisualUpdateOptions): void {
         const locale = this.host?.locale || undefined;
-        const num = (n: number) => n.toLocaleString(locale);
+        // Step 0 (fix round 1, owner 2026-11-20 "no comma by default"): the visual's own counts carry no format, so
+        // they print without thousands separators.
+        const num = (n: number) => n.toLocaleString(locale, { useGrouping: false });
         const categorical = dataView?.categorical;
         const categories = categorical?.categories ?? [];
         const values = categorical?.values ?? [];
