@@ -24,7 +24,7 @@
 
 import powerbi from "powerbi-visuals-api";
 import { formattingSettings } from "powerbi-visuals-utils-formattingmodel";
-import { compositeOver, contrastRatio } from "./colorHelpers";
+import { compositeOver, contrastRatio, surfaceTone } from "./colorHelpers";
 import { surfaceTokens } from "./designTokens";
 
 import FormattingSettingsCard = formattingSettings.SimpleCard;
@@ -60,7 +60,7 @@ export class CodexThemeSettings extends FormattingSettingsCard {
     mode = new formattingSettings.ItemDropdown({
         name: "mode",
         displayName: "Mode",
-        description: "Automatic follows your Background colour; Dark and Light force the Codex look",
+        description: "Automatic follows your Background colour, or the report theme when none is set; Dark and Light force the Codex look",
         items: MODES_WITH_LEGACY,
         value: MODES[0],
     });
@@ -162,6 +162,26 @@ export interface CodexThemeInput {
     autoTransparencyPct: number;
     /** What sits behind the visual (host colorPalette.background). */
     behindHex: string;
+    /** True when the report holds no Background colour for this visual (see
+     *  backgroundColorIsUnset). Omitted or false keeps Automatic exactly as it
+     *  was before shared-code round 2. */
+    autoBgIsUnset?: boolean;
+}
+
+/**
+ *  True when the report holds no Background colour for this visual: the pane
+ *  shows the default and nothing is saved under `objects.background`. Power BI
+ *  saves a property only once the author sets it, so white picked on purpose
+ *  is "set" and stays white. A caller whose Background colour can come from a
+ *  conditional-formatting rule must also pass false when a rule resolved.
+ */
+export function backgroundColorIsUnset(
+    objects: powerbi.DataViewObjects | undefined,
+    objectName = "background",
+    propertyName = "backgroundColor",
+): boolean {
+    const card = objects ? objects[objectName] : undefined;
+    return !card || (card as powerbi.DataViewObject)[propertyName] == null;
 }
 
 export interface ResolvedCodexTheme {
@@ -197,6 +217,19 @@ export function resolveCodexTheme(card: CodexThemeSettings | undefined, p: Codex
     const glow = neon ? Math.max(0, Math.min(100, Number(card.glowStrength.value ?? 55))) : 0;
 
     if (mode === "auto") {
+        // Shared-code round 2 (owner, 2026-11-20): where the author never set
+        // a Background colour, Automatic follows the report theme. On a dark
+        // report theme it paints the Dark mode card at the author's Background
+        // transparency instead of the default white. A Background colour the
+        // author set, a light report theme and high contrast are untouched.
+        if (p.autoBgIsUnset === true && surfaceTone(p.behindHex) === "dark") {
+            const darkCard = surfaceTokens("dark").card;
+            return {
+                mode, theme: "dark", bgHex: darkCard, transparencyPct: p.autoTransparencyPct,
+                surfaceHex: compositeOver(darkCard, p.autoTransparencyPct, p.behindHex),
+                neon, neonColor, neonScope, glow,
+            };
+        }
         // Automatic keeps its derived tone and painted fill byte-for-byte; only
         // the flare is added. This is the case the retired fourth mode made
         // unreachable.
