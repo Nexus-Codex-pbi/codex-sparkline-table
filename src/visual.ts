@@ -313,6 +313,7 @@ interface SparkBucket {
 /** Represents a single table row with its measure values and sparkline data */
 interface RowData {
     category: string;
+    categorySort: string;           // fix round 2 (item D): the sort text stays String(raw), as before
     measureValues: number[];        // aggregated numeric values
     measureCounts: number[];        // count of non-null values (0 = NO observed value)
     textValues: (string | null)[];  // text column values (value at the latest bucket)
@@ -657,7 +658,7 @@ export class Visual implements IVisual {
                 if (!bucketByKey.has(key)) {
                     const bucket: SparkBucket = {
                         key,
-                        label: this.categoryLabel(raw),
+                        label: this.categoryLabel(raw, sparklineCatColumn.source.format),
                         time,
                         firstSeen: i
                     };
@@ -681,7 +682,10 @@ export class Visual implements IVisual {
             const rowOrder: string[] = [];
 
             for (let i = 0; i < numRows; i++) {
-                const rowCat = String(rowCatColumn.values[i] ?? "");
+                // fix round 2 (item D): a number prints in its column's format string (String() ignored it)
+                const rowRaw = rowCatColumn.values[i];
+                const rowCat = typeof rowRaw === "number" && rowCatColumn.source.format
+                    ? this.categoryLabel(rowRaw, rowCatColumn.source.format) : String(rowRaw ?? "");
                 const rowKey = categoryKey(rowCatColumn.values[i]);
 
                 if (!rowMap.has(rowKey)) {
@@ -690,6 +694,7 @@ export class Visual implements IVisual {
                         .createSelectionId();
                     rowMap.set(rowKey, {
                         category: rowCat,
+                        categorySort: String(rowCatColumn.values[i] ?? ""),
                         measureValues: new Array(tableMeasures.length).fill(0),
                         measureCounts: new Array(tableMeasures.length).fill(0),
                         textValues: new Array(textColCount).fill(null),
@@ -728,17 +733,18 @@ export class Visual implements IVisual {
                 // order is not chronology. Ties within one bucket keep the last
                 // raw row, exactly as before.
                 let tIdx = 0;
-                const takeText = (raw: powerbi.PrimitiveValue) => {
+                const takeText = (raw: powerbi.PrimitiveValue, format?: string) => {
                     if (pos >= row.textBucketPos[tIdx]) {
-                        row.textValues[tIdx] = raw == null ? null : String(raw);
+                        row.textValues[tIdx] = raw == null ? null
+                            : typeof raw === "number" && format ? this.categoryLabel(raw, format) : String(raw);
                         row.textBucketPos[tIdx] = pos;
                     }
                 };
                 for (let t = 0; t < textColsFromCategories.length; t++, tIdx++) {
-                    takeText(textColsFromCategories[t].values[i]);
+                    takeText(textColsFromCategories[t].values[i], textColsFromCategories[t].source.format);
                 }
                 for (let t = 0; t < textColsFromValues.length; t++, tIdx++) {
-                    takeText(textColsFromValues[t].values[i]);
+                    takeText(textColsFromValues[t].values[i], textColsFromValues[t].source.format);
                 }
 
                 // Collect the sparkline reading into its date bucket. A null or
@@ -789,7 +795,7 @@ export class Visual implements IVisual {
             // index names no column and keeps the data order (every row ties).
             const deltaSortIndex = tableMeasures.length + textColCount + 2;
             const sortValue = (row: RowData): string | number | null => {
-                if (sortCol === 0) return row.category.toLowerCase();
+                if (sortCol === 0) return row.categorySort.toLowerCase();
                 if (sortCol <= tableMeasures.length) {
                     const index = sortCol - 1;
                     return row.measureCounts[index] > 0 ? row.measureValues[index] : null;
@@ -2218,7 +2224,10 @@ export class Visual implements IVisual {
      *  A native Date was previously stringified raw — "Sat Aug 01 2026
      *  00:00:00 GMT+1000 (…)" — generating a 1155px header string inside a
      *  329px column. Rendered in the HOST's locale instead. */
-    private categoryLabel(raw: powerbi.PrimitiveValue): string {
+    /** fix round 2 (item D): a number with a format string on its column prints through formatModelNumber, as
+     *  Power BI prints it; a number on an unformatted column, text and booleans print as before (String). */
+    private categoryLabel(raw: powerbi.PrimitiveValue, format?: string): string {
+        if (typeof raw === "number" && format) return formatModelNumber(raw, format, this.host?.locale || undefined);
         if (raw instanceof Date) {
             const locale = this.host?.locale;
             try {
@@ -2334,6 +2343,32 @@ export class Visual implements IVisual {
         }
         this.container.appendChild(empty);
         this.padEmptyState(empty);
+        // fix round 2: the card signature is applied BEFORE the message is fitted. Fix round 1 (891d04c) left this
+        // call at the end of fitEmptyState, after its early returns, so a message that fits never applied the
+        // saved style (Glass Tube drew corner brackets) or the high-contrast colour (shared2 S06, legacy view).
+        // §8 — the empty state's corner brackets were the one applyCardSignature
+        // call site that passed no high-contrast parameters, so they kept
+        // painting the brand violet on a high-contrast canvas. Found by the
+        // literal-colour audit; no NEXUS check covers this surface, so it is
+        // measured by probe-MINE-2.py instead.
+        //
+        // `muted` must be dropped under HC, not just paired with hcColor:
+        // shared/cardSignature.ts's styleBracket does
+        //     const color = opts.muted ? opts.mutedColor : bandHex;
+        // so a muted bracket DISCARDS the resolved colour and paints its own
+        // default #8f8ab8 — passing hcColor alone changed nothing (measured).
+        // Un-muting lets the palette colour through and drops the 0.4 opacity,
+        // which is the right reading for high contrast anyway; glow is pinned
+        // off there per the shared HC rule. Outside HC every argument is
+        // unchanged, so the ordinary empty state renders exactly as before.
+        applyCardSignature(this.cornerSignature, this.formattingSettings?.cardSignature, {
+            autoHex: "#8f8ab8",
+            hcActive: this.isHighContrast,
+            hcColor: this.hcForeground,
+            mirror: true,
+            muted: !this.isHighContrast,
+            glowMix: this.isHighContrast ? 0 : undefined
+        });
         this.fitEmptyState(empty, message, short);
     }
 
@@ -2363,29 +2398,6 @@ export class Visual implements IVisual {
             words.textContent = text;
             if (fits()) return;
         }
-        // §8 — the empty state's corner brackets were the one applyCardSignature
-        // call site that passed no high-contrast parameters, so they kept
-        // painting the brand violet on a high-contrast canvas. Found by the
-        // literal-colour audit; no NEXUS check covers this surface, so it is
-        // measured by probe-MINE-2.py instead.
-        //
-        // `muted` must be dropped under HC, not just paired with hcColor:
-        // shared/cardSignature.ts's styleBracket does
-        //     const color = opts.muted ? opts.mutedColor : bandHex;
-        // so a muted bracket DISCARDS the resolved colour and paints its own
-        // default #8f8ab8 — passing hcColor alone changed nothing (measured).
-        // Un-muting lets the palette colour through and drops the 0.4 opacity,
-        // which is the right reading for high contrast anyway; glow is pinned
-        // off there per the shared HC rule. Outside HC every argument is
-        // unchanged, so the ordinary empty state renders exactly as before.
-        applyCardSignature(this.cornerSignature, this.formattingSettings?.cardSignature, {
-            autoHex: "#8f8ab8",
-            hcActive: this.isHighContrast,
-            hcColor: this.hcForeground,
-            mirror: true,
-            muted: !this.isHighContrast,
-            glowMix: this.isHighContrast ? 0 : undefined
-        });
     }
 
     private renderSparkline(
@@ -2615,7 +2627,7 @@ export class Visual implements IVisual {
         // value: Desktop hands a dateTime category over as an ISO string in UTC)
         const result = buildCycleModel(
             { categories: categories.map(toColumn), values: values.map(toColumn), segment: !!dataView?.metadata?.segment },
-            settings, (raw, column) => raw instanceof Date ? formatDateText(raw, column.format, locale) : this.categoryLabel(raw as powerbi.PrimitiveValue));
+            settings, (raw, column) => raw instanceof Date ? formatDateText(raw, column.format, locale) : this.categoryLabel(raw as powerbi.PrimitiveValue, column.format));
         if (result.ok === false) {
             this.renderEmpty(this.cycleDiagnosticText(result.diagnostic, result.count, num), "Not drawn");
             return;

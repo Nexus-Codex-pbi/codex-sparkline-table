@@ -750,6 +750,66 @@ def f9(rig):
     return f'{len(out)} renders through one divisor: ' + '; '.join(out)
 
 
+@case('F4c', 'fix round 2: an author-set Sparkline Color is never changed: #8aff2b on the light #f1f3ff rows of explicit-settings under forced Dark and Neon (the default line there is darkened, F4 group)')
+def f4c(rig):
+    fx = json.loads((HERE / 'fixtures.json').read_text())['explicit-settings']
+    out = []
+    for mode in ({'mode': 'dark'}, {'mode': 'dark', 'neon': True}):
+        for colour in ('#8aff2b', None):
+            obj = {'codexTheme': mode}
+            if colour:
+                obj['sparklineSettings'] = {'sparklineColor': {'solid': {'color': colour}}}
+            ctx, page, errors = rig.page(fx, obj)
+            strokes = page.evaluate("() => [...document.querySelectorAll('svg.sparkline-svg path[fill=\"none\"]')].map(p => p.getAttribute('stroke'))")
+            ctx.close()
+            check(not errors and strokes, f'{mode} {colour}: errors {errors}, {len(strokes)} lines')
+            name = 'neon' if mode.get('neon') else 'dark'
+            if colour:
+                bad = [s for s in strokes if not s.startswith('rgba(138,255,43,')]
+                check(not bad, f'{name} author {colour}: {len(bad)}/{len(strokes)} lines changed, e.g. {bad[:2]}')
+                out.append(f'{name} author: {len(strokes)}/{len(strokes)} lines {strokes[0]}')
+            else:
+                out.append(f'{name} default: {strokes[0]}')
+    return '; '.join(out)
+
+
+D1_COLUMNS = [
+    {'key': 'code', 'roles': ['rowCategory'], 'place': 'category', 'type': 'numeric', 'name': 'Cost centre', 'format': '#,0.00'},
+    {'key': 'wk', 'roles': ['sparklineCategory'], 'place': 'category', 'type': 'numeric', 'name': 'Week', 'format': '0.0'},
+    {'key': 'amt', 'roles': ['measures', 'sparklineValue'], 'place': 'value', 'type': 'numeric', 'name': 'Amount', 'format': '#,0'},
+    {'key': 'qty', 'roles': ['textColumns'], 'place': 'value', 'type': 'numeric', 'name': 'Qty', 'format': '#,0'},
+]
+
+
+@case('D1', 'fix round 2 (item D): a number in Row Category, Sparkline Category or a Text column prints in its column format string (cells, sort text unchanged, tooltip Period); an unformatted number prints as before')
+def d1(rig):
+    rows = [{'code': c, 'wk': w, 'amt': 100 * w + c % 7, 'qty': q} for c, q in ((1234.5, 12000), (20000, 7)) for w in (1, 2, 3)]
+    out = []
+    for fmt in (True, False):
+        cols = [dict(c) for c in D1_COLUMNS]
+        if not fmt:
+            for c in cols:
+                if c['key'] != 'amt':
+                    c['format'] = ''  # an empty format string (the harness gives a numeric column '#,0' when the key is absent)
+        ctx, page, errors = rig.page({'columns': cols, 'rows': rows}, {})
+        cells = page.evaluate("() => [...document.querySelectorAll('tbody tr')].map(tr => [...tr.querySelectorAll('td')].map(td => td.textContent.trim()))")
+        tips = hover_all(page)
+        ctx.close()
+        check(not errors and len(cells) == 2, f'errors {errors}, {len(cells)} rows')
+        flat = [c for r in cells for c in r]
+        periods = sorted(t['Period'] for t in tips)
+        if fmt:
+            want = ['1,234.50', '20,000.00', '12,000', '7']
+            miss = [w for w in want if w not in flat]
+            check(not miss and periods == ['1.0 – 3.0', '1.0 – 3.0'], f'formatted: missing {miss} in {cells}; periods {periods}')
+        else:
+            want = ['1234.5', '20000', '12000', '7']
+            miss = [w for w in want if w not in flat]
+            check(not miss and periods == ['1 – 3', '1 – 3'], f'unformatted: missing {miss} in {cells}; periods {periods}')
+        out.append(f"{'formatted' if fmt else 'unformatted'}: rows {[r[0] for r in cells]}, Qty {[r[-2] for r in cells] if cells else []}, Period {periods[0]}")
+    return '; '.join(out)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bundle', default=str(render.OUT_ROOT / 'bundle' / 'visual.js'))

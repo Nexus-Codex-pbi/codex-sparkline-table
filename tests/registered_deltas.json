@@ -4,6 +4,7 @@
   {
    "name": "D1-only-the-table-body-scrolls",
    "kind": "dom",
+   "introduced": "e765c0e",
    "transform": "grid-split",
    "scope": "every-table-render",
    "customer": "The table no longer scrolls as a whole. The title and the column headers stay in place; only the rows scroll, inside the card's padding and border, and the headers follow a sideways scroll. In a card too small for the headers plus one whole row, the title is hidden first, then the headers, and nothing is drawn rather than a part row.",
@@ -12,6 +13,7 @@
   {
    "name": "D2-resize-handle-tooltip-removed",
    "kind": "dom",
+   "introduced": "e765c0e",
    "transform": "handle-title",
    "scope": "every-table-render",
    "customer": "The column resize handles no longer show a browser tooltip (it drew outside the card). Their accessible names are unchanged.",
@@ -20,6 +22,7 @@
   {
    "name": "D3-title-tooltip-when-cut",
    "kind": "dom",
+   "introduced": "e765c0e",
    "transform": "title-tooltip",
    "scope": "listed",
    "cases": [],
@@ -29,6 +32,7 @@
   {
    "name": "D4-no-rows-message",
    "kind": "dom",
+   "introduced": "e765c0e",
    "transform": "no-rows-message",
    "scope": "listed",
    "cases": [
@@ -48,6 +52,7 @@
   {
    "name": "D5-missing-fields-message",
    "kind": "dom",
+   "introduced": "e765c0e",
    "transform": "missing-fields-message",
    "scope": "listed",
    "text": {
@@ -70,6 +75,7 @@
   {
    "name": "F4-min-max-ticks-readable",
    "kind": "dom",
+   "introduced": "249b609",
    "transform": "whisker-mark",
    "pngFollowsDom": true,
    "scope": "every-table-render",
@@ -79,6 +85,113 @@
    },
    "customer": "The small minimum and maximum ticks on each sparkline are drawn a little darker on light cards and a little lighter on dark cards, so they stand out at 3:1 against the row behind them (they were 2.7:1 on white and 2.9:1 on the dark card).",
    "reason": "Fix round 1, fix 4 (R3: a default mark reaches 3:1 on its real surface). The ticks are drawn at opacity 0.6 in the theme's muted ink: #5b5b74 at 0.6 on #ffffff is 2.67:1, #8f8ab8 at 0.6 on #0d0d24 is 2.85:1, so the brief's prediction (no change on an opaque white card with no row fill) is falsified by these ticks. readableMark moves the ink to the nearest that reaches 3.1:1 at 0.6 on the row surface. High contrast is unchanged. The transform restores the muted ink on every tick (svg.sparkline-svg > line[opacity=0.6]) whose stroke is not already one of the two muted inks."
+  },
+  {
+   "name": "F4-default-band-line-on-a-light-row-in-forced-dark",
+   "kind": "dom-lines",
+   "introduced": "249b609",
+   "ownerReview": "Coordinator sign-off 2026-11-21 (fix round 2, item A); goes to the owner for review with the visual.",
+   "scope": "listed",
+   "cases": [],
+   "keys": [
+    "^fxbg:table/explicit-settings/forced-(dark|neon)/"
+   ],
+   "swaps": [
+    {
+     "line": "^<path d=\"[^\"]*\" fill=\"none\" stroke=\"rgba\\(83,153,26,1\\)\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"[\\d.]+\"( style=\"filter: drop-shadow\\(color-mix\\(in srgb, rgb\\(83, 153, 26\\) 60%, transparent\\) 0px 0px 2px\\);\")?>$",
+     "from": "rgba(83,153,26,1)",
+     "to": "rgba(138,255,43,1)"
+    },
+    {
+     "line": "^<path d=\"[^\"]*\" fill=\"none\" stroke=\"rgba\\(83,153,26,1\\)\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"[\\d.]+\"( style=\"filter: drop-shadow\\(color-mix\\(in srgb, rgb\\(83, 153, 26\\) 60%, transparent\\) 0px 0px 2px\\);\")?>$",
+     "from": "rgb(83, 153, 26)",
+     "to": "rgb(138, 255, 43)"
+    },
+    {
+     "line": "^<svg class=\"sparkline-svg\" height=\"\\d+\" preserveAspectRatio=\"none\" style=\"filter: drop-shadow\\(color-mix\\(in srgb, rgb\\(83, 153, 26\\) 55%, transparent\\) 0px 0px 4px\\) drop-shadow\\(color-mix\\(in srgb, rgb\\(83, 153, 26\\) 25%, transparent\\) 0px 0px 12px\\);\" viewBox=\"[^\"]*\" width=\"100%\">$",
+     "from": "rgb(83, 153, 26)",
+     "to": "rgb(138, 255, 43)"
+    },
+    {
+     "line": "^<line opacity=\"0.6\" stroke=\"#5b5b74\" stroke-width=\"1\" x1=\"[\\d.]+\" x2=\"[\\d.]+\" y1=\"[\\d.]+\" y2=\"[\\d.]+\">$",
+     "from": "#5b5b74",
+     "to": "#8f8ab8"
+    }
+   ],
+   "lines": [],
+   "customer": "In Dark and Neon modes, when a light Row colour you set is kept, the sparkline line and its small minimum and maximum ticks are drawn darker on those rows so they stand out at 3:1 against the light row (the bright Neon green line was 1.3:1 on a near-white row). A line colour you set yourself is never changed.",
+   "reason": "Fix round 1, fix 4 (R3: a default mark reaches 3:1 on the surface actually behind it), seen by fxbg K03 against fa75f30 on the explicit-settings fixture (Row colour #f1f3ff) under forced Dark and Neon: the default band line rgba(138,255,43) becomes rgba(83,153,26) (readableMark against the row), the Neon row flare follows it, and the ticks are darkened on the light row where fa75f30 drew the dark theme's muted #8f8ab8. The F4 whisker transform restores a darkened tick to the LIGHT muted ink (it reads the tick, not the card theme), so the swap maps that #5b5b74 back to #8f8ab8 only on tick lines of these cases. Each swap is an exact substitution on lines of one shape; after the swaps the case must equal fa75f30 line for line. An author-set Sparkline Color is never adjusted: tests/fix_r1_tests.py F4c.",
+   "condition": "Table, a forced Dark or Neon mode, Keep report colours off, a Row (or Alternate Row) colour set light enough that the chrome guard keeps it, and the sparkline colour left at its default (band). Of the suite fixtures only explicit-settings (Row colour #f1f3ff) under fxbg K03 forced Dark / Neon meets it; no legacy-view case (control.sh, legacy_parity.py) does, because those render the Automatic theme.",
+   "releaseNote": "Dark and Neon modes: on a light row colour you set, the default sparkline line and its min / max ticks are darkened so they stay visible."
+  },
+  {
+   "name": "F4-default-marks-on-an-explicit-row-fill",
+   "kind": "dom-lines",
+   "introduced": "249b609",
+   "ownerReview": "NOT in the coordinator sign-off of fix round 2: found by shared2 S01 / S04 / S05 once they compare through the legacy view (fix round 2, item A). Same mechanism as F4-default-band-line-on-a-light-row-in-forced-dark, any theme mode; goes to the owner for review with the visual.",
+   "scope": "listed",
+   "cases": [],
+   "keys": [
+    "^shared2:table fx rows "
+   ],
+   "masks": [
+    {
+     "line": "^<(path d=\"|circle cx=\"|line opacity=\"0\\.6\" stroke=\")",
+     "pattern": "(fill|stroke)=\"(#[0-9a-f]{6}|rgba?\\([^)]*\\))\"",
+     "with": "\\1=\"MARK\""
+    },
+    {
+     "line": "^<path d=\"",
+     "pattern": "color-mix\\(in srgb, rgba?\\([^)]*\\)",
+     "with": "color-mix(in srgb, MARK"
+    },
+    {
+     "line": "^<svg class=\"sparkline-svg\" ",
+     "pattern": "color-mix\\(in srgb, rgba?\\([^)]*\\)",
+     "with": "color-mix(in srgb, MARK"
+    }
+   ],
+   "lines": [],
+   "customer": "When a row has a fill colour you set (Row colour, Alternate Row colour, or a conditional-formatting rule), the default sparkline line, its area, its end dot and its small minimum and maximum ticks are drawn darker or lighter where needed so they stand out at 3:1 against that row (a green line on a green row was invisible, 1.0:1). A sparkline, dot or tick colour you set yourself is never changed.",
+   "reason": "Fix round 1, fix 4 (R3; review Medium 4: three rows filled #1f8a3b by fx with rising readings, line and dot 1.00:1). renderSparkline passes the row surface (markSurface) and readableMark moves a DEFAULT band line / area / dot / tick to the nearest colour at 3:1 on it. shared2 renders rows filled #e0405a / #2d8cf0 / #ffd400 (and the S04 / S05 variants) against d725a56; through the legacy view the only differing lines are the paint of those marks: the masks replace fill / stroke / color-mix colours on sparkline path, circle and tick lines, and the colour of the Neon row flare on the sparkline svg, on both sides, so the d attributes, positions and every other line must still equal d725a56. Main honours a static Row colour, so a certified report with a static Row colour close to the band colour reaches it; no legacy fixture does (explicit-settings #f1f3ff in Automatic keeps every default mark above 3:1: control.sh identical).",
+   "condition": "Table, a Row or Alternate Row colour (static or by fx) kept on the row, and the sparkline / dot colour left at default, where the default mark is under 3:1 against that row (high contrast unchanged).",
+   "releaseNote": "Sparkline lines, dots and min / max ticks stay visible on rows with a fill colour you set: the default colours are darkened or lightened just enough to read."
+  },
+  {
+   "name": "F4-cycle-default-marks-read-on-their-stripe",
+   "kind": "dom-lines",
+   "introduced": "249b609",
+   "ownerReview": "NOT in the coordinator sign-off of fix round 2: found by shared2 S02 / S04 / S05 once they compare through the legacy view (item A). Cycle plot is new in this release (not in the certified build), so this is not a certified-output change; listed so the comparison names it.",
+   "scope": "listed",
+   "cases": [],
+   "keys": [
+    "^shared2:cycle "
+   ],
+   "masks": [
+    {
+     "line": "^<(line|path|circle|rect) class=\"st-cycle-(bar|mean|line|latest|baseline|zero|isolated|suppressed)[ \"]",
+     "pattern": "(fill|stroke)=\"(#[0-9a-f]{6}|rgba?\\([^)]*\\))\"",
+     "with": "\\1=\"MARK\""
+    },
+    {
+     "line": "class=\"st-cycle-(row-[a-z-]*|num[a-z -]*|panel-label|panel-figure)\"",
+     "pattern": "(?<![-\\w])color: rgb\\(\\d+, \\d+, \\d+\\)",
+     "with": "color: INK"
+    },
+    {
+     "line": "^<rect class=\"st-cycle-bar\" ",
+     "pattern": "fill-opacity=\"[\\d.]+\"",
+     "with": "fill-opacity=\"OPACITY\""
+    }
+   ],
+   "lines": [
+    "^<g( style=\"color: rgb\\(\\d+, \\d+, \\d+\\);\")?>$",
+    "^<svg class=\"st-cycle-svg\" height=\"[\\d.]+\"( style=\"color: rgb\\(\\d+, \\d+, \\d+\\);\")? width=\"[\\d.]+\">$"
+   ],
+   "customer": "Cycle plot: the grey comparison bars of Share of Period are drawn at 3:1 against the stripe behind them, and the keyboard focus ring on a point takes the ink that reads on its own panel stripe. Row labels and figures of Table rows take the text ink that reads on their own stripe.",
+   "reason": "Fix round 1, fix 4 (R3) for the Cycle plot. (1) The muted comparison bars (fill-opacity 0.45) take readableMark against their stripe (d725a56 drew the muted ink, #5b5b74 / #8f8ab8, at 2.x:1); every default Cycle mark (bars, mean line, series line, latest / isolated points, baseline, zero line) takes readableMark against its own stripe; a mask replaces the fill / stroke colour of those st-cycle-* marks on both sides, so geometry, order and every other attribute must equal d725a56 (their contrast is gated by fix_r1 F4a/F4b and shared2 S02, not here). (2) The point focus stroke is currentColor: each Weekday panel group (and Table-rows spark svg) carries the stripe's own text ink as style=\"color\" where that ink differs from the inherited one (src/cycleRenderers.ts, 249b609). Fix round 2 removed the no-op case (the same ink set again: 204 of 252 probe renders carried it; computed colours identical in 252 of 252); where it remains the ink differs, so the line pattern allows exactly `<g>` against `<g style=\"color: rgb(r, g, b);\">`. (3) Table rows: each row label and figure takes paletteOn(stripe).text (249b609); a mask replaces their style colour on both sides (text contrast gated by shared2 S02 and fix_r1 F4b). The muted bars on a stripe where 0.45 opacity cannot reach 3:1 are drawn at full opacity (fill-opacity 1); a mask replaces their fill-opacity on both sides.",
+   "condition": "Cycle plot: Share of Period with default bar colour (every mode but high contrast); any style whose stripe ink differs from the card ink (e.g. a saved #3a7bd5 Background in shared2 S04).",
+   "releaseNote": "(new Cycle plot: no release-note line against the certified build)"
   },
   {
    "name": "P1-header-colours-no-fx",
@@ -296,6 +409,7 @@
   {
    "name": "F1-extreme-fixture-exact-totals",
    "kind": "dom-lines",
+   "introduced": "d62a170",
    "scope": "listed",
    "cases": [
     "extreme__light__narrow",
@@ -307,6 +421,9 @@
     "extreme__dark__tile",
     "extreme__dark__page",
     "extreme__hc__wide"
+   ],
+   "keys": [
+    "^fxbg:table/extreme/"
    ],
    "lines": [
     "^<table .*min-width: \\d+px;\">$",
@@ -322,7 +439,7 @@
    ],
    "customer": "On the extreme legacy sample (readings near the largest number a report can hold, mixed with tiny ones), each row's total and change are now worked out exactly: a total that plain addition overflowed to '∞' prints its true value ('$0' where the huge readings cancel), and a change that showed '—' because the prior mean overflowed now shows its real percentage, with the row's rising or falling colour on the value, line and dot.",
    "reason": "Fix round 1, fix 1 (review High 1, reproduces on main). The same exact-arithmetic change as F1-exact-totals-and-changes, seen on the one legacy fixture whose data reaches it. It is a different calculation, not a different structure, so no DOM transform can undo it: the group lists the line classes allowed to differ (table min-width from the pill width, the total text, the Δ cell, the band-tinted line, dot and value colour, the spark viewBox and the x of its min / max marker lines, which follow the Trend column width) and every other line must match main.",
-   "condition": "A row whose total or prior mean overflows or cancels under plain addition. Of the legacy fixtures only 'extreme' does (in all 9 rendered cases); every other legacy case stays line-for-line identical (tests/control.sh, tests/legacy_parity.py)."
+   "condition": "A row whose total or prior mean overflows or cancels under plain addition. Of the legacy fixtures only 'extreme' does (in all 9 rendered cases); every other legacy case stays line-for-line identical (tests/control.sh, tests/legacy_parity.py). Fix round 2: the same rule applies wherever another suite renders the extreme fixture against an older build (tests/legacy_view.py keys: fxbg K03 forced Dark / Light / Neon)."
   },
   {
    "name": "F2-any-css-colour-paints-as-its-hex",
@@ -370,11 +487,38 @@
    "reason": "Fix round 1, fix 7 (review Medium 8). Row snapping is mandatory and lands on the row's first pixel below the shared header border; the body height is the exact bottom of the last whole row plus the table's 0.5 px collapsed-border overhang (it was floored, cutting half-pixel rows, and the furthest scroll stopped 1 px past a row top). A spacer after the table is added only when rows of uneven height leave the furthest scroll off a row top. c98f87e: 'first row cut 31.0 px, last 1.0 px' after one wheel step. No legacy fixture scrolls (control absent: 0 unexplained)."
   },
   {
+   "name": "F7-body-height-not-floored",
+   "kind": "dom-lines",
+   "introduced": "60af882",
+   "ownerReview": "NOT in the coordinator sign-off of fix round 2: found by shared2 S06 at 240 x 160 once it compares through the legacy view (item A). Registered behaviour F7 (whole rows at every resting position); this names its DOM line.",
+   "scope": "listed",
+   "cases": [],
+   "keys": [
+    "^shared2:table "
+   ],
+   "lines": [
+    "^<div class=\"st-table-body\" style=\"height: [\\d.]+px; flex: 0 0 auto;\">$"
+   ],
+   "customer": "(F7) A scrolling table body is sized to whole rows at every resting position; its height can now be a fraction of a pixel instead of being rounded down.",
+   "reason": "Fix round 1, fix 7 (60af882): bodyWrap height = round((whole + overhang) * 64) / 64 + bar instead of floor(whole) + bar, so a body whose rows are fractional keeps the last row whole. Only the body box height line may differ; every row, cell and spark must equal d725a56.",
+   "condition": "Table whose body scrolls vertically and whose row pitch is fractional (shared2 S06 Table at 240 x 160).",
+   "releaseNote": "(covered by F7)"
+  },
+  {
    "name": "F9-one-divisor",
    "kind": "behaviour",
    "gate": "tests/fix_r1_tests.py F9 (28 renders)",
    "customer": "A number format that scales by itself (for example #,0, or 0,,.0) is divided once: with Display Units Auto or None the format's own scaling applies; an explicit Thousands, Millions or Billions replaces it. 4,500,000 with #,0, prints 4,500 (Auto) and 4,500K (Thousands), not 5K or 0M.",
    "reason": "Fix round 1, fix 9 (R4). c98f87e applied both divisors ('#,0,' / Thousands '5K', Millions '0M'). main ignores scaling commas (B7), so it never double-scaled; the change from main is B7's, not new. Percent formats are untouched."
+  },
+  {
+   "name": "D-number-columns-print-in-their-format",
+   "kind": "behaviour",
+   "gate": "tests/fix_r1_tests.py D1",
+   "customer": "A number used as the Row Category, the Sparkline Category or a Text column now prints in its column's format string, as Power BI prints it: 1234.5 on a #,0.00 column reads 1,234.50 (it read 1234.5). A number on a column with no format string prints as before, and sorting by the row label is unchanged.",
+   "reason": "Fix round 2, item D (number-printing sites). main 65abcf8 and every build since printed these with String(raw), ignoring the column format. The cells, the tooltip row label and Period, and the Cycle row and panel labels now go through formatModelNumber when the column carries a format. No legacy fixture has a numeric non-measure column, so no legacy render changes.",
+   "releaseNote": "Numbers used as row or period labels follow their column's number format.",
+   "ownerReview": "Found and fixed in fix round 2 (not in the coordinator sign-off); goes to the owner for review."
   }
  ]
 }

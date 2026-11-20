@@ -47,6 +47,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 sys.path.insert(0, str(HERE))
 import render  # noqa: E402
+import legacy_view  # noqa: E402
 from cycle_fixtures import cycle_objects, fixtures as cycle_fixtures  # noqa: E402
 from desktop3_tests import SB17, FIX, COLUMNS, fx_rows  # noqa: E402
 
@@ -136,6 +137,11 @@ class Rig:
 
     def dom(self, tag, *a, **k):
         return self.mount(tag, *a, **k).evaluate('stSerialize()')
+
+    def view(self, *a, **k):
+        """Fix round 2: the head's DOM through the legacy view for PRE_SHA (tests/legacy_view.py): the registered
+        DOM deltas made after PRE_SHA are undone, nothing else."""
+        return legacy_view.view(self.mount('head', *a, **k), PRE_SHA)[0]
 
     def close(self):
         for ctx, _, _ in self.pages.values():
@@ -229,12 +235,14 @@ def rule1_fires(rig, shapes, worst):
             for t in (0, 40, 99):
                 head_page = rig.mount('head', fixture, merge(base, painted(t)), page_cfg=page)
                 head = head_page.evaluate('stSerialize()')
+                head_view = legacy_view.view(head_page, PRE_SHA)[0]
                 measured = head_page.evaluate(CONTRAST_JS, [page['pageBackground']])
                 want = rig.dom('pre', fixture, merge(base, painted(t, '#0d0d24')), page_cfg=page)
                 old = rig.dom('pre', fixture, merge(base, painted(t)), page_cfg=page)
                 n += 1
                 where = f'{label} page {pname} T{t}'
-                check(head == want, f'{where}: not the pre-round render of a saved #0d0d24 card: {first_diff(want, head)}')
+                verdict, _, detail = legacy_view.explain(want, head_view, f'shared2:{where}', PRE_SHA)
+                check(verdict != 'unexplained', f'{where}: not the pre-round render of a saved #0d0d24 card (legacy view): {detail}')
                 check(head != old, f'{where}: identical to the pre-round render (rule 1 did not fire)')
                 rgb, a = rgba_of(measured['card'])
                 check(rgb == DARK_CARD and abs(a - (100 - t) / 100) < 0.011, f'{where}: card {measured["card"]}')
@@ -278,9 +286,10 @@ def s03(rig, ctx):
 
 
 def same_as_pre(rig, fixture, objects, where, **k):
-    head = rig.dom('head', fixture, objects, **k)
+    head = rig.view(fixture, objects, **k)
     pre = rig.dom('pre', fixture, objects, **k)
-    check(head == pre, f'{where}: differs from the pre-round head: {first_diff(pre, head)}')
+    verdict, _, detail = legacy_view.explain(pre, head, f'shared2:{where}', PRE_SHA)
+    check(verdict != 'unexplained', f'{where}: differs from the pre-round head (legacy view): {detail}')
 
 
 @case('S04', 'rule 1 does not fire where a Background colour is saved: #ffffff, or a #3a7bd5 conditional-formatting result (same metadata field)')
@@ -358,7 +367,7 @@ def s06(rig, ctx):
                     objects = merge(base, bobj, sobj)
                     where = f'{label} {style} border {border} {w}x{h}'
                     hp = rig.mount('head', fixture, objects, w=w, h=h)
-                    head, head_dom = hp.evaluate(ACCENT_JS), hp.evaluate('stSerialize()')
+                    head, head_dom = hp.evaluate(ACCENT_JS), legacy_view.view(hp, PRE_SHA)[0]
                     pp = rig.mount('pre', fixture, objects, w=w, h=h)
                     pre, pre_dom = pp.evaluate(ACCENT_JS), pp.evaluate('stSerialize()')
                     n += 1
@@ -379,7 +388,8 @@ def s06(rig, ctx):
                             shrunk += 1
                     check(set(head['scrolls']) <= set(pre['scrolls']), f'{where}: scroller added {set(head["scrolls"]) - set(pre["scrolls"])}')
                     if min(head['cw'], head['ch']) >= 156:
-                        check(head_dom == pre_dom, f'{where}: DOM differs at 156 px and up: {first_diff(pre_dom, head_dom)}')
+                        verdict, _, detail = legacy_view.explain(pre_dom, head_dom, f'shared2:{where}', PRE_SHA)
+                        check(verdict != 'unexplained', f'{where}: DOM differs at 156 px and up (legacy view): {detail}')
     check(shrunk > 0, 'no accent ever shrank: the ladder never reached the rule')
     return f'{n} renders (3 shapes x border 0/8 x 3 styles x {len(LADDER)} sizes); {shrunk} shrunk corners all on the formula, none larger, none outside, no scroller added; 156 px and up DOM-identical; Accent Bar style identical'
 

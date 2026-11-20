@@ -57,6 +57,9 @@ SIZES = [(120, 80), (150, 100), (200, 150), (240, 160), (280, 180), (300, 200), 
 STYLES = ('weekdayPanels', 'shareOfMonthBars', 'tableRows')
 PADS = (0, 16, 32)
 
+SB17_RULE = '::-webkit-scrollbar{width:17px;height:17px}'
+# the lone-label Table body that scrolls by wheel / keys / touch but draws no bar (scrollbar-width: none)
+HIDDEN_BAR = """() => { const b = document.querySelector('.st-table-body'); return !!b && getComputedStyle(b).scrollbarWidth === 'none' && b.scrollHeight > b.clientHeight + 0.5; }"""
 MEASURE = """() => { const out = { ancestors: [], bars: [] };
   let e = document.getElementById('host');
   while (e) { const sw = e.scrollWidth, sh = e.scrollHeight, cw = e.clientWidth, ch = e.clientHeight;
@@ -345,10 +348,19 @@ def main():
     ap.add_argument('--plant', action='store_true')
     ap.add_argument('--quick', action='store_true')
     ap.add_argument('--json', default=None)
+    ap.add_argument('--sb17', action='store_true', help='fix round 2 item C: the harness injects ::-webkit-scrollbar{width:17px;height:17px} into every page (Desktop classic bars); the visual is unchanged')
     ap.add_argument('--states-only', action='store_true', help='only the non-chart states (a diagnostic run, never the gate verdict)')
     ap.add_argument('--table-only', action='store_true', help='skip the Cycle renders (a diagnostic run, never the gate verdict)')
     args = ap.parse_args()
     bundle = Path(args.bundle)
+    if args.sb17:
+        plain = render.make_page
+
+        def make_page_17(*a, **k):
+            ctx, page, errors = plain(*a, **k)
+            page.add_style_tag(content=SB17_RULE)
+            return ctx, page, errors
+        render.make_page = make_page_17
     t0 = time.time()
     rows, failures, table = [], [], []
     with sync_playwright() as runner:
@@ -357,7 +369,7 @@ def main():
                                          ignore_default_args=['--hide-scrollbars'])
         probe_ctx = browser.new_context(viewport={'width': 200, 'height': 100})
         pp = probe_ctx.new_page()
-        pp.set_content('<!doctype html><div id=d style="width:100px;height:50px;overflow:scroll"></div>')
+        pp.set_content('<!doctype html><div id=d style="width:100px;height:50px;overflow:scroll"></div>' + (f'<style>{SB17_RULE}</style>' if args.sb17 else ''))
         bar = pp.evaluate("() => { const d = document.getElementById('d'); return d.offsetWidth - d.clientWidth; }")
         probe_ctx.close()
         print(f'scrollbar width in this Chrome: {bar}px (0 would mean scrollbars are hidden and the gate is blind)')
@@ -369,6 +381,7 @@ def main():
                 continue
             ctx, page, errors = mount(browser, bundle, doc, vp, fixture, objects(kind, style, pad, title, border))
             m = page.evaluate(MEASURE)
+            hidden_bar = page.evaluate(HIDDEN_BAR) if kind == 'table' else False
             ctx.close()
             bad = bool(m['ancestors'] or m['bars'] or errors)
             row = {'doc': doc, 'vp': vp, 'pad': pad, 'title': title, 'kind': kind, 'style': style, 'fixture': fname, 'border': border,
@@ -377,6 +390,7 @@ def main():
             rows.append(row)
             if kind == 'table':
                 row['table'] = m.get('table')
+                row['hiddenBar'] = hidden_bar
                 row['problems'] = table_problems(m) + ([f'errors {errors[:1]}'] if errors else [])
                 table.append(row)
             elif bad:
@@ -401,6 +415,10 @@ def main():
     tbad = [r for r in table if r['problems']]
     roots = [r for r in table if root_scrollers(r)]
     print(f'TABLE renders (asserted, T0-T9): {len(table)}; clean {len(table) - len(tbad)}; failing {len(tbad)}')
+    hid = [r for r in table if r.get('hiddenBar')]
+    big = max(hid, key=lambda r: r['vp'][0] * r['vp'][1]) if hid else None
+    print(f'HIDDEN-BAR sweep sizes (body scrolls, no bar drawn){" with 17 px bars" if args.sb17 else ""}: {len(hid)} of {len(table)}; largest card '
+          + (f"{big['vp'][0]}x{big['vp'][1]} pad {big['pad']} title {big['title']} {big['fixture']}" if big else 'none'))
     print(f'TABLE root scrollers (a scroller other than .st-table-body): {len(roots)} renders; named: '
           f'{sorted({x for r in roots for x in root_scrollers(r)})}')
     print(f"  TABLE with a vertical bar {sum(1 for r in table if r['table'] and r['table'].get('sh', 0) > r['table'].get('ch', 0))}; with a horizontal bar {sum(1 for r in table if r['table'] and r['table'].get('hbar', 0) > 0)}")

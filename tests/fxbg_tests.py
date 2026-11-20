@@ -33,6 +33,7 @@ Prints "FXBG CASES: n/m passed"; exit 0 only when every selected case passes.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render  # noqa: E402
+import legacy_view  # noqa: E402
 from cycle_fixtures import cycle_objects, fixtures as cycle_fixtures  # noqa: E402
 from padding_tests import Rig, Fail, check, merge, OVERLAP_SIZES, STYLES, STRIPS_JS  # noqa: E402
 
@@ -201,7 +203,8 @@ DEFAULTS = {'codexTheme': {'keepReportColours': False}, 'background': {'show': T
 
 def snap(rig, fixture, objects, theme, vp, bundle, legacy=False):
     rig.mount(fixture, objects, theme, vp, bundle=bundle)
-    dom = rig.ev('t => stLegacyView(t).dom', render.dom_transforms()) if legacy else rig.ev('stSerialize()')
+    # fix round 2: the legacy view (tests/legacy_view.py) for the reference START_SHA, with any test-only plant
+    dom = legacy_view.view(rig.page, START_SHA)[0] if legacy else rig.ev('stSerialize()')
     out = (dom, rig.page.screenshot(), rig.ev(RECEIPTS_JS))
     rig.close()
     return out
@@ -289,6 +292,10 @@ def k03(rig):
     pre = start_bundle()
     matrix = control_matrix()
     differ = {'absent': [], 'defaults': []}
+    explained = {}
+    only = os.environ.get('ST_K03_ONLY')  # tests only: a label regex, for the planted-change runs
+    if only:
+        matrix = [m for m in matrix if re.search(only, m[0])]
     for label, fx, objects, theme, vp in matrix:
         table = label.startswith('table/')
         a = snap(rig, fx, objects, theme, vp, pre if table else rig.bundle)
@@ -299,13 +306,22 @@ def k03(rig):
             # receipts with START_SHA; its PNG with this build's own absent render (the Table's pixel deltas against
             # the certified build are bounded by tests/legacy_compare.py under control.sh and legacy_parity.py)
             ref = (a[0], own[1], a[2]) if table else a
+            # fix round 2: a Table DOM that differs only by a registered 'dom-lines' group (tests/legacy_view.py;
+            # exact totals on the extreme fixture, F4's darkened default band line on a kept light row) is the
+            # same; any other differing line still fails, and the first one is printed
+            verdict, group, detail = legacy_view.explain(ref[0], b[0], f'fxbg:{label}', START_SHA) if table else ('', None, '')
+            if group:
+                explained[group] = explained.get(group, 0) + 1
+                ref = (b[0], ref[1], ref[2])
             if ref != b:
-                differ[variant].append(label + ''.join(f' {k}' for k, x, y in zip(('dom', 'png', 'receipts'), ref, b) if x != y))
+                differ[variant].append(label + ''.join(f' {k}' for k, x, y in zip(('dom', 'png', 'receipts'), ref, b) if x != y)
+                                       + (f' :: {detail}' if verdict == 'unexplained' else ''))
     n = len(matrix)
     check(not differ['absent'] and not differ['defaults'],
           f"absent {n - len(differ['absent'])}/{n}, defaults {n - len(differ['defaults'])}/{n}: {(differ['absent'] + differ['defaults'])[:6]}")
     nt = sum(1 for m in matrix if m[0].startswith('table/'))
-    return f'absent {n}/{n} and defaults {n}/{n} identical (Table {nt} vs {START_SHA} through the legacy view, PNG vs this build absent; Cycle {n - nt} vs this build absent; DOM + PNG + receipts)'
+    return (f'absent {n}/{n} and defaults {n}/{n} identical (Table {nt} vs {START_SHA} through the legacy view, PNG vs this build absent; '
+            f'Cycle {n - nt} vs this build absent; DOM + PNG + receipts); explained by dom-lines groups {explained}')
 
 
 # ─── pane and capabilities ────────────────────────────────────────
@@ -487,7 +503,19 @@ FINGERPRINT_JS = """(withInk) => {
 }"""
 
 
-@case('G02', 'off keeps border, corner brackets, glow, edge-to-edge root and right-click / click on empty space; all else identical to on')
+# fix round 2 (item A, coordinator sign-off 2026-11-21; the owner reviews it with the visual): fix 4 (R3) judges a
+# DEFAULT mark against the surface the reader sees, so with the fill off the default marks follow the page, as the
+# default inks always did. G02 now asserts: in Automatic, off is identical to on except the fill, the ink and the
+# default mark paints (fill / stroke of SVG marks: Table sparkline line, dot, min / max ticks; Cycle lines, dots,
+# bars, rules); an AUTHOR-set Sparkline Color and Text Color are painted identically on and off; and with the fill
+# off every default mark is at least 3:1 against the page behind it on #ffffff, #000000, #808080 and #ff0000.
+G02_PAGES = ('#ffffff', '#000000', '#808080', '#ff0000')
+G02_AUTHOR = {'sparklineSettings': {'sparklineColor': {'solid': {'color': '#c0392b'}}},
+              'tableSettings': {'textColor': {'solid': {'color': '#2a6f97'}}}}
+G02_AUTHOR_RGB = ('rgb(192, 57, 43)', 'rgb(42, 111, 151)')
+
+
+@case('G02', 'off keeps border, corner brackets, glow, edge-to-edge root and right-click / click on empty space; all else identical to on except the fill and the default inks and marks (F4); author-set inks identical; default marks >= 3:1 on four bare pages')
 def g02(rig):
     bad, n, menus = [], 0, 0
     chrome = {'visualBorder': {'show': True, 'width': 2}, 'cardSignature': {'show': True}}
@@ -523,6 +551,10 @@ def g02(rig):
                         diff = [k for k in diff if k != 'backgroundColor']
                     if a['el'].startswith('line.st-cycle-'):
                         diff = [k for k in diff if k != 'stroke']
+                    # fix round 2: a default SVG mark's paint follows the surface behind it (F4, R3); the author-set
+                    # case below holds author colours identical and the page sweep holds every default mark at 3:1
+                    if a['el'][:1].islower() and a['el'].split('.')[0] in ('path', 'circle', 'rect', 'line'):
+                        diff = [k for k in diff if k not in ('fill', 'stroke')]
                 if diff:
                     bad.append(f'{shape}/{mname} {a["el"][:40]}: {[(k, a[k], b[k]) for k in diff][:3]}')
                     break
@@ -549,8 +581,51 @@ def g02(rig):
                     bad.append(f'{shape}/{mname} {side}: {s_}')
             if r['out']['root']['menus'] != 1 or r['out']['emptySpaceClick'] != {'clears': 1, 'selects': 0}:
                 bad.append(f'{shape}/{mname}: root {r["out"]["root"]} empty click {r["out"]["emptySpaceClick"]}')
+    # author-set inks: Sparkline Color and Text Color set; every element painted in one of them on is painted the
+    # same off (and the colours really are painted)
+    authored = 0
+    for shape, fx, base in [('table', t, {})] + [(st, cy, cycle_objects(st)) for st in STYLES]:
+        objects = merge(base, chrome, G02_AUTHOR)
+        on = rig.mount(fx, objects, vp='narrow').ev(FINGERPRINT_JS, True)
+        off = rig.mount(fx, merge(objects, OFF), vp='narrow').ev(FINGERPRINT_JS, True)
+        n += 2
+        if len(on) != len(off):
+            bad.append(f'author {shape}: {len(on)} elements on, {len(off)} off')
+            continue
+        hits = 0
+        for a, b in zip(on, off):
+            props = [k for k in ('fill', 'stroke', 'color', 'backgroundColor') if a[k] in G02_AUTHOR_RGB]
+            if a['el'].startswith('DIV.sparkline-table-container'):
+                props = [k for k in props if k != 'backgroundColor']
+            # an inherited text colour counts where the element draws it (text or a currentColor mark), so compare
+            # every element that carries an author colour on any paint property
+            hits += bool(props)
+            moved = [(k, a[k], b[k]) for k in props if a[k] != b[k]]
+            if moved:
+                bad.append(f'author {shape} {a["el"][:40]}: {moved[:3]}')
+                break
+        if not hits:
+            bad.append(f'author {shape}: no element painted in an author colour (the case cannot see a change)')
+        authored += hits
+    # default marks against the bare page: fill off, every mode, four pages
+    from fix_r1_tests import SURFACE_JS
+    low, swept = (99, ''), 0
+    for shape, fx, base in [('table', t, {'sparklineSettings': {'showDot': True}})] + [(st, cy, cycle_objects(st)) for st in STYLES]:
+        for mname, codex in (('auto', {}), ('dark', MODES['dark']), ('light', MODES['light']), ('neon', MODES['neon'])):
+            for pg in G02_PAGES:
+                rig.mount(fx, merge(base, OFF, {'codexTheme': codex} if codex else {}), vp='narrow', pageBackground=pg)
+                got = rig.ev(SURFACE_JS, {'text': 0, 'mark': 99})
+                swept += 1
+                for m in got['mark']:
+                    if m[2] < low[0]:
+                        low = (m[2], f'{shape}/{mname}/{pg} {m[0]} {m[1]}')
+                    if m[2] < 3.0:
+                        bad.append(f'page {pg} {shape}/{mname}: {m[0]} {m[1]} {m[2]}:1 under 3:1')
+    check(low[0] < 99, 'no default mark measured on the bare pages')
     check(not bad, f'{len(bad)} problems: {bad[:5]}')
-    return f'{n} renders (4 shapes x 4 modes, on/off): Automatic identical but the fill and ink; border, brackets, neon glow present in every mode; {menus} edge right-clicks reached showContextMenu, root + empty-space click as today'
+    return (f'{n} renders (4 shapes x 4 modes, on/off; author case 4 shapes): Automatic identical but the fill, the ink and the default mark paints; '
+            f'{authored} author-painted elements identical on and off; border, brackets, neon glow present in every mode; {menus} edge right-clicks reached '
+            f'showContextMenu, root + empty-space click as today; {swept} bare-page renders, lowest default mark {low}')
 
 
 def contrast(a, b):

@@ -475,7 +475,8 @@ export function renderWeekdayPanels(body: HTMLElement, model: CycleModel, v: Cyc
         if (lo < 0 && hi > 0) svg("line", { x1: 2, x2: r1(b.w - 2), y1: r1(yOf(0)), y2: r1(yOf(0)), stroke: q.muted, "stroke-width": 1, class: "st-cycle-zero" }, b.g);
         if (model.settings.showMean && panel.mean !== null) meanLine(b.g, 4, b.w - 4, yOf(panel.mean), q.mean);
         // the point focus stroke is currentColor: the ink that reads on this panel's track
-        if (q !== p) b.g.style.color = q.text;
+        // fix round 2: only where the stripe's ink differs from the ink the group inherits (no no-op style)
+        if (q.text !== p.text) b.g.style.color = q.text;
         const values = panel.cells.map(c => c.value);
         drawSeries(b.g, values, xOf, yOf, line, 1.8, model.partitioned);
         if (panel.latest !== null) svg("circle", { cx: r1(xOf(panel.latestBucket)), cy: r1(yOf(panel.latest)), r: 3.2, fill: line, stroke: p.surface, "stroke-width": 1.5, class: "st-cycle-latest" }, b.g);
@@ -540,7 +541,8 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
         const bw = Math.max(2, Math.min(14, slot * 0.62));
         const base = yOf(0);
         const stubH = Math.max(6, Math.min(14, (base - yOf(top)) * 0.25));
-        if (q !== p) b.g.style.color = q.text;
+        // fix round 2: only where the stripe's ink differs from the ink the group inherits (no no-op style)
+        if (q.text !== p.text) b.g.style.color = q.text;
         svg("line", { x1: 2, x2: r1(b.w - 2), y1: r1(base), y2: r1(base), stroke: q.muted, "stroke-width": 1, class: "st-cycle-baseline" }, b.g);
         const suppressedLook = { fill: "none", stroke: q.muted, "stroke-width": 1, "stroke-dasharray": "2 2" };
         const barLook = (isFigure: boolean): Record<string, string | number> => p.hc
@@ -724,7 +726,7 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
         const yOf = (val: number) => scaleTo(val, model.domain, sh - 3, 3);
         if (lo < 0 && hi > 0) svg("line", { x1: 0, x2: r1(sw), y1: r1(yOf(0)), y2: r1(yOf(0)), stroke: q.muted, "stroke-width": 1, class: "st-cycle-zero" }, gg);
         if (model.settings.showMean && panel.mean !== null) meanLine(gg, xOf(0), xOf(nb - 1), yOf(panel.mean), q.mean);
-        if (q !== p) sp.style.color = q.text;
+        if (q.text !== p.text) sp.style.color = q.text;
         const values = panel.cells.map(c => c.value);
         drawSeries(gg, values, xOf, yOf, line, 1.6, model.partitioned);
         if (panel.latest !== null) svg("circle", { cx: r1(xOf(panel.latestBucket)), cy: r1(yOf(panel.latest)), r: 2.8, fill: line, stroke: p.surface, "stroke-width": 1.2, class: "st-cycle-latest" }, gg);
