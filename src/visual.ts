@@ -35,7 +35,7 @@ import { surfaceTokens, mix } from "./shared/designTokens";
 import { applyBorder, resolveBorder } from "./shared/borderSettings";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
 import { applyCardSignature, resolveCardSignature } from "./shared/cardSignatureSettings";
-import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme, CodexThemeInput } from "./shared/codexThemeSettings";
+import { resolveCodexTheme, neonColorFor, neonShadow, neonFilter, flareHexFor, forcedInk, forcedChrome, isFxResolved, backgroundColorIsUnset, ResolvedCodexTheme, CodexThemeInput } from "./shared/codexThemeSettings";
 import { LicenseGate } from "./shared/licensing";
 import { directionColor } from "./shared/bandEngine";
 import { buildCycleModel, formatDateText, isPercentFormat, resolveCycleSettings, CycleColumn, CycleDiagnostic, CycleModel, CycleSettings, CYCLE_LIMITS } from "./cycle";
@@ -761,11 +761,19 @@ export class Visual implements IVisual {
                 autoBgHex: outerBgHex,
                 autoTransparencyPct: outerBgTransparencyPct,
                 behindHex: reportThemeBg ?? "#ffffff",
+                autoBgIsUnset: this.autoBgIsUnset(dataView.metadata?.objects, outerBgTransparencyPct),
             };
             const codex = this.onPage(resolveCodexTheme(this.formattingSettings.codexTheme, codexIn), codexIn);
             const theme: Theme = codex.theme;
             const inkOverride = codex.mode !== "auto";
             const keepInks = this.formattingSettings.codexTheme.keepsReportColours();
+            if (Visual.followsReportTheme(codex, codexIn)) {
+                // Rule 1 fired: Automatic paints the Dark card at the author's transparency, and that card is the
+                // surface every ink, row and chrome colour below is judged against (theme is "dark", so the D-16
+                // ladder takes the dark tokens exactly as it does on any dark Background).
+                visibleBackground = codex.surfaceHex;
+                this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
+            }
             if (inkOverride) {
                 // The Codex surface replaces the user's Background as BOTH the
                 // painted container fill and the surface every ink below is
@@ -2097,9 +2105,10 @@ export class Visual implements IVisual {
                 hcActive: false, autoTheme: surfaceTone(surface),
                 autoBgHex: background.backgroundColor.value.value,
                 autoTransparencyPct: emptyTransparency, behindHex: behind,
+                autoBgIsUnset: this.autoBgIsUnset(this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects, emptyTransparency),
             };
             const codex = this.onPage(resolveCodexTheme(this.formattingSettings.codexTheme, emptyIn), emptyIn);
-            if (codex.mode !== "auto") {
+            if (codex.mode !== "auto" || Visual.followsReportTheme(codex, emptyIn)) {
                 surface = codex.surfaceHex;
                 this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
             }
@@ -2404,9 +2413,10 @@ export class Visual implements IVisual {
         const cycleIn: CodexThemeInput = {
             hcActive: this.isHighContrast, autoTheme: surfaceTone(surface),
             autoBgHex: bgHex, autoTransparencyPct: bgTransparency, behindHex: behind,
+            autoBgIsUnset: this.autoBgIsUnset(this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects, bgTransparency),
         };
         const codex = this.onPage(resolveCodexTheme(this.formattingSettings.codexTheme, cycleIn), cycleIn);
-        if (codex.mode !== "auto") {
+        if (codex.mode !== "auto" || Visual.followsReportTheme(codex, cycleIn)) {
             surface = codex.surfaceHex;
             this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
         }
@@ -2883,6 +2893,22 @@ export class Visual implements IVisual {
      *  resolution is Automatic's (tone, surface, ink and chrome from the host palette, exactly as Automatic) and the
      *  forced mode keeps only its accent: the Neon flare colour and glow. Without this a forced Dark / Neon ink stayed
      *  near white on a light page. On, or Automatic, or high contrast: the resolver's answer unchanged. */
+    /** Shared-code round 2, rule 1 (owner 2026-11-20): Automatic follows a dark report theme where the report holds
+     *  no Background colour. Only a PAINTED Background qualifies (transparency under 100, Show Background on: off
+     *  already reads 100): an unpainted one paints nothing and the theme ladder already takes its tone from what is
+     *  behind it, so nothing changes there. The Background Colour slice carries no selector, so a conditional-
+     *  formatting rule's result arrives in metadata.objects.background.backgroundColor, the field
+     *  backgroundColorIsUnset reads: a rule-resolved colour counts as set (false), exactly as a picked one does,
+     *  white included. */
+    private autoBgIsUnset(objects: powerbi.DataViewObjects | undefined, transparencyPct: number): boolean {
+        return (transparencyPct ?? 100) < 100 && backgroundColorIsUnset(objects);
+    }
+
+    /** True when the resolver replaced Automatic's fill with the Dark card (rule 1 fired at this call site). */
+    private static followsReportTheme(r: ResolvedCodexTheme, p: CodexThemeInput): boolean {
+        return r.mode === "auto" && p.autoBgIsUnset === true && r.bgHex !== p.autoBgHex;
+    }
+
     private onPage(r: ResolvedCodexTheme, p: CodexThemeInput): ResolvedCodexTheme {
         if (!this.backgroundOff() || r.mode === "auto" || p.hcActive) return r;
         return {
