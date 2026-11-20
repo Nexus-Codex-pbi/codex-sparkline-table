@@ -1309,10 +1309,19 @@ export class Visual implements IVisual {
                 const rowBaseColor = fxRowFill ?? (r % 2 === 1 ? altRowColor : rowColor);
                 const rowSurface = this.isHighContrast ? this.hcBackground
                     : compositeOver(rowBaseColor, rowTransparencyPct, visibleBackground);
+                // Desktop fix round 3 (finding 7): on a row whose fill the report chose (a Row Background fx rule, or an
+                // explicit Row / Alternate Row colour) the label, value and Δ inks reach 4.5:1 on that row's own fill
+                // in every mode, including a pane colour that Automatic or Keep report colours would otherwise paint as
+                // set (it read on the card, not on this row). Only a colour set by an fx rule stays as the rule gave it.
+                // An ink that already reads is returned unchanged, and every other row is untouched (registered delta
+                // B4-row-ink-reads-on-a-chosen-row-fill).
+                const chosenFill = !this.isHighContrast && (fxRowFill !== null
+                    || (r % 2 === 1 ? tblSettings.alternateRowColor.value.value !== "#faf9f5" : rowUserSet));
+                const onChosenFill = (ink: string) => chosenFill ? readableInk(ink, rowSurface) : ink;
                 const textColor = this.isHighContrast ? this.hcForeground
-                    : (fxText ?? adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk));
+                    : (fxText ?? onChosenFill(adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk)));
                 const measureTextColor = this.isHighContrast ? this.hcForeground
-                    : adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk);
+                    : onChosenFill(adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk));
                 tr.style.color = textColor;
                 const rowRestingBg = this.isHighContrast
                     ? rowBaseColor
