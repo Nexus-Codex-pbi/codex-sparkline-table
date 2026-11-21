@@ -10,6 +10,10 @@ Each step reads one state and ranks it in R1's ONE total order (highest priority
          label's visible characters.
   Cycle  (1) panels (Weekday, Share) or rows (Table rows) in view; (2) points in view and value texts shown;
          (3) panel/row labels, figures and numeric headers shown; (4) furniture: legend, no pager.
+         Fix round 3 (ruling R3a): a panel counts only when it is readable (its plot at least RB4's minimum,
+         max(40, 3.4 x font) high and 40 wide); a point hit target (.st-cycle-point, transparent) counts by its
+         centre, a drawn bar by its whole box. The class steps are printed by kind (CLASS-KIND: which priority
+         rose, which fell, how often).
 A step n -> n+1 FALLS when any priority's value drops. The fall is class `yields-to-higher-priority` only when a
 strictly higher priority rises at the same step (printed with both tuples); any other fall fails the gate.
 
@@ -43,7 +47,7 @@ LADDERS = [('width', h, range(90, 601)) for h in (120, 220, 420)] + [('height', 
 CHROME = ['header', 'numericHeaders', 'pager', 'sparkline', 'legend']
 
 # one state per step; values that the order compares are numbers (higher is better)
-STATE_JS = r"""() => {
+STATE_JS = r"""(plotMinH) => {
   const root = document.querySelector('#host');
   const R = root.getBoundingClientRect();
   const els = s => [...root.querySelectorAll(s)];
@@ -81,10 +85,21 @@ STATE_JS = r"""() => {
   }
   const plot = root.querySelector('.st-cycle-rows-body') || root.querySelector('.st-cycle-plot') || root;
   const box = clientBox(plot);
-  const units = els('.st-cycle-panel, .st-cycle-row').filter(e => shown(e) && inView(e, box));
-  const pts = els('.st-cycle-point, rect.st-cycle-bar').filter(e => shown(e) && inView(e, box)).length;
-  const vals = els('.st-cycle-num, .st-cycle-row-value, .st-cycle-panel-figure').filter(shown).length;
-  const labels = els('.st-cycle-panel-label, .st-cycle-row-label').filter(shown).length;
+  // fix round 3 (R3a): a panel counts as shown only when it is readable, its plot at least RB4's minimum
+  // (max(40, 3.4 x font) high, 40 wide); a row counts when it is whole in view
+  const readable = e => { if (!e.classList.contains('st-cycle-panel')) return true; const s = e.querySelector('svg.st-cycle-svg');
+    if (!s) return false; const b = s.getBoundingClientRect(); return b.width >= 40 - .5 && b.height >= plotMinH - .5; };
+  const units = els('.st-cycle-panel, .st-cycle-row').filter(e => shown(e) && inView(e, box) && readable(e));
+  // a point counts by its centre (fix round 3): .st-cycle-point is the transparent hit target over the data point
+  // (radius up to 9 px), not a drawn mark, and its box reaches past a row at the top or bottom of the domain (fix
+  // round 1's F4 rule: transparent hit targets are not marks); a drawn bar counts by its whole box
+  const centred = e => { const b = e.getBoundingClientRect(), x = (b.left + b.right) / 2, y = (b.top + b.bottom) / 2;
+    return b.width > .5 && x >= Math.max(R.left, box.left) - .6 && x <= Math.min(R.right, box.right) + .6 && y >= Math.max(R.top, box.top) - .6 && y <= Math.min(R.bottom, box.bottom) + .6; };
+  const pts = els('.st-cycle-point').filter(e => shown(e) && centred(e)).length + els('rect.st-cycle-bar').filter(e => shown(e) && inView(e, box)).length;
+  // R1 (2) points and their value text; (3) labels, headers and figures (fix round 3: the panel figure and the
+  // numeric header cells were counted in (2), the header cells a second time in (3))
+  const vals = els('.st-cycle-row-value').filter(shown).length;
+  const labels = els('.st-cycle-panel-label, .st-cycle-row-label, .st-cycle-panel-figure').filter(shown).length;
   const hcells = els('.st-cycle-rows-hcell').filter(shown).length;
   const pager = els('.st-cycle-pager').filter(shown);
   const cue = pager.length ? (pager[0].innerText || '').replace(/\s+/g, ' ').trim() : '';
@@ -155,8 +170,8 @@ def run(bundle, quick=False, only=None, out_json=None):
                 page.evaluate("() => { const h = document.getElementById('host'); if (h) h.remove(); }")
                 page.evaluate('c => ST.mountVisual(c)', cfg)
                 page.evaluate('ST.settle()')
-                states = page.evaluate("""([ax, vs, js]) => { const f = eval(js); return vs.map(v => { ST.updateVisual('host', {[ax]: v}); return f(); }); }""",
-                                       [axis, values, STATE_JS])
+                states = page.evaluate("""([ax, vs, js, mh]) => { const f = eval(js); return vs.map(v => { ST.updateVisual('host', {[ax]: v}); return f(mh); }); }""",
+                                       [axis, values, STATE_JS, max(40, 3.4 * font)])
                 key = f'{mode} pad {pad} font {font} n {n} {axis} @{other}'
                 for v, (a, b) in zip(values[1:], zip(states, states[1:])):
                     steps[mode] += 1
@@ -184,6 +199,10 @@ def run(bundle, quick=False, only=None, out_json=None):
         for rec in examples[mode]:
             print(f'  FALL {rec[0]} {rec[1]}->{rec[2]}: {rec[3]} -> {rec[4]} cue {rec[5]!r} -> {rec[6]!r}')
     print(f'GROWTH class steps (yields-to-higher-priority): {len(class_steps)}')
+    kinds = collections.Counter((r[0].split()[0], min(i for i in range(4) if r[4][i] > r[3][i]), tuple(i for i in range(4) if r[4][i] < r[3][i]))
+                                for r in class_steps)
+    for (m, rose, fell), c in sorted(kinds.items()):
+        print(f'  CLASS-KIND {m}: priority {rose + 1} rose, {[f + 1 for f in fell]} fell: {c}')
     for rec in class_steps[:40]:
         print(f'  CLASS {rec[0]} {rec[1]}->{rec[2]}: {rec[3]} -> {rec[4]}')
     over = [r for r in blink_rows if max(r[1].values()) >= 2]

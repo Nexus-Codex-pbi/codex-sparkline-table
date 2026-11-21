@@ -195,29 +195,10 @@ function chromeH(v: CycleView, labelLines: number, showLabel = true, showFigure 
     return (showLabel ? labelLines * Math.ceil(v.font * 1.35) : 0) + (showFigure ? Math.ceil(micro(v) * 1.35) : 0) + 6;
 }
 
-/** The per-panel plot minimum (gridFor's floor). Also the Cycle mode's minimum content size for the Content
+/** The per-panel plot minimum (the readable minimum: layoutPlot admits no plot smaller). Also the Cycle mode's minimum content size for the Content
  *  padding starvation rule: saved padding yields before the content box gets smaller than this. */
 export function cycleMinimumPlot(font: number, buckets: number): { width: number; height: number } {
     return { width: Math.max(40, font * 3.6, Math.min(buckets, 24) * 4 + 14), height: Math.ceil(Math.max(40, font * 3.4)) };
-}
-
-/** The shrunk minimum a card too small for cycleMinimumPlot falls back to before it pages. */
-export function cycleCompactPlot(font: number, buckets: number): { width: number; height: number } {
-    return { width: Math.max(28, font * 2.4, Math.min(buckets, 24) * 2 + 10), height: Math.ceil(Math.max(24, font * 2)) };
-}
-
-function gridFor(n: number, buckets: number, gridW: number, height: number, v: CycleView, labelLines: number, compact: boolean): PanelGrid {
-    // the minimum belongs to the PLOT; the chrome (label lines + figure) is added on top of it
-    const { width: minPlotW, height: minPlotH } = compact ? cycleCompactPlot(v.font, buckets) : cycleMinimumPlot(v.font, buckets);
-    const usable = Math.max(minPlotW, gridW);
-    const fit = Math.max(1, Math.min(n, Math.floor((usable + GAP) / (minPlotW + GAP))));
-    const rows = Math.ceil(n / fit);
-    // balanced: the fewest columns that still need only `rows` rows (7 panels in two rows: 4 + 3)
-    const cols = Math.ceil(n / rows);
-    const panelW = Math.floor(((usable - GAP * (cols - 1)) / cols) * 10) / 10;
-    const chrome = chromeH(v, labelLines);
-    const panelH = Math.floor(Math.max(minPlotH + chrome, (height - GAP * (rows - 1)) / rows));
-    return { cols, rows, panelW, panelH, svgH: panelH - chrome, labelLines, perPage: n, pages: 1, showLabel: true, showFigure: true };
 }
 
 /** The key line(s) and the notices give way first: hidden, their text kept in the plot group's accessible
@@ -289,49 +270,83 @@ function paginate(items: HTMLElement[], per: number, p: ReturnType<typeof pager>
     return i => { if (pages > 1 && Math.floor(i / per) !== page) show(Math.floor(i / per)); };
 }
 
-/** Lay the plot out to fit the card with no scrollbar (see the header: shed, shrink, page, thin). */
+/** Rank a over b in one total order: the first item that differs decides (higher wins). */
+function ranksAbove(a: number[], b: number[] | null): boolean {
+    if (!b) return true;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    return false;
+}
+
+/** Lay the plot out to fit the card with no scrollbar.
+ *  Fix round 3 (ruling R3a, from R1 and RB4): every candidate layout is laid out from the room alone (the key
+ *  shown or shed, the pager shown or not, the number of columns and rows) and only READABLE candidates are
+ *  admissible: every plot at least the readable minimum (cycleMinimumPlot) with its label and figure whole. Among
+ *  them R1's one order chooses: panels in view first, then the furniture (the key shown, no pager), then the
+ *  fewest rows and columns (the largest plots). Each candidate's admissibility only grows with the room, so a
+ *  larger card never shows fewer readable panels, an update equals a fresh mount, and the pager turns off at most
+ *  once as a card grows. A card too small for one readable panel draws no panel (it drew a half-sized plot). */
 function layoutPlot(body: HTMLElement, plot: HTMLElement, labels: string[], buckets: number, axisW: number, v: CycleView): PanelGrid & { pager: ReturnType<typeof pager> | null } {
     const labelFont = `600 ${v.font}px "Segoe UI", sans-serif`;
     const widest = Math.max(0, ...labels.map(t => textWidth(t, labelFont)));
     const n = labels.length;
-    const measure = (compact: boolean) => {
-        let g = gridFor(n, buckets, plot.clientWidth - axisW, plot.clientHeight, v, 1, compact);
-        if (widest > g.panelW - 6) g = gridFor(n, buckets, plot.clientWidth - axisW, plot.clientHeight, v, 2, compact);
-        return g;
-    };
-    const fits = (g: PanelGrid) => g.rows * g.panelH + GAP * (g.rows - 1) <= plot.clientHeight + 0.5;
-    let g = measure(false);
-    if (fits(g)) return { ...g, pager: null };
-    shedKey(body, v);
-    g = measure(false);
-    if (fits(g)) return { ...g, pager: null };
-    // page whole rows at the readable minimum while one row of it fits; a card too small for that shrinks to
-    // the compact minimum (then thins label and figure) and pages at that
-    const p = pager(body, v, "st-cycle-rows-cue st-cycle-panels-cue");
+    const min = cycleMinimumPlot(v.font, buckets);
     const usable = Math.max(1, plot.clientWidth - axisW);
-    const avail = Math.max(1, plot.clientHeight);
-    const sized = (compact: boolean) => {
-        const min = compact ? cycleCompactPlot(v.font, buckets) : cycleMinimumPlot(v.font, buckets);
-        const cols = Math.max(1, Math.min(n, Math.floor((usable + GAP) / (min.width + GAP))));
-        const lines = widest > ((usable - GAP * (cols - 1)) / cols) - 6 ? 2 : 1;
-        return { cols, lines, minH: min.height + chromeH(v, lines), minW: min.width };
-    };
-    let sz = sized(false);
-    if (sz.minH > avail + 0.5 || sz.minW > usable + 0.5) sz = sized(true);
-    const { cols, lines, minH } = sz;
-    const rowsPer = Math.max(1, Math.min(Math.ceil(n / cols), Math.floor((avail + GAP) / (minH + GAP))));
-    const panelH = Math.max(1, Math.floor((avail - GAP * (rowsPer - 1)) / rowsPer));
-    let showFigure = true, showLabel = true;
-    if (panelH - chromeH(v, lines) < 12) showFigure = false;
-    if (panelH - chromeH(v, lines, true, false) < 12) showLabel = false;
-    const chrome = chromeH(v, lines, showLabel, showFigure);
-    const panelW = Math.floor(((usable - GAP * (cols - 1)) / cols) * 10) / 10;
-    return { cols, rows: rowsPer, panelW, panelH, svgH: Math.max(1, panelH - chrome), labelLines: lines, perPage: cols * rowsPer,
-        pages: Math.ceil(n / (cols * rowsPer)), showLabel, showFigure, pager: p };
+    // the room of each furniture choice, measured once with nothing in the plot
+    const root = body.parentElement ?? body;
+    const keyEls = Array.from(root.querySelectorAll<HTMLElement>(".st-cycle-legend, .st-cycle-notice")).filter(el => el.style.display !== "none");
+    const roomKey = plot.clientHeight;
+    const p = pager(body, v, "st-cycle-rows-cue st-cycle-panels-cue");
+    const roomKeyPager = plot.clientHeight;
+    keyEls.forEach(el => { el.style.display = "none"; });
+    const roomPager = plot.clientHeight;
+    p.el.remove();
+    const roomBare = plot.clientHeight;
+    keyEls.forEach(el => { el.style.display = ""; });
+    type Pick = { key: boolean; paged: boolean; cols: number; rows: number; lines: number; panelW: number; panelH: number; label: boolean; figure: boolean };
+    let chosen: Pick | null = null;
+    let best: number[] | null = null;
+    // R1 (3): the panel's figure gives way before a readable panel does (its text stays in the panel's accessible
+    // name and tooltip). The label stays: it names the panel and carries its keyboard control and focus ring.
+    const furniture: Array<[boolean, boolean]> = [[true, true], [true, false]];
+    for (const key of keyEls.length ? [true, false] : [false]) {
+        for (const paged of [false, true]) {
+            const avail = key ? (paged ? roomKeyPager : roomKey) : (paged ? roomPager : roomBare);
+            for (const [label, figure] of furniture) for (let cols = 1; cols <= n; cols++) {
+                const panelW = Math.floor(((usable - GAP * (cols - 1)) / cols) * 10) / 10;
+                if (panelW < min.width) break;
+                const lines = label && widest > panelW - 6 ? 2 : 1;
+                const minH = min.height + chromeH(v, lines, label, figure);
+                const fitRows = Math.floor((avail + GAP) / (minH + GAP));
+                const need = Math.ceil(n / cols);
+                const rows = paged ? Math.min(fitRows, need) : need;
+                // the key is admitted by room alone: shown only when every panel fits beside it (no pager), so it
+                // never comes and goes as panels are added one row at a time
+                if (key && paged) continue;
+                if (rows < 1 || fitRows < rows || (paged && rows * cols >= n)) continue;
+                const panels = paged ? rows * cols : n;
+                const rank = [panels, (label ? 1 : 0) + (figure ? 1 : 0), (key ? 1 : 0) + (paged ? 0 : 1), -rows, -cols];
+                if (!ranksAbove(rank, best)) continue;
+                best = rank;
+                chosen = { key, paged, cols, rows, lines, panelW, panelH: Math.floor(Math.max(minH, (avail - GAP * (rows - 1)) / rows)), label, figure };
+            }
+        }
+    }
+    if (!chosen || !chosen.key) shedKey(body, v);
+    if (!chosen) {
+        // nothing readable fits: no panel is drawn (each one's text stays in its group's accessible name)
+        return { cols: 1, rows: 0, panelW: 0, panelH: 0, svgH: 0, labelLines: 1, perPage: 0, pages: 0, showLabel: false, showFigure: false, pager: null };
+    }
+    if (chosen.paged) body.appendChild(p.el);
+    const chrome = chromeH(v, chosen.lines, chosen.label, chosen.figure);
+    return { cols: chosen.cols, rows: chosen.rows, panelW: chosen.panelW, panelH: chosen.panelH, svgH: chosen.panelH - chrome,
+        labelLines: chosen.lines, perPage: chosen.paged ? chosen.cols * chosen.rows : n,
+        pages: chosen.paged ? Math.ceil(n / (chosen.cols * chosen.rows)) : 1, showLabel: chosen.label, showFigure: chosen.figure,
+        pager: chosen.paged ? p : null };
 }
 
 /** Shared y axis: the labels of the one shared domain, repeated beside every row of panels. */
 function axis(plot: HTMLElement, labels: Array<[string, number]>, width: number, g: PanelGrid, v: CycleView): void {
+    if (g.rows === 0) return;
     const col = div("st-cycle-axis", plot);
     col.style.width = `${width}px`;
     col.style.height = `${g.rows * g.panelH + GAP * (g.rows - 1)}px`;
@@ -424,6 +439,8 @@ function quantityAxis(model: CycleModel, v: CycleView, svgH: number): { texts: s
 /** After the panels are built: page them when the layout pages, else drop nothing. */
 function finishPages(grid: HTMLElement, g: PanelGrid & { pager: ReturnType<typeof pager> | null }, v: CycleView): (i: number) => void {
     const items = Array.from(grid.children) as HTMLElement[];
+    // fix round 3 (R3a): no readable panel fits, so none is drawn
+    if (g.perPage === 0) { items.forEach(el => { el.style.display = "none"; }); return () => undefined; }
     if (!g.pager) return () => undefined;
     if (g.pages <= 1) { g.pager.el.remove(); return () => undefined; }
     return paginate(items, g.perPage, g.pager, v, "Cycle_PanelsCue", "Panels {0}–{1} of {2}");
@@ -615,32 +632,33 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
         ...heads[k].split(/\s+/).map(word => textWidth(word, headFont) * 1.12),
         ...texts.map(t => textWidth(t, fontCss(k === 1 ? 600 : 400, f))))) + 12);
     const inner = body.clientWidth - 16;
-    // side by side only when label (5 font-widths) + spark (8) + the three number columns + gaps fit
-    const stacked = inner < 40 + f * 13 + colW.reduce((a, b) => a + b, 0);
-    // stacked figures sit in three columns when they fit, else one captioned line each
-    const list = stacked && inner < colW.reduce((a, b) => a + b, 0) + 20;
-    const template = stacked
-        ? `repeat(3, minmax(0, 1fr))`
-        : `minmax(${Math.round(f * 4)}px, 1.1fr) minmax(${Math.round(f * 4)}px, 2fr) ${colW.map(w => `${w}px`).join(" ")}`;
+    const numW = colW.reduce((a, b) => a + b, 0);
+    const sideTemplate = `minmax(${Math.round(f * 4)}px, 1.1fr) minmax(${Math.round(f * 4)}px, 2fr) ${colW.map(w => `${w}px`).join(" ")}`;
+    // three layouts, each admitted by the width alone: side by side when label (5 font-widths) + spark (8) + the
+    // three number columns + gaps fit; stacked figures in three columns under a header when those fit; else one
+    // captioned line each (always admissible)
+    type Layout = "side" | "three" | "list";
+    const layouts: Layout[] = [...(inner >= 40 + f * 13 + numW ? ["side" as Layout] : []), ...(inner >= numW + 20 ? ["three" as Layout] : []), "list"];
 
     const table = div("st-cycle-rows", body);
     table.setAttribute("role", "group");
     table.setAttribute("aria-label", v.rowName);
-    if (!list) {
+    const makeHead = (layout: Layout) => {
         const head = div("st-cycle-rows-head", table);
-        head.style.gridTemplateColumns = stacked ? `repeat(3, minmax(0, 1fr))` : template;
+        head.style.gridTemplateColumns = layout === "three" ? `repeat(3, minmax(0, 1fr))` : sideTemplate;
         head.style.color = p.muted;
         head.style.fontSize = `${micro(v)}px`;
         head.style.backgroundColor = p.surface;
         head.style.borderBottomColor = p.hc ? p.text : p.track;
-        const headCells = stacked ? heads : [v.rowName, v.t("Cycle_HeadSpan", "{0} to {1}", first, last), ...heads];
+        const headCells = layout === "three" ? heads : [v.rowName, v.t("Cycle_HeadSpan", "{0} to {1}", first, last), ...heads];
         headCells.forEach((text, k) => {
             // the Row Category's own display name, as the model spells it (never upper-cased), wrapping to two lines
-            const c = div("st-cycle-rows-hcell" + (k >= headCells.length - 3 ? " st-cycle-num" : "") + (!stacked && k === 0 ? " st-cycle-rows-hname" : ""), head);
+            const c = div("st-cycle-rows-hcell" + (k >= headCells.length - 3 ? " st-cycle-num" : "") + (layout === "side" && k === 0 ? " st-cycle-rows-hname" : ""), head);
             c.textContent = text;
             c.title = text;
         });
-    }
+        return head;
+    };
     const rowsEl = div("st-cycle-rows-body", table);
     const scale = v.t("Cycle_Key_Scale", "Shared scale · data range, not anchored to zero");
     const lo0 = v.fmt(model.extent[0]), hi0 = v.fmt(model.extent[1]);
@@ -653,20 +671,71 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
 
     const lineH = Math.ceil(f * 1.35);
     const minSpark = Math.max(24, f * 2);
-    const minFor = (compact: boolean) => stacked
-        ? 8 + lineH + 2 + (list ? 3 * lineH : lineH) + 2 + (compact ? Math.max(12, f) : minSpark)
+    const minFor = (compact: boolean, layout: Layout) => layout !== "side"
+        ? 8 + lineH + 2 + (layout === "list" ? 3 * lineH : lineH) + 2 + (compact ? Math.max(12, f) : minSpark)
         : (compact ? Math.max(f * 1.6, 20) : Math.max(f * 2.3, 30));
-    // no scrollbar (owner rule): shed the key line and notices, then shrink the rows, then page them
-    let minH = minFor(false);
-    let pg: ReturnType<typeof pager> | null = null;
-    if (n * minH > rowsEl.clientHeight + 0.5) {
+    // Fix round 3 (ruling R3a, from R1): no scrollbar (owner rule), and the layout is ONE argmax over every
+    // admissible candidate, laid out from the room alone: the layout (side by side, three columns, captioned
+    // lines), the key shown or shed, regular or compact rows, the pager shown or not. Admissible: every row in view
+    // at least its minimum height (a part row is never drawn). R1's order chooses: rows in view, then the header
+    // cells, then the furniture (the key, no pager), then regular rows over compact. Each candidate's admissibility
+    // only grows with the room, so a larger card never shows fewer rows and an update equals a fresh mount. It shed
+    // the key, then shrank, then paged, in that order, and the header row's return could take a row
+    // (padding 32, font 8: rows 2 -> 1 at 261 -> 262 px).
+    const root = body.parentElement ?? body;
+    const keyEls = Array.from(root.querySelectorAll<HTMLElement>(".st-cycle-legend, .st-cycle-notice")).filter(el => el.style.display !== "none");
+    const headH: Record<Layout, number> = { side: 0, three: 0, list: 0 };
+    for (const layout of layouts) {
+        if (layout === "list") continue;
+        const h = makeHead(layout);
+        table.insertBefore(h, rowsEl);
+        headH[layout] = h.offsetHeight;
+        h.remove();
+    }
+    const roomKey = rowsEl.clientHeight;
+    const pg0 = pager(table, v, "st-cycle-rows-cue");
+    const roomKeyPager = rowsEl.clientHeight;
+    keyEls.forEach(el => { el.style.display = "none"; });
+    const roomPager = rowsEl.clientHeight;
+    pg0.el.remove();
+    const roomBare = rowsEl.clientHeight;
+    keyEls.forEach(el => { el.style.display = ""; });
+    const headCount: Record<Layout, number> = { side: 5, three: 3, list: 0 };
+    type Pick = { layout: Layout; key: boolean; paged: boolean; minH: number; avail: number; rows: number };
+    let chosen: Pick | null = null;
+    let best: number[] | null = null;
+    for (const layout of layouts) {
+        for (const key of keyEls.length ? [true, false] : [false]) {
+            for (const paged of [false, true]) {
+                const avail = (key ? (paged ? roomKeyPager : roomKey) : (paged ? roomPager : roomBare)) - headH[layout];
+                for (const compact of [false, true]) {
+                    const minH = minFor(compact, layout);
+                    const fit = Math.floor((avail + 0.5) / minH);
+                    const rows = paged ? Math.min(fit, n) : n;
+                    if (key && paged) continue; // the key is admitted by room alone: shown only when every row fits with it
+                    if (rows < 1 || fit < rows || (paged && rows >= n)) continue;
+                    const rank = [rows, headCount[layout], (key ? 1 : 0) + (paged ? 0 : 1), compact ? 0 : 1];
+                    if (!ranksAbove(rank, best)) continue;
+                    best = rank;
+                    chosen = { layout, key, paged, minH, avail, rows };
+                }
+            }
+        }
+    }
+    if (!chosen || !chosen.key) {
         shedKey(body, v);
         if (v.shed.length) table.setAttribute("aria-description", v.shed.join(" · "));
-        if (n * minH > rowsEl.clientHeight + 0.5) minH = minFor(true);
-        if (n * minH > rowsEl.clientHeight + 0.5) pg = pager(table, v, "st-cycle-rows-cue");
     }
+    const layout: Layout = chosen ? chosen.layout : "list";
+    const stacked = layout !== "side";
+    const list = layout === "list";
+    const template = stacked ? `repeat(3, minmax(0, 1fr))` : sideTemplate;
+    if (!list) table.insertBefore(makeHead(layout), rowsEl);
+    const pg = chosen?.paged ? pg0 : null;
+    if (pg) table.appendChild(pg.el);
+    const minH = chosen ? chosen.minH : 1;
     const available = Math.max(1, rowsEl.clientHeight);
-    const perPage = pg ? Math.max(1, Math.floor(available / minH)) : n;
+    const perPage = !chosen ? 0 : pg ? chosen.rows : n;
     const rowH = pg ? Math.max(1, Math.floor(available / perPage)) : Math.floor(Math.max(minH, available / Math.max(1, n)));
     const [lo, hi] = model.domain;
     const interactive = interactivePoints(model);
@@ -739,6 +808,7 @@ export function renderTableRows(body: HTMLElement, model: CycleModel, v: CycleVi
         });
     });
     // "‹ Rows n–m of N ›" while the rows page
+    if (perPage === 0) (Array.from(rowsEl.children) as HTMLElement[]).forEach(el => { el.style.display = "none"; });
     const reveal = pg && Math.ceil(n / perPage) > 1
         ? paginate(Array.from(rowsEl.children) as HTMLElement[], perPage, pg, v, "Cycle_RowsCue", "Rows {0}–{1} of {2}")
         : (pg?.el.remove(), () => undefined);

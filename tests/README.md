@@ -127,4 +127,16 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   explicit unit wins and the format's scaling commas are not applied a second time. With Display units on Auto or
   None the format's own scaling applies as before.
 
+## Fix round 3 (2026-11-22)
+
+### Orchestrator rulings (fix round 3; they go to the owner for review with the visual)
+
+- **R3a Readable candidates only.** RB4 (a plot at least max(40, 3.4 x font) high and 40 wide) is a constraint, and
+  R1 ranks only readable candidates: Weekday panels, Share-of-month bars and Table rows are each laid out by ONE
+  argmax over the admissible candidates, chosen from the room alone (an update equals a fresh mount). The key is
+  admissible only with every panel or row in view, so it turns off at most once along a ladder. A card with no room
+  for one readable panel or row draws none and no pager (cycle_tests RE4). `tests/growth_check.py` counts a panel
+  only when its plot is readable, counts a `.st-cycle-point` hit target by its centre (fix round 1's F4 rule:
+  transparent hit targets are not marks), and prints the class steps by kind (`CLASS-KIND`).
+
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.

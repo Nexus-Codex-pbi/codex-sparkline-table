@@ -1948,7 +1948,7 @@ GATE_JS = """() => { const out = { scroll: [], clipped: [], scrollable: [] };
   return out; }"""
 
 
-@case('RE4', 'no scrollable box at the Desktop sizes (560x233, 400x300, 300x200, 200x150, 90x60): key and notices shed into tooltip and description, then panels page; title one line')
+@case('RE4', 'no scrollable box at the Desktop sizes (560x233, 400x300, 300x200, 200x150, 90x60): key and notices shed into tooltip and description, then panels page; title one line; a card with no room for one readable panel draws none and no pager (R3a)')
 def re4(rig):
     title = {'titleSettings': {'showTitle': True, 'titleText': 'Codex Sparkline Table'}}
     done = []
@@ -1960,7 +1960,11 @@ def re4(rig):
             check(not r['scroll'] and not r['scrollable'] and not r['clipped'], f'{style} {vp}: scroll {r["scroll"][:2]} scrollable {r["scrollable"][:2]} clipped {r["clipped"][:2]}')
             check(r['title'] and r['title']['h'] <= r['title']['lh'] * 1.5 and r['title']['title'] == 'Codex Sparkline Table', f'{style} {vp}: title {r["title"]}')
             n = 7
-            if r['visible'] < n:
+            if r['visible'] == 0:
+                # fix round 3 (ruling R3a): RB4 is a constraint, so a card with no room for one readable panel or row
+                # draws none, and a pager over nothing would page nothing
+                check(not r['cue'], f'{style} {vp}: nothing drawn, yet pager {r["cue"]!r}')
+            elif r['visible'] < n:
                 unit = 'Rows' if style == 'tableRows' else 'Panels'
                 check(r['cue'] and re.fullmatch(unit + r' 1–\d+ of 7', r['cue']), f'{style} {vp}: {r["visible"]} of 7 shown, pager {r["cue"]!r}')
                 # turn the pages: every row / panel is reachable
@@ -1974,6 +1978,7 @@ def re4(rig):
                 check(q['cue'].split('–')[1].startswith('7 '), f'{style} {vp}: last page cue {q["cue"]!r}')
             if r['shed']:
                 check(r['desc'] and len(r['desc']) > 10, f'{style} {vp}: shed text not in the accessible description ({r["desc"]!r})')
+            if r['shed'] and r['visible']:
                 tip = rig.act(0, 'mousemove')['tip']
                 check(tip and any(k == s('Cycle_Tip_Key') for k, _ in tip[-1]['items']), f'{style} {vp}: shed key not in the tooltip {tip[-1]["items"] if tip else None}')
             done.append(f'{style[:4]}{vp[0]}x{vp[1]}:{r["visible"]}/7{"+shed" if r["shed"] else ""}')
