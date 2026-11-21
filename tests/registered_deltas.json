@@ -528,6 +528,15 @@
    "reason": "Fix round 2, item B (review Medium 6, ruling R1). fitTableBody took the first chrome where every column fitted, then the first shed level, so the title or header could take a whole row as the card grew: 5 Table falls on the growth ladder at 675a1c9, 0 at this head (36 steps where a lower item gave way to a strictly higher one, each printed with both tuples). Every legacy fixture at the five standard sizes is DOM-identical to 675a1c9 (264/264).",
    "releaseNote": "A larger Table card never shows fewer rows; the title and header give way to rows on small cards.",
    "ownerReview": "Customer-visible on small cards (the title and header now yield to rows); goes to the owner for review. Default-size cards changed: 0 of 264."
+  },
+  {
+   "name": "S-canonical-shared-number-formatter",
+   "kind": "behaviour",
+   "gate": "tests/shared2_tests.py S07, S08 (and _shared/tests/numberFormat.sweep.cjs on the canonical file)",
+   "customer": "Measures print the text Power BI's own formatter prints for the same format string. Example: a #,0.0,,\"M\" column now reads 308,000.0,,M, as a Power BI table beside it does (it read 308,000.0); a format string with no format prints small and very large numbers the way Power BI does (5E-324, 1E+21).",
+   "reason": "Fix round 2 Step S: src/shared/numberFormat.ts replaced by the canonical _shared/formatting/numberFormat.ts (sha256 1c14005e... -> 9109c824..., the owner-approved lint-only revision of 02b1ab09...). Over the 109,267 recorded Microsoft pairs, 57,320 change: 41,330 now print Microsoft's text; 13,055 are named deliberate differences the shared sweep checks pair by pair; 2,935 recorded rows the sweep does not call match the named classes finite-not-infinity (1,741) and integer-digits-kept (1,194) by shape. Every legacy fixture at the five standard sizes is DOM-identical before and after (264/264).",
+   "releaseNote": "Number formats print exactly as Power BI prints them.",
+   "ownerReview": "Owner rule 2026-11-19 ('yes match'): the shared formatter rolls into certified visuals even where certified output changes."
   }
  ]
 }

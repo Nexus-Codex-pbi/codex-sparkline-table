@@ -407,8 +407,22 @@ SCALED = {
     '$#,0,': ['$0', '$12', '$4,568', '-$1,235', '$1', '$0', '$1'],
     '$#,0,.0': ['$0.0', '$12.3', '$4,567.9', '-$1,234.6', '$1.0', '$0.0', '$1.2'],
 }
-# Not scaled by Microsoft: must stay byte-identical to the pre-round head (owner question on `#,0.0,,"M"` open).
-UNSCALED = ['#,0.0,,"M"', '0.0,,"M"', '#,0,,"M"', '$#,0,"K"', '#,0', '$#,0', '#,0.00', '0.0%', '#,0;(#,0)']
+# Not scaled by Microsoft. Until fix round 2 Step S these were pinned byte-identical to the pre-round head; Step S
+# copied the canonical shared formatter (sha256 9109c824...), which prints Microsoft's text for every one of them,
+# so they are now pinned to Microsoft's output (measured with the round's oracle, re-measured with --oracle).
+# `#,0.0,,"M"` and `0.0,,"M"`: Microsoft does not scale a comma that a literal follows and prints it (",,M").
+UNSCALED_MS = {
+    '#,0.0,,"M"': ['0.0,,M', '12,345.0,,M', '4,567,890.0,,M', '-1,234,567.0,,M', '999.0,,M', '-0.4,,M', '1,234.6,,M'],
+    '0.0,,"M"': ['0.0,,M', '12345.0,,M', '4567890.0,,M', '-1234567.0,,M', '999.0,,M', '-0.4,,M', '1234.6,,M'],
+    '#,0,,"M"': ['0M', '12,345M', '4,567,890M', '-1,234,567M', '999M', '0M', '1,235M'],
+    '$#,0,"K"': ['$0K', '$12,345K', '$4,567,890K', '-$1,234,567K', '$999K', '$0K', '$1,235K'],
+    '#,0': ['0', '12,345', '4,567,890', '-1,234,567', '999', '0', '1,235'],
+    '$#,0': ['$0', '$12,345', '$4,567,890', '-$1,234,567', '$999', '$0', '$1,235'],
+    '#,0.00': ['0.00', '12,345.00', '4,567,890.00', '-1,234,567.00', '999.00', '-0.40', '1,234.57'],
+    '0.0%': ['0.0%', '1234500.0%', '456789000.0%', '-123456700.0%', '99900.0%', '-40.0%', '123456.8%'],
+    '#,0;(#,0)': ['0', '12,345', '4,567,890', '(1,234,567)', '999', '(0)', '1,235'],
+}
+UNSCALED = list(UNSCALED_MS)
 # B8 (shared round 1 carried in): quoted literals around the digits print, as Microsoft prints them. `0.0" kg"`
 # only at values under 1000: the legacy path groups a format with no grouping comma (OPEN below covers `0,`).
 LITERALS = {
@@ -456,7 +470,7 @@ process.stdout.write(JSON.stringify(out));"""
     return json.loads(r.stdout)
 
 
-@case('S07', 'rule 3: scaling commas print what Microsoft prints (and did not before); unscaled formats byte-identical to the pre-round head; two divergences pinned OPEN')
+@case('S07', 'rule 3: scaling commas print what Microsoft prints (and did not before); unscaled formats print Microsoft\'s text (Step S); one divergence pinned OPEN')
 def s07(rig, ctx):
     lit = [[v, f] for f, (vals, _) in LITERALS.items() for v in vals]
     pairs = [[v, f] for f in SCALED for v in VALUES] + [[v, f] for f in UNSCALED for v in VALUES] + [[v, f] for (f, v) in OPEN] + lit
@@ -473,6 +487,8 @@ def s07(rig, ctx):
         ms = oracle_eval(pairs, ctx.oracle)
         want = [x for f in SCALED for x in SCALED[f]]
         check(ms[:len(want)] == want, 'the recorded Microsoft outputs no longer match the oracle')
+        u0 = len(SCALED) * len(VALUES)
+        check(ms[u0:u0 + len(UNSCALED) * len(VALUES)] == [x for f in UNSCALED for x in UNSCALED_MS[f]], 'the recorded unscaled Microsoft outputs no longer match the oracle')
         o0 = len(SCALED) * len(VALUES) + len(UNSCALED) * len(VALUES)
         check(ms[o0:o0 + len(OPEN)] == [m for (_, m) in OPEN.values()], 'OPEN oracle values moved')
         check(ms[o0 + len(OPEN):] == [x for _, (_, w) in LITERALS.items() for x in w], 'the recorded literal outputs no longer match the oracle')
@@ -484,12 +500,11 @@ def s07(rig, ctx):
         check(wrong > 0, f'{f}: the pre-round head already printed Microsoft\'s output (the case cannot see rule 3)')
         before_wrong += wrong
         i += len(VALUES)
+    unscaled_moved = 0
     for f in UNSCALED:
         got, old = head[i:i + len(VALUES)], pre[i:i + len(VALUES)]
-        if not re.search(r'[#0],[#0]', f.split(';')[0].split('.')[0]):
-            # Step 0 (grouping-follows-pattern): no grouping comma in the integer part, so separators aside
-            got, old = [x.replace(',', '') for x in got], [x.replace(',', '') for x in old]
-        check(got == old, f'{f}: {got} vs pre-round {old}')
+        check(got == UNSCALED_MS[f], f'{f}: {got} vs Microsoft {UNSCALED_MS[f]}')
+        unscaled_moved += sum(1 for o, e in zip(old, UNSCALED_MS[f]) if o != e)
         i += len(VALUES)
     for (f, v), (pinned, ms) in OPEN.items():
         check(head[i] == pinned, f'OPEN {f} {v}: now {head[i]!r} (pinned {pinned!r}, Microsoft {ms!r}): update the pin and the report')
@@ -501,7 +516,7 @@ def s07(rig, ctx):
         i += len(vals)
     src = 'live oracle' if ctx.oracle else 'recorded literals'
     return (f'{len(SCALED)} scaling formats x {len(VALUES)} values = Microsoft ({src}); pre-round head wrong on {before_wrong} of '
-            f'{len(SCALED) * len(VALUES)}; {len(UNSCALED)} unscaled formats x {len(VALUES)} byte-identical; {len(OPEN)} OPEN pins hold; '
+            f'{len(SCALED) * len(VALUES)}; {len(UNSCALED)} unscaled formats x {len(VALUES)} = Microsoft ({unscaled_moved} differ from the pre-round head);{len(OPEN)} OPEN pins hold; '
             f'B8 literals: {len(lit)} outputs = Microsoft, pre-round head without the unit; GROUPING {len(GROUPING)} = Microsoft, {GROUPING_PRE} grouped')
 
 
@@ -513,19 +528,18 @@ def measure_fixture(fmt):
 CELL_JS = "() => [...document.querySelectorAll('tbody tr td.measure-cell')].map(td => td.textContent.trim()).filter(t => !/[▲▼]/.test(t))"
 
 
-@case('S08', 'rule 3 in a render: `#,0,` and `#,0,,.0"M"` print the scaled value; `#,0.0,,"M"` prints what the pre-round head prints')
+@case('S08', 'rule 3 in a render: `#,0,` and `#,0,,.0"M"` print the scaled value; `#,0.0,,"M"` prints Microsoft\'s text (Step S)')
 def s08(rig, ctx):
     out = []
     # the value column is each team's total (tests/desktop3_tests.py TEAMS): 308000, 305000, 285000, 267000
-    for fmt, want in (('#,0,', ['308', '305', '285', '267']), ('#,0,,.0"M"', ['0.3M', '0.3M', '0.3M', '0.3M'])):
+    # Step S (canonical shared formatter): `#,0.0,,"M"` prints what Microsoft prints, the unscaled value and ",,M"
+    for fmt, want in (('#,0,', ['308', '305', '285', '267']), ('#,0,,.0"M"', ['0.3M', '0.3M', '0.3M', '0.3M']),
+                      ('#,0.0,,"M"', ['308,000.0,,M', '305,000.0,,M', '285,000.0,,M', '267,000.0,,M'])):
         head = rig.mount('head', measure_fixture(fmt), {}, w=552, h=320).evaluate(CELL_JS)
         pre = rig.mount('pre', measure_fixture(fmt), {}, w=552, h=320).evaluate(CELL_JS)
         check(head == want, f'{fmt}: {head} vs {want}')
         check(pre != want, f'{fmt}: the pre-round head already printed {pre}')
         out.append(f'{fmt} {pre} -> {head}')
-    fmt = '#,0.0,,"M"'
-    same_as_pre(rig, measure_fixture(fmt), {}, f'{fmt} render', w=552, h=320)
-    out.append(f'{fmt} identical')
     return '; '.join(out)
 
 

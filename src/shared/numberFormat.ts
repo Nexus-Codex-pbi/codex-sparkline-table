@@ -1,36 +1,83 @@
 "use strict";
 
 /**
- *  Power BI model format-string → fraction digits.
+ *  Power BI model format string → the text Power BI prints for a number.
  *
- *  WHY THIS EXISTS. Six visuals each carried a copy of the same hand-rolled
- *  formatter, and every copy derived ONE decimal count and used it as BOTH
- *  minimumFractionDigits and maximumFractionDigits:
+ *  THE REFERENCE is powerbi-visuals-utils-formattingutils 6.1.2
+ *  (`valueFormatter.format(value, format, undefined, locale)`), the library
+ *  Microsoft's own visuals format with. A custom pattern is read here the way
+ *  that library reads it, step for step (section choice, scaling, rounding,
+ *  digit placement). The aim is that a measure prints the same text in this
+ *  suite as in a table beside it; that is checked against the library, not
+ *  against Power BI Desktop. The library itself is deliberately NOT bundled:
+ *  a runtime package in every visual is a certification-surface change. This
+ *  file is a pure function over a string, checked against the library's
+ *  recorded output (`_shared/tests/numberFormat.sweep.cjs`).
  *
- *      const dm = format.match(/\.([0#]+)/);
- *      const dec = dm ? dm[1].replace(/#/g, "").length : 0;
+ *  DELIBERATE DIFFERENCES from the reference. Each is a named class in the
+ *  sweep test, which states the exact text expected for every pair it runs:
+ *    - finite-not-infinity: a finite value never prints as infinity (percent
+ *      of a value near the top of the double range prints its digits; an
+ *      exponent pattern moves the power of ten in the text).
+ *    - empty-section-keeps-value: an EMPTY section (no characters at all)
+ *      does not blank a non-zero value. A negative value is sent through the
+ *      positive section with its sign (`0.0;;"flat"` prints -3.5 as "-3.5";
+ *      reference: ""); where that section has no digit placeholder either,
+ *      and for a positive value with an empty positive section, the value
+ *      prints as it does with no format. What the positive section then
+ *      prints is its own business: `#;` prints -0.1 as "", as it prints 0.1.
+ *      An empty ZERO section does print nothing, and a section of spaces
+ *      prints its spaces, as the reference does.
+ *    - integer-digits-kept: `.00` keeps the integer digits (the reference
+ *      prints 1234.5 as ".50").
+ *    - no-format-trimmed / named-format-prints-value: with no format string
+ *      the reference prints the double's shortest round-trip digits; given
+ *      the NAME of a predefined format (General, General Number, Currency,
+ *      Fixed, Standard, Percent, Scientific, Yes/No, True/False, On/Off,
+ *      spaces around it allowed) it prints the name in place of the number.
+ *      Both print the value here, in the reference's notation (plain from
+ *      0.0001 up to 1e15, exponent outside) with the digits trimmed: at most
+ *      three decimals, three significant digits below 0.001, four in exponent
+ *      notation, no thousands separator (owner decision 2026-11-20). Any
+ *      other word prints as the reference prints it, letter for letter.
+ *    - unsigned-exponent-keeps-digits / lowercase-exponent-rounds: see
+ *      scientificSection.
+ *    - parenthesised-scaling-comma: a scaling comma closing a parenthesised
+ *      section scales (`#,0,;(#,0,)`), so both signs of one measure read at
+ *      the same magnitude. Spaces outside the parentheses do not change that.
+ *    - standard strings: a value that rounds to zero carries no sign
+ *      (standard-negative-zero); `D` pads a negative integer
+ *      (d-pads-negative); `X` never prints "undefined"
+ *      (hex-never-undefined); `F` prints digits, never "1e+21"
+ *      (standard-wide-digits); under N, C and P a value below 0.000001
+ *      prints its shortest decimal digits rounded half up to the requested
+ *      places (standard-small-digits: the reference prints 0.00000015 as
+ *      "1.00000005" under N8).
+ *  A non-finite value prints "NaN", "+Infinity" or "-Infinity" with no unit,
+ *  as the reference does.
  *
- *  `#` is an OPTIONAL digit and `0` is a REQUIRED one, so stripping the `#`s
- *  yields the minimum and throws the maximum away. A model format of `0.##`
- *  therefore rendered 12.34 as `12` — the author's optional decimals were
- *  silently truncated (NEXUS cycle-02 F3). The currency branch had the same
- *  defect through `/\.([0]+)/`, which cannot see the `##` in `$#,##0.##`.
+ *  LOCALES. The suite ships in English: en-US, en-GB, en-AU, en-CA, en-NZ and
+ *  en-IE are the supported cultures, and the ones whose standard strings are
+ *  checked against the reference. The decimal point and the thousands
+ *  separator are the host's for the locale, and the digits are Latin
+ *  whatever digits the locale writes; a standard letter this file does not
+ *  know prints the host's own text for the locale, digits included. Currency
+ *  (`C`) takes its symbol and negative form from the reference for those six
+ *  cultures; any other locale prints the en-US symbol and form around its own
+ *  marks.
  *
- *  The correct reading of a .NET/Power BI custom numeric format's fraction
- *  section is two numbers, not one:
- *      min = count of `0` after the decimal point   (required digits)
- *      max = min + count of `#`                     (plus optional digits)
- *
- *  Deliberately NOT powerbi-visuals-utils-formattingutils: none of the six
- *  visuals depend on it today, and adding a runtime package to the bundle is
- *  a certification-surface change. This is a pure function over a string.
+ *  History: six visuals each carried a hand-rolled copy that read ONE decimal
+ *  count from the pattern (`0.##` printed 12.34 as "12"); later rounds added
+ *  literals, scaling commas, exponents and placement one class at a time, and
+ *  every independent review found another class. Round 4 (2026-11-20) replaced
+ *  the stack of special cases with the reference's own reading.
  */
 
 /** Digits after the decimal point that a model format requires / permits. */
 export function fractionDigitsFor(format: string | null | undefined): { min: number; max: number } {
     if (!format) return { min: 0, max: 0 };
-    // First fraction section only — matches the legacy regex so multi-section
-    // formats ("0.00%;-0.00%;0.00%") keep reading their positive section.
+    // First fraction section only, so multi-section formats
+    // ("0.00%;-0.00%;0.00%") keep reading their positive section.
     const dm = format.match(/\.([0#]+)/);
     if (!dm) return { min: 0, max: 0 };
     const section = dm[1];
@@ -39,15 +86,17 @@ export function fractionDigitsFor(format: string | null | undefined): { min: num
     return { min, max: min + optional };
 }
 
+/** Sections of a format, split on `;` outside quotes and escapes. */
 export function numericSections(format: string): string[] {
     const sections: string[] = [];
     let start = 0;
     let quote = "";
     for (let i = 0; i < format.length; i++) {
         const c = format[i];
-        if (c === "\\") { i++; continue; }
         if (quote) {
             if (c === quote) quote = "";
+        } else if (c === "\\") {
+            i++;
         } else if (c === '"' || c === "'") {
             quote = c;
         } else if (c === ";") {
@@ -59,518 +108,587 @@ export function numericSections(format: string): string[] {
     return sections;
 }
 
+const STANDARD_FORMAT = /^[a-z]\d{0,2}$/i;
+// The names DAX gives its predefined numeric formats. A name is not a pattern.
+const NAMED_FORMAT = /^ *(general( number)?|currency|fixed|standard|percent|scientific|yes\/no|true\/false|on\/off) *$/i;
+const SCIENTIFIC_FORMAT = /e[+-]*[0#]+/i;
+
 /**
- *  Render a number the way the six visuals' duplicated `formatValue` did, with
- *  the min/max split above applied. Behaviour preserved verbatim otherwise:
+ *  Format a finite number with a Power BI model format string.
  *
- *    - no format          → plain locale string
- *    - contains `%`       → value * 100, fixed to the `0.(0+)%` digit count
- *    - leading $ £ € ¥    → symbol prefix + grouped locale string
- *    - anything else      → grouped locale string
- *
- *  `locale` is passed straight to toLocaleString; undefined means the host
- *  default, which is what four of the six callers used. Callback Card pins
- *  "en-AU" and must keep doing so.
- *
- *  Callers keep their own null/non-finite guard — the five copies disagreed on
- *  it (`n == null || !isFinite(n)` vs `!isFinite(n)`) and that is not this
- *  function's business to unify.
+ *  `locale` supplies the decimal point and the thousands separator; undefined
+ *  means the host default. Callers keep their own null guard; a non-finite
+ *  number prints as "NaN", "+Infinity" or "-Infinity".
  */
 export function formatModelNumber(n: number, format: string | null | undefined, locale?: string): string {
-    // No format string: no thousands separator, as Power BI prints it (owner
-    // decision 2026-11-20, "no comma by default"). Decimals as before.
-    if (!format) return n.toLocaleString(locale, { useGrouping: false });
-    // Multi-section formats (`pos;neg[;zero]`): route a non-negative value to
-    // its own section instead of feeding the whole string to the branches below
-    // (astra pass three added only the accounting negative). Then unescape .NET
-    // backslash literals — Desktop's own default currency format is
-    // `\$#,0.00;(\$#,0.00);\$#,0.00` and the visuals printed "\$300K"
-    // (Neil 2026-09-12). Sections split BEFORE the unescape so `\;` never splits.
+    if (typeof n !== "number") return String(n);
+    if (!isFinite(n)) return isNaN(n) ? "NaN" : n > 0 ? "+Infinity" : "-Infinity";
+    // No format, or the name of a predefined format, which is not a pattern.
+    if (!format || NAMED_FORMAT.test(format)) return plainNumber(n, locale);
+    if (STANDARD_FORMAT.test(format)) return standardNumber(n, format, locale);
+
+    // positive[;negative[;zero]]: chosen by the sign of the value itself, and
+    // an explicit negative section prints the magnitude as that section says.
     const sections = numericSections(format);
-    if (sections.length > 1) {
-        if (n < 0) {
-            const negative = sections[1]?.trim();
-            if (negative?.startsWith("(") && negative.endsWith(")")) {
-                const body = formatModelNumber(Math.abs(n), negative.slice(1, -1), locale);
-                // .NET: a negative that rounds to zero in its own section is
-                // rendered with the positive section, never as "(0.00)".
-                return /[1-9]/.test(body) ? `(${body})` : formatModelNumber(0, sections[0], locale);
+    const explicit = sections.length > 1;
+    let section = n > 0 ? sections[0] : n === 0 ? (sections.length > 2 ? sections[2] : sections[0]) : explicit ? sections[1] : sections[0];
+    let value = explicit ? Math.abs(n) : n;
+    if (explicit && n !== 0 && section === "") {
+        // An empty section does not blank a non-zero value.
+        if (n > 0 || !symbolsOf(sections[0]).some(isPlaceholder)) return plainNumber(n, locale);
+        section = sections[0];
+        value = n;
+    }
+    const symbols = symbolsOf(section);
+    const exponent = SCIENTIFIC_FORMAT.exec(symbols.map((s) => (s.lit ? "\uE100" : s.c)).join(""));
+    if (exponent) return scientificSection(value, symbols, exponent.index, locale);
+    return customSection(value, symbols, locale);
+}
+
+interface LocaleMarks { point: string; group: string; }
+
+const marksByLocale = new Map<string, LocaleMarks>();
+
+/**
+ *  The locale's decimal point and thousands separator, read once per locale
+ *  from the host's number parts with Latin digits (a locale whose own digits
+ *  are not Latin would otherwise hand back a digit as its separator). A
+ *  locale the host does not know prints with English marks.
+ */
+function localeMarks(locale?: string): LocaleMarks {
+    const key = locale || "";
+    let marks = marksByLocale.get(key);
+    if (!marks) {
+        marks = { point: ".", group: "," };
+        try {
+            const parts = new Intl.NumberFormat(locale, { numberingSystem: "latn", useGrouping: true }).formatToParts(12345678.5);
+            for (const part of parts) {
+                if (part.type === "decimal") marks.point = part.value;
+                else if (part.type === "group") marks.group = part.value;
             }
-            // Any other explicit negative section prints the magnitude with
-            // that section as written (shared-code round 3, 2026-11-20):
-            // `0.0" gain";0.0" loss"` printed -3.5 as "-3.5", never "3.5 loss".
-            if (negative && typeof n === "number" && isFinite(n)) {
-                const own = formatNegativeSection(n, sections[1], locale);
-                if (own !== null) return own;
-            }
-            // An empty negative section means the positive one, with a minus.
-            if (!negative && typeof n === "number" && isFinite(n)) return formatModelNumber(n, sections[0], locale);
-        } else if (n === 0 && sections.length >= 3 && sections[2].trim()) {
-            return formatModelNumber(0, sections[2], locale);
-        } else {
-            return formatModelNumber(n, sections[0], locale);
+        } catch {
+            // not a locale: English marks
         }
+        if (marksByLocale.size >= 64) marksByLocale.clear();
+        marksByLocale.set(key, marks);
     }
-    // Number scaling commas (shared-code round 2, 2026-11-20, owner: "match"):
-    // `#,0,,.0"M"` prints 4567890 as "4.6M". The value is divided here and the
-    // scaling commas dropped, so every branch below sees an ordinary pattern.
-    if (typeof n === "number" && isFinite(n)) {
-        const scaled = scaleCommas(format, sections.length > 1 ? sections[0] : format);
-        if (scaled.power > 0) {
-            const out = formatModelNumber(n / Math.pow(1000, scaled.power), scaled.format, locale);
-            // A value that scales to zero carries no sign ("0", never "-0").
-            return out.charAt(0) === "-" && !/[1-9]/.test(out) ? out.slice(1) : out;
-        }
+    return marks;
+}
+
+/** The host's own text for a number, for a format letter this file does not know. */
+function hostText(n: number, locale?: string): string {
+    try {
+        return n.toLocaleString(locale);
+    } catch {
+        return n.toLocaleString("en-US");
     }
-    // Quoted ("kg", 'hrs') and backslash-escaped literals around the number
-    // (shared-code round 1, 2026-11-19). The branches below read only the digit
-    // pattern, so `0.0" kg"` printed 12.25 as "12.3" and `#,0.00 "hrs"` lost
-    // its unit. A section whose literals the legacy path already renders (no
-    // literal at all, or an escaped currency prefix such as Desktop's own
-    // `\$#,0.00`) keeps that path byte for byte.
-    // Exponent formats, literals inside the digit run, zero-padded integer
-    // patterns and unquoted text around the number (shared-code round 3,
-    // 2026-11-20). The branches below read only a decimal count, so `0.00E+00`
-    // printed 0.00125 as "0.00", `00000` printed 42 as "42", `"part "00"-"00`
-    // printed 1234 as "1,234", and `0.0 kg` and `+0.0;-0.0` lost " kg" and "+".
-    if (typeof n === "number" && isFinite(n)) {
-        const plan = placementPlan(format);
-        if (plan && (planIsStrict(plan) || plan.rawText)) {
-            return formatPlaced(n, plan, locale, planIsStrict(plan), true).text;
-        }
-    }
-    if (typeof n === "number" && isFinite(n)) {
-        const layout = literalLayout(format);
-        if (layout) return formatWithLiterals(n, layout, locale);
-    }
-    return formatSection(n, format, locale);
 }
 
 /**
- *  Number scaling: each comma immediately left of the decimal point, or
- *  closing the section, divides the value by 1000. Measured against
- *  powerbi-visuals-utils-formattingutils 6.1.2, which scales in exactly those
- *  two positions: `0,` and `#,0,,.0"M"` scale; `#,0.0,,"M"` and `#,0,,"M"`
- *  (commas after the decimals, or followed by a literal) do not, and stay on
- *  the paths below unchanged. Quoted and escaped characters never count.
- *
- *  `format` may hold several sections (only on the negative fall-through of
- *  formatModelNumber): the power is read from `reference` (the positive
- *  section) and the scaling commas are dropped from every section.
+ *  No format string. The reference prints every digit of the double in plain
+ *  notation from 0.0001 up to 1e15 and exponent notation outside it; this
+ *  keeps the same switch points and trims the digits: at most three decimals,
+ *  three significant digits below 0.001 ("0.0004"), and at most three mantissa
+ *  decimals in exponent notation ("1.235E+20", "5E-5"). No thousands separator.
  */
-function scaleCommas(format: string, reference: string): { format: string; power: number } {
-    const power = scalePowerOf(reference).power;
-    if (!power) return { format, power: 0 };
-    if (format === reference) return { format: scalePowerOf(format).stripped, power };
-    return { format: numericSections(format).map((s) => scalePowerOf(s).stripped).join(";"), power };
+function plainNumber(n: number, locale?: string): string {
+    if (n === 0) return "0";
+    const abs = Math.abs(n);
+    const sign = n < 0 ? "-" : "";
+    const point = localeMarks(locale).point;
+    if (abs < 1e-4 || abs >= 1e15) {
+        // Four significant digits. Rounded through a number where that stays finite (the
+        // smallest doubles keep their short text); in the text itself at the top of the range.
+        const rounded = Number(abs.toPrecision(4));
+        const parts = (isFinite(rounded) ? rounded.toExponential() : abs.toExponential(3)).split("e");
+        return sign + parts[0].replace(/\.0+$|(\.\d*?)0+$/, "$1").replace(".", point) + "E" + parts[1];
+    }
+    if (abs < 0.001) return sign + Number(abs.toPrecision(3)).toFixed(7).replace(/0+$/, "").replace(".", point);
+    // Through Number(): past twelve integer digits toFixed(3) prints digits the double does not hold.
+    const text = String(Number(abs.toFixed(3)));
+    return (text === "0" ? "" : sign) + text.replace(".", point);
 }
 
-function scalePowerOf(section: string): { stripped: string; power: number } {
-    const none = { stripped: section, power: 0 };
-    const raw: boolean[] = [];
-    let dot = -1;
+/** Thousands separators into a run of integer digits. */
+function grouped(digits: string, group: string): string {
+    return digits.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+}
+
+/** "1234.50" → "1,234.50" in the locale's marks; the input uses "." and no sign. */
+function localised(fixed: string, marks: LocaleMarks, group: boolean): string {
+    const split = fixed.split(".");
+    const whole = group ? grouped(split[0], marks.group) : split[0];
+    return split.length > 1 ? whole + marks.point + split[1] : whole;
+}
+
+/** |x| as plain digits: JavaScript's shortest text for the double, exponent notation written out. */
+function expandedText(x: number): { whole: string; right: string } {
+    const split = String(x).split("e");
+    const mantissa = split[0].split(".");
+    let whole = mantissa[0];
+    let right = mantissa.length > 1 ? mantissa[1] : "";
+    const exponent = split.length > 1 ? parseInt(split[1], 10) : 0;
+    if (exponent > 0) {
+        right = right.padEnd(exponent, "0");
+        whole += right.slice(0, exponent);
+        right = right.substring(exponent);
+    } else if (exponent < 0) {
+        right = "0".repeat(-exponent - 1) + whole + right;
+        whole = "0";
+    }
+    return { whole, right };
+}
+
+/** Plain decimal digits rounded half up to `precision` decimals, in the text (no arithmetic on a double). */
+function roundedText(whole: string, right: string, precision: number): string {
+    if (right.length <= precision) return precision > 0 ? whole + "." + right.padEnd(precision, "0") : whole;
+    const kept = (whole + right.slice(0, precision)).split("");
+    if (right.charAt(precision) >= "5") {
+        let i = kept.length - 1;
+        while (i >= 0 && kept[i] === "9") kept[i--] = "0";
+        if (i >= 0) kept[i] = String(Number(kept[i]) + 1);
+        else kept.unshift("1");
+    }
+    const all = kept.join("");
+    return precision > 0 ? all.slice(0, all.length - precision) + "." + all.slice(all.length - precision) : all;
+}
+
+/**
+ *  N, C and P (`percent`: the value two places up) round the way the reference
+ *  does: `Math.round(x * 10^p) / 10^p`, then the shortest text of that double
+ *  cut or zero-filled to `p` decimals. (So 0.995 is "1.00" under N2 while the
+ *  custom pattern `0.00` prints "0.99": the two paths round differently in
+ *  Power BI too.)
+ *
+ *  Below 0.000001 the reference's text is wrong (it pads the exponent form on
+ *  the wrong side: 1.5e-7 prints "1.00000005"), and a double cannot carry the
+ *  rounding either (1e-25 * 1e25 / 1e25 is 9.999999999999999e-26). There the
+ *  value's shortest decimal digits are rounded half up in the text, so a
+ *  value that fits the requested places prints unchanged.
+ */
+function roundedStandard(abs: number, precision: number, percent: boolean): string {
+    const digits = expandedText(abs);
+    if (percent) {
+        const right = digits.right.padEnd(2, "0");
+        digits.whole = (digits.whole + right.slice(0, 2)).replace(/^0+(?=\d)/, "");
+        digits.right = right.slice(2);
+    }
+    if (digits.whole === "0" && digits.right.slice(0, 6) === "000000" && /[1-9]/.test(digits.right)) {
+        return roundedText("0", digits.right, Math.max(0, precision));
+    }
+    const x = percent ? abs * 100 : abs;
+    const factor = Math.pow(10, precision);
+    let rounded = Math.round(x * factor) / factor;
+    if (!isFinite(rounded)) rounded = x;
+    const text = expandedText(rounded);
+    if (precision <= 0) return text.whole;
+    // Never longer than `precision`: through 22 places 10^p is exact and the
+    // quotient of an integer by it round-trips in p decimals; from 23 places a
+    // value of 0.000001 or more has at most 23 decimals in its shortest text.
+    return text.whole + "." + text.right.padEnd(precision, "0");
+}
+
+/** Currency symbol and negative form per culture, from the reference's table. */
+const CURRENCY: { [locale: string]: { symbol: string; parenthesised: boolean } } = {
+    "en-US": { symbol: "$", parenthesised: true },
+    "en-GB": { symbol: "\u00A3", parenthesised: false },
+    "en-AU": { symbol: "$", parenthesised: false },
+    "en-CA": { symbol: "$", parenthesised: false },
+    "en-NZ": { symbol: "$", parenthesised: false },
+    "en-IE": { symbol: "\u20AC", parenthesised: false },
+};
+
+/**
+ *  .NET standard format strings (one letter, up to two precision digits), as
+ *  the reference prints them: N grouped, C currency in the culture's form,
+ *  P percent with a space before the sign, F fixed, D padded integer, E
+ *  exponent with three exponent digits, G general, R round-trip, X
+ *  hexadecimal. Any other letter prints the host's own text for the number.
+ */
+function standardNumber(n: number, format: string, locale?: string): string {
+    const letter = format.charAt(0);
+    const given = format.length > 1 ? parseInt(format.slice(1), 10) : undefined;
+    const places = given === undefined ? 2 : given;
+    const marks = localeMarks(locale);
+    const abs = Math.abs(n);
+    const point = (s: string): string => (marks.point === "." ? s : s.replace(".", marks.point));
+    // A sign is printed only beside a digit that is not zero.
+    const negative = (body: string): boolean => n < 0 && /[1-9]/.test(body);
+    try {
+        switch (letter.toUpperCase()) {
+            case "N": {
+                const body = localised(roundedStandard(abs, places, false), marks, true);
+                return negative(body) ? "-" + body : body;
+            }
+            case "C": {
+                const culture = (locale !== undefined && Object.prototype.hasOwnProperty.call(CURRENCY, locale) && CURRENCY[locale]) || CURRENCY["en-US"];
+                const body = culture.symbol + localised(roundedStandard(abs, places, false), marks, true);
+                if (!negative(body)) return body;
+                return culture.parenthesised ? `(${body})` : "-" + body;
+            }
+            case "P": {
+                // At the top of the double range the product is infinite: the digits N prints, two places up.
+                const body = localised(isFinite(abs * 100) ? roundedStandard(abs, places, true) : expandedText(abs).whole + "00" + (places > 0 ? "." + "0".repeat(places) : ""), marks, true);
+                return (negative(body) ? "-" + body : body) + " %";
+            }
+            case "F": {
+                // toFixed, as the reference; past 1e21 toFixed answers "1e+21", so the digits are written out.
+                const body = abs < 1e21 ? abs.toFixed(places) : expandedText(abs).whole + (places > 0 ? "." + "0".repeat(places) : "");
+                return point(negative(body) ? "-" + body : body);
+            }
+            case "D": {
+                // Zero-padded to the given length. The reference pads the plain text of a
+                // positive value only; a negative integer is padded here as .NET pads it.
+                const pad = (t: string): string => (given !== undefined && t.length < given ? "0".repeat(given - t.length) + t : t);
+                if (n < 0) return Math.floor(n) === n && abs < 1e21 ? "-" + pad(abs.toString()) : point(n.toString());
+                return point(pad(abs.toString()));
+            }
+            case "E": {
+                const pattern = symbolsOf("0." + "0".repeat(given === undefined ? 6 : given) + letter + "+000");
+                return scientificSection(n, pattern, pattern.length - 5, locale);
+            }
+            case "G": {
+                if (abs === 0 || (1e-4 <= abs && abs < 1e15)) return point(given !== undefined ? n.toPrecision(given) : n.toString());
+                return point((given !== undefined ? n.toExponential(given) : n.toExponential()).replace("e", "E"));
+            }
+            case "R":
+                return point(n.toString());
+            case "X": {
+                let hex = abs.toString(16);
+                if (letter === "X") hex = hex.toUpperCase();
+                if (given !== undefined && hex.length < given) hex = "0".repeat(given - hex.length) + hex;
+                return (n < 0 ? "-" : "") + point(hex);
+            }
+            default:
+                return hostText(n, locale);
+        }
+    } catch {
+        return hostText(n, locale);
+    }
+}
+
+interface FormatSymbol { c: string; lit: boolean; }
+
+function isPlaceholder(s: FormatSymbol): boolean {
+    return !s.lit && (s.c === "0" || s.c === "#");
+}
+
+/**
+ *  One section as pattern characters and literal runs: "…", '…' and \x are
+ *  literals; an unterminated quote runs to the end of the section and a
+ *  trailing backslash is dropped (.NET and the reference do the same).
+ */
+function symbolsOf(section: string): FormatSymbol[] {
+    const out: FormatSymbol[] = [];
     for (let i = 0; i < section.length; i++) {
         const c = section[i];
-        if (c === "\\" && i + 1 < section.length) {
+        if (c === "\\") {
+            out.push({ c: i + 1 < section.length ? section[i + 1] : "", lit: true });
             i++;
         } else if (c === '"' || c === "'") {
-            const end = section.indexOf(c, i + 1);
-            if (end < 0) return none;
+            const close = section.indexOf(c, i + 1);
+            const end = close < 0 ? section.length : close;
+            out.push({ c: section.slice(i + 1, end), lit: true });
             i = end;
         } else {
-            raw[i] = true;
-            if (c === "." && dot < 0) dot = i;
-        }
-    }
-    const anchor = dot < 0 ? section.length : dot;
-    let start = anchor;
-    while (start > 0 && raw[start - 1] && section[start - 1] === ",") start--;
-    if (start === anchor || start === 0 || !raw[start - 1] || "0#".indexOf(section[start - 1]) < 0) return none;
-    return { stripped: section.slice(0, start) + section.slice(anchor), power: anchor - start };
-}
-
-/**
- *  Thousands separators are printed only where the pattern asks for them: an
- *  unquoted comma followed by a digit placeholder in the integer part
- *  (`#,0`, `#,##0.00`, `$#,0`). `0`, `0.0`, `0.0%` and `$0.00` print 2000 as
- *  "2000", as Power BI does (owner decision 2026-11-20: "no comma by
- *  default"; before it every non-percent pattern was grouped and no percent
- *  pattern was). Standard format strings keep .NET's rule: G, F, D, E and X
- *  are not grouped, the others (N, C, P) are; "General" is not.
- */
-function wantsGrouping(section: string): boolean {
-    const word = section.trim();
-    if (/^[A-Za-z]\d*$/.test(word)) return !/^[GgFfDdEeXx]/.test(word);
-    if (/^general$/i.test(word)) return false;
-    const tokens = tokenizeSection(section);
-    if (!tokens) return true;
-    const isDigit = (t: FormatToken): boolean => t.raw && (t.text === "0" || t.text === "#");
-    if (!tokens.some(isDigit)) return true;
-    let pendingComma = false;
-    for (const t of tokens) {
-        if (!t.raw) continue;
-        if (t.text === ".") break;
-        if (isDigit(t) && pendingComma) return true;
-        if (t.text === ",") pendingComma = true;
-    }
-    return false;
-}
-
-/** One numeric section through the legacy branches (no literal handling). */
-function formatSection(n: number, format: string, locale?: string): string {
-    const useGrouping = wantsGrouping(format);
-    if (format.indexOf("\\") >= 0) format = format.replace(/\\(.)/g, "$1");
-
-    // Percentage formats: "0.00%;-0.00%;0.00%", "0%", "0.0%". Power BI stores
-    // percentages as decimals (0.046 = 4.6%).
-    if (format.indexOf("%") >= 0) {
-        // Same min/max reading as the decimal branch: "0.##%" permits two optional
-        // digits, "0.0#%" requires one and permits two. The old `/0\.(0+)%/` regex
-        // saw only required digits and rendered 0.1234 as "12%" for both (NEXUS
-        // re-review 2026-09-11, Callback Card and Equaliser Bar). Grouped only
-        // where the pattern has a grouping comma (`#,0.0%`).
-        const { min, max } = fractionDigitsFor(format);
-        return `${percentDigits(n, min, max, locale, useGrouping)}%`;
-    }
-
-    const { min, max } = fractionDigitsFor(format);
-
-    // Currency formats: "$#,##0", "$#,##0.00", "$#,##0.##", "£#,##0", "$0.00"…
-    // The visuals' original regex required the digit run to START with `#`, so
-    // "$0.00" — a format Power BI itself emits — matched nothing and rendered
-    // 12.34 with no symbol (NEXUS cycle-04 §2, found 2026-09-11 after the
-    // min/max fix shipped). The digit run may begin with `0` or `#`.
-    const cm = format.match(/^([^#0]*)([#0][,#0]*(?:\.[0#]+)?)/);
-    if (cm && cm[1] && /[$£€¥]/.test(cm[1])) {
-        const sym = cm[1].trim();
-        // Sign OUTSIDE the symbol: "-$10.00", never "$-10.00" (NEXUS cycle-14 §6
-        // caught the helper emitting the latter). A value that rounds to zero at
-        // `max` digits carries no sign.
-        const body = Math.abs(n).toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping });
-        const sign = n < 0 && /[1-9]/.test(body) ? "-" : "";
-        return `${sign}${sym}${body}`;
-    }
-
-    // Decimal formats: "0.0", "0.00", "#,##0", "#,##0.00", "0.##"…
-    return n.toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping });
-}
-
-/**
- *  `n * 100` at the percent branch's digits. A finite n above ~1.8e306
- *  overflowed the multiplication and printed "∞%" (shared-code round 1). The
- *  decimal exponent is shifted in text instead: such a value is an integer
- *  (|n| * 100 >= 1.8e308), so the exact digits of n's shortest decimal form,
- *  zero-padded, then `min` zero decimals, are what the locale formatter
- *  would print with grouping off. Intl cannot do it: it clamps a decimal
- *  string above the binary64 range to infinity as well (measured, V8 11.3).
- */
-function percentDigits(n: number, min: number, max: number, locale?: string, useGrouping = false): string {
-    const scaled = n * 100;
-    if (isFinite(scaled) || !isFinite(n)) {
-        return scaled.toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping });
-    }
-    const parts = Math.abs(n).toExponential().split("e");
-    const exponent = Number(parts[1]) + 2;
-    const mantissa = parts[0].replace(".", "");
-    let whole = mantissa + "0".repeat(Math.max(0, exponent + 1 - mantissa.length));
-    if (useGrouping) {
-        const sep = ((12345678).toLocaleString(locale).match(/\D/) || [","])[0];
-        whole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
-    }
-    const point = (1.5).toLocaleString(locale).replace(/\d/g, "") || ".";
-    return `${n < 0 ? "-" : ""}${whole}${min > 0 ? point + "0".repeat(min) : ""}`;
-}
-
-interface FormatToken { text: string; raw: boolean; quoted: boolean; }
-
-interface LiteralLayout { prefix: string; suffix: string; core: string; percent: boolean; currency: boolean; only?: boolean; }
-
-/** Split one section into raw characters and literal runs ("…", '…', \x). Null on an unterminated quote. */
-function tokenizeSection(format: string): FormatToken[] | null {
-    const out: FormatToken[] = [];
-    for (let i = 0; i < format.length; i++) {
-        const c = format[i];
-        if (c === "\\" && i + 1 < format.length) {
-            out.push({ text: format[i + 1], raw: false, quoted: false });
-            i++;
-        } else if (c === '"' || c === "'") {
-            const end = format.indexOf(c, i + 1);
-            if (end < 0) return null;
-            out.push({ text: format.slice(i + 1, end), raw: false, quoted: true });
-            i = end;
-        } else {
-            out.push({ text: c, raw: true, quoted: false });
+            out.push({ c, lit: false });
         }
     }
     return out;
 }
 
+const POWERS_OF_TEN = [1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15];
+
+/** Integer digits of |value| minus one, as the reference counts them. */
+function wholeDigits(abs: number): number {
+    if (abs < 1e16) {
+        let k = 0;
+        while (k < 15 && abs >= POWERS_OF_TEN[k + 1]) k++;
+        return k;
+    }
+    const x = Math.log(abs) / Math.log(10);
+    const rounded = Math.round(x);
+    return Math.abs(x - rounded) < 0.0001 ? rounded : Math.floor(x);
+}
+
 /**
- *  Where the literals of a single section sit around its digit pattern, or
- *  null when the legacy branches already render the section correctly (or it
- *  is a shape this pass does not take over: literals inside the digit run,
- *  scale commas, exponents, per-mille, unterminated quotes).
+ *  Fixed-point text at `precision` decimals, the reference's way: a double
+ *  carries about sixteen significant digits, so decimals past them are zeros,
+ *  and a value past sixteen integer digits prints its sixteen digits then
+ *  zeros (never JavaScript's "1e+21").
  */
-function literalLayout(format: string): LiteralLayout | null {
-    const tokens = tokenizeSection(format);
-    if (!tokens || !tokens.some((t) => !t.raw)) return null;
-    const isDigit = (t: FormatToken): boolean => t.raw && (t.text === "0" || t.text === "#");
-    let first = -1;
-    let last = -1;
-    tokens.forEach((t, i) => { if (isDigit(t)) { if (first < 0) first = i; last = i; } });
-    if (first < 0) {
-        // A section that is only a literal (`$#,##0;($#,##0);"-"` zero section,
-        // `"n/a"`) prints the literal; legacy printed the bare number.
-        if (tokens.some((t) => t.raw && !/^\s$/.test(t.text))) return null;
-        const whole = tokens.map((t) => t.text).join("");
-        return { prefix: whole, suffix: "", core: "", percent: false, currency: false, only: true };
+function fixedText(value: number, precision: number): string {
+    let result: string;
+    let zeros = 0;
+    if (precision > 16) {
+        zeros = precision - 16;
+        precision = 16;
     }
-    const core = tokens.slice(first, last + 1);
-    if (core.some((t) => !t.raw || "0#,.".indexOf(t.text) < 0)) return null;
-    const prefix = tokens.slice(0, first);
-    const suffix = tokens.slice(last + 1);
-    if (prefix.some((t) => t.raw && !/^[\s%$£€¥]$/.test(t.text))) return null;
-    if (suffix.some((t) => t.raw && !/^[\s%]$/.test(t.text))) return null;
+    const digits = wholeDigits(Math.abs(value));
+    if (digits < 16) {
+        if (digits > 0) {
+            const most = 16 - digits;
+            if (precision > most) {
+                zeros += precision - most;
+                precision = most;
+            }
+        }
+        result = value.toFixed(precision);
+    } else if (digits === 16) {
+        result = value.toFixed(0);
+        zeros += precision;
+        if (zeros > 0) result += ".";
+    } else {
+        result = value.toExponential(15);
+        const e = result.indexOf("e");
+        if (e > 0) {
+            const dot = result.indexOf(".");
+            const mantissa = result.substring(0, e);
+            const power = parseInt(result.substring(e + 1), 10) - (mantissa.length - dot - 1);
+            result = mantissa.replace(".", "") + "0".repeat(Math.max(0, power));
+            if (precision > 0) result += "." + "0".repeat(precision);
+        }
+    }
+    if (zeros > 0) result += "0".repeat(zeros);
+    return result;
+}
 
-    // Legacy already right: nothing quoted, nothing escaped after the number,
-    // and any escaped prefix is one the currency branch prints (`\$#,0.00`).
-    if (!tokens.some((t) => t.quoted) && !suffix.some((t) => !t.raw)) {
-        const unescaped = format.replace(/\\(.)/g, "$1");
-        const cm = unescaped.match(/^([^#0]*)([#0][,#0]*(?:\.[0#]+)?)/);
-        const currencyBranch = unescaped.indexOf("%") < 0 && !!cm && !!cm[1] && /[$£€¥]/.test(cm[1]);
-        if (currencyBranch || !prefix.some((t) => !t.raw)) return null;
+/**
+ *  `|value| * scale` as digits when the product leaves the double range
+ *  (0.0%-style patterns on a value above about 1.8e306). `scale` is then a
+ *  power of ten above one, so the decimal exponent moves in the text and the
+ *  result is an integer followed by `precision` zero decimals.
+ */
+function shiftedDigits(value: number, scale: number, precision: number): string {
+    const parts = Math.abs(value).toExponential(15).split("e");
+    const exponent = Number(parts[1]) + Math.round(Math.log(scale) / Math.LN10);
+    const mantissa = parts[0].replace(".", "");
+    const whole = mantissa + "0".repeat(Math.max(0, exponent + 1 - mantissa.length));
+    return (value < 0 ? "-" : "") + whole + (precision > 0 ? "." + "0".repeat(precision) : "");
+}
+
+/**
+ *  One custom section, read as the reference reads it:
+ *    - `%` multiplies by 100 and `‰` by 1000, wherever they stand unquoted;
+ *    - each comma immediately left of the decimal point, or closing the
+ *      section, divides by 1000 (and, here only, one closing a parenthesised
+ *      section: see the header);
+ *    - the value is rounded to the count of placeholders after the point;
+ *    - integer digits fill the placeholders from the right, surplus digits
+ *      join the first one, a comma left of the last integer placeholder turns
+ *      thousands separators on, and every other character prints where it
+ *      was written (commas after the point included).
+ */
+function customSection(value: number, symbols: FormatSymbol[], locale?: string): string {
+    const count = symbols.length;
+    const isRaw = (i: number, c: string): boolean => i >= 0 && i < count && !symbols[i].lit && symbols[i].c === c;
+    let dot = -1;
+    let secondDot = -1;
+    let parts = 1;
+    let percent = false;
+    let permille = false;
+    for (let i = 0; i < count; i++) {
+        if (symbols[i].lit) continue;
+        const c = symbols[i].c;
+        if (c === ".") {
+            if (dot < 0) dot = i;
+            else if (secondDot < 0) secondDot = i;
+        } else if (c === "%") {
+            percent = true;
+        } else if (c === "‰") {
+            permille = true;
+        }
+    }
+    if (percent) parts *= 100;
+    if (permille) parts *= 1000;
+
+    let anchor = dot < 0 ? count : dot;
+    if (dot < 0) {
+        const space = (i: number): boolean => !symbols[i].lit && /\s/.test(symbols[i].c);
+        let first = 0;
+        let last = count - 1;
+        while (first < count && space(first)) first++;
+        while (last >= 0 && space(last)) last--;
+        if (first < last && isRaw(first, "(") && isRaw(last, ")")) anchor = last;
+    }
+    let scale = parts;
+    for (let i = anchor - 1; isRaw(i, ","); i--) scale = scale / 1000;
+
+    let precision = 0;
+    if (dot >= 0) {
+        for (let i = dot; i < count; i++) {
+            if (symbols[i].lit) continue;
+            if (symbols[i].c === "0" || symbols[i].c === "#") precision++;
+            if (symbols[i].c === "E") break;
+        }
+        precision = Math.min(19, precision);
     }
 
-    const text = (list: FormatToken[]): string => list.map((t) => t.text).join("");
-    const prefixText = text(prefix);
-    return {
-        prefix: prefixText,
-        suffix: text(suffix),
-        core: text(core),
-        percent: tokens.some((t) => t.raw && t.text === "%"),
-        currency: /[$£€¥]/.test(prefixText),
+    let text: string;
+    const scaled = scale !== 1 ? value * scale : value;
+    if (!isFinite(scaled)) {
+        text = shiftedDigits(value, scale, precision);
+    } else {
+        text = fixedText(scaled, precision);
+        const rounded = parseFloat(text);
+        if (isFinite(rounded)) text = fixedText(rounded, precision);
+    }
+
+    return fuse(text, symbols, localeMarks(locale));
+}
+
+/**
+ *  A rounded number (plain digits, "." for the point) into one run of format
+ *  symbols: integer digits left of the first point, decimals between it and a
+ *  second point (anything after a second point is not printed).
+ */
+function fuse(text: string, symbols: FormatSymbol[], marks: LocaleMarks): string {
+    let dot = -1;
+    let secondDot = symbols.length;
+    for (let i = 0; i < symbols.length; i++) {
+        if (symbols[i].lit || symbols[i].c !== ".") continue;
+        if (dot < 0) dot = i;
+        else { secondDot = i; break; }
+    }
+    if (dot < 0) return fuseWhole(text, symbols, marks.group, false);
+    const wholeFormat = symbols.slice(0, dot);
+    const fractionFormat = symbols.slice(dot + 1, secondDot);
+    const split = text.split(".");
+    const fraction = fuseFraction((split[1] || "").replace(/0+$/, ""), fractionFormat);
+    const whole = fuseWhole(split[0], wholeFormat, marks.group, fractionFormat.some(isPlaceholder));
+    return fraction.formatOnly || fraction.text === "" ? whole + fraction.text : whole + marks.point + fraction.text;
+}
+
+/**
+ *  An exponent section (`0.00E+00`, `#.##e-0`), read as the reference reads
+ *  it: the mantissa pattern is everything left of the exponent letter, the
+ *  exponent pattern everything right of its sign, and each is filled like a
+ *  plain section. A `+` in the pattern always prints the exponent's sign; a
+ *  `-` or no sign prints it for negative exponents only. Percent, per-mille
+ *  and scaling commas count only where they stand in the mantissa pattern.
+ *
+ *  Two deliberate differences: with no sign in the pattern the reference
+ *  drops the first exponent placeholder (`0.00E0` prints "1.23E"), and under
+ *  a lowercase `e` it counts the exponent placeholders as decimals and then
+ *  cuts the mantissa instead of rounding it (99.96 prints "9.99e+01").
+ */
+function scientificSection(value: number, symbols: FormatSymbol[], at: number, locale?: string): string {
+    const isRaw = (i: number, c: string): boolean => i >= 0 && i < symbols.length && !symbols[i].lit && symbols[i].c === c;
+    const plus = isRaw(at + 1, "+");
+    const mantissaFormat = symbols.slice(0, at);
+    const exponentFormat = symbols.slice(plus || isRaw(at + 1, "-") ? at + 2 : at + 1);
+
+    let dot = -1;
+    for (let i = 0; i < symbols.length && dot < 0; i++) if (isRaw(i, ".")) dot = i;
+    let precision = 0;
+    if (dot >= 0) {
+        for (let i = dot; i < symbols.length; i++) {
+            if (i === at || isRaw(i, "E")) break;
+            if (isPlaceholder(symbols[i])) precision++;
+        }
+        precision = Math.min(19, precision);
+    }
+    let scale = 1;
+    if (mantissaFormat.some((s) => !s.lit && s.c === "%")) scale *= 100;
+    if (mantissaFormat.some((s) => !s.lit && s.c === "\u2030")) scale *= 1000;
+    const anchor = dot >= 0 && dot < at ? dot : at;
+    for (let i = anchor - 1; isRaw(i, ","); i--) scale = scale / 1000;
+    const scaled = value * scale;
+
+    let parts: string[];
+    if (isFinite(scaled)) {
+        parts = scaled.toExponential(precision).split("e");
+    } else {
+        // The product left the double range; the scale is a power of ten, so it moves the exponent.
+        parts = value.toExponential(precision).split("e");
+        const shifted = Number(parts[1]) + Math.round(Math.log(scale) / Math.LN10);
+        parts[1] = (shifted < 0 ? "-" : "+") + Math.abs(shifted);
+    }
+    const marks = localeMarks(locale);
+    let exponent = fuse(parts[1], exponentFormat, marks);
+    if (exponent.charAt(0) === "+" && !plus) exponent = exponent.substring(1);
+    return fuse(parts[0], mantissaFormat, marks) + symbols[at].c + exponent;
+}
+
+/**
+ *  Integer digits into the placeholders left of the point, from the right.
+ *  `keepWhole`: the section has decimals but no integer placeholder (`.00`);
+ *  the integer digits then print ahead of the point instead of vanishing.
+ */
+function fuseWhole(value: string, format: FormatSymbol[], group: string, keepWhole: boolean): string {
+    let firstComma = -1;
+    let lastPlaceholder = -1;
+    for (let i = 0; i < format.length; i++) {
+        if (firstComma < 0 && !format[i].lit && format[i].c === ",") firstComma = i;
+        if (isPlaceholder(format[i])) lastPlaceholder = i;
+    }
+    const groups = firstComma > -1 && firstComma < lastPlaceholder;
+    let sign = "";
+    if (value.charAt(0) === "-" || value.charAt(0) === "+") {
+        sign = value.charAt(0);
+        value = value.substring(1);
+    }
+    const isZero = value === "0";
+    let result = "";
+    let buffer = "";
+    let vi = value.length - 1;
+    let inGroup = 0;
+    const separate = (): void => {
+        if (!groups) return;
+        if (inGroup === 3) {
+            result = group + result;
+            inGroup = 1;
+        } else {
+            inGroup++;
+        }
     };
-}
-
-/** Sign first (as .NET and the currency branch do), then prefix, digits, suffix. */
-function formatWithLiterals(n: number, layout: LiteralLayout, locale?: string): string {
-    if (layout.only) return layout.prefix;
-    const { min, max } = fractionDigitsFor(layout.core);
-    const useGrouping = wantsGrouping(layout.core);
-    let digits: string;
-    if (layout.percent) {
-        digits = percentDigits(n, min, max, locale, useGrouping);
-    } else if (layout.currency) {
-        const body = Math.abs(n).toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping });
-        return `${n < 0 && /[1-9]/.test(body) ? "-" : ""}${layout.prefix}${body}${layout.suffix}`;
-    } else {
-        digits = n.toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping });
-    }
-    const negative = digits.charAt(0) === "-";
-    return `${negative ? "-" : ""}${layout.prefix}${negative ? digits.slice(1) : digits}${layout.suffix}`;
-}
-
-type SlotKind = "int" | "frac" | "lit" | "point" | "exp";
-
-interface PlacementSlot { kind: SlotKind; text: string; raw?: boolean; }
-
-interface PlacementPlan {
-    slots: PlacementSlot[];
-    /** A grouping comma sits between integer digit placeholders. */
-    group: boolean;
-    percent: boolean;
-    exp: { letter: string; sign: string; digits: number } | null;
-    /** A literal sits between the first and the last digit placeholder. */
-    interior: boolean;
-    /** Unquoted text the older branches drop (`0.0 kg`, `+0.0`, `0.00 EUR`). */
-    rawText: boolean;
-    /** Integer positions that always print (from the leftmost `0` rightwards). */
-    intRequired: number;
-    intSlots: number;
-    fracMin: number;
-    fracMax: number;
-}
-
-/**
- *  One section read position by position, the way .NET custom numeric formats
- *  (and powerbi-visuals-utils-formattingutils 6.1.2, the measured reference)
- *  place digits: integer digits fill the placeholders right to left, surplus
- *  digits join the first placeholder, and every literal prints where it was
- *  written. Null for shapes this reader does not take (no integer placeholder,
- *  a second decimal point, per-mille, a section separator, an unterminated
- *  quote); those stay on the older branches.
- */
-function placementPlan(section: string): PlacementPlan | null {
-    // Standard format strings ("N0", "P1", "F2") are not custom patterns.
-    if (/^\s*[A-Za-z]\d*\s*$/.test(section)) return null;
-    const tokens = tokenizeSection(section);
-    if (!tokens) return null;
-    const isDigit = (t: FormatToken | undefined): boolean => !!t && t.raw && (t.text === "0" || t.text === "#");
-    let point = -1;
-    let lastIntDigit = -1;
-    for (let i = 0; i < tokens.length; i++) {
-        const t = tokens[i];
-        if (!t.raw) continue;
-        if (t.text === ";" || t.text === "\u2030") return null;
-        if (t.text === ".") { if (point >= 0) return null; point = i; }
-        if (isDigit(t) && point < 0) lastIntDigit = i;
-    }
-    if (lastIntDigit < 0) return null;
-
-    const slots: PlacementSlot[] = [];
-    const plan: PlacementPlan = { slots, group: false, percent: false, exp: null, interior: false, rawText: false, intRequired: 0, intSlots: 0, fracMin: 0, fracMax: 0 };
-    let seenDigit = false;
-    let firstZero = -1;
-    let fracZeros = 0;
-    for (let i = 0; i < tokens.length; i++) {
-        const t = tokens[i];
-        if (!t.raw) { slots.push({ kind: "lit", text: t.text }); continue; }
-        const c = t.text;
-        if (c === "0" || c === "#") {
-            seenDigit = true;
-            if (point < 0 || i < point) {
-                if (c === "0" && firstZero < 0) firstZero = plan.intSlots;
-                plan.intSlots++;
-                slots.push({ kind: "int", text: c });
-            } else {
-                plan.fracMax++;
-                if (c === "0") fracZeros++;
-                slots.push({ kind: "frac", text: c });
+    for (let fi = format.length - 1; fi > -1; fi--) {
+        const s = format[fi];
+        if (isPlaceholder(s)) {
+            if (buffer !== "") {
+                result = buffer + result;
+                buffer = "";
             }
-        } else if (c === ".") {
-            slots.push({ kind: "point", text: c });
-        } else if (c === ",") {
-            // Between integer placeholders a comma asks for grouping. Any other
-            // comma still here is one the scaling step did not take (`#,0,K`,
-            // `#,0,"K"`): the reference prints the unscaled number with the
-            // "K" (1234.5 as "1,235K"), which reads a thousand times too large.
-            // Those patterns stay on the older path (the number, no unit) until
-            // the owner rules on them.
-            if (seenDigit && i < lastIntDigit) plan.group = true;
-            else return null;
-        } else if ((c === "E" || c === "e") && seenDigit && !plan.exp) {
-            let j = i + 1;
-            let sign = "";
-            if (tokens[j] && tokens[j].raw && (tokens[j].text === "+" || tokens[j].text === "-")) { sign = tokens[j].text; j++; }
-            let digits = 0;
-            while (tokens[j] && tokens[j].raw && tokens[j].text === "0") { digits++; j++; }
-            if (digits > 0) {
-                plan.exp = { letter: c, sign, digits };
-                slots.push({ kind: "exp", text: c });
-                i = j - 1;
-            } else {
-                slots.push({ kind: "lit", text: c, raw: true });
+            if (vi > -1 || s.c === "0") separate();
+            if (vi > -1) {
+                // A lone zero is not copied into an optional placeholder.
+                if (!(isZero && s.c === "#")) result = value.charAt(vi) + result;
+                vi--;
+            } else if (s.c === "0") {
+                result = "0" + result;
             }
-        } else {
-            if (c === "%") plan.percent = true;
-            slots.push({ kind: "lit", text: c, raw: true });
+        } else if (s.lit || s.c !== ",") {
+            buffer = s.c + buffer;
         }
     }
-    // Same reading as fractionDigitsFor: required = the `0`s, permitted = all.
-    plan.fracMin = fracZeros;
-    plan.intRequired = firstZero < 0 ? 0 : plan.intSlots - firstZero;
-    let first = -1;
-    let last = -1;
-    slots.forEach((s, i) => { if (s.kind === "int" || s.kind === "frac") { if (first < 0) first = i; last = i; } });
-    plan.interior = slots.some((s, i) => s.kind === "lit" && i > first && i < last);
-    // The older currency branch prints a whole prefix that holds a currency
-    // symbol, so raw text there is already kept.
-    const dropped = (s: PlacementSlot): boolean => s.kind === "lit" && !!s.raw && !/^[\s%]$/.test(s.text);
-    const currencyPrefix = slots.slice(0, first).some((s) => s.kind === "lit" && /[$\u00a3\u20ac\u00a5]/.test(s.text));
-    plan.rawText = slots.some((s, i) => dropped(s) && (i > first || !currencyPrefix));
-    return plan;
-}
-
-/** Shapes whose grouping follows the pattern itself; the rest keep the older grouping. */
-function planIsStrict(plan: PlacementPlan): boolean {
-    return !!plan.exp || plan.interior || plan.intRequired > 1;
-}
-
-/**
- *  Print |n| through a placement plan. Thousands separators are printed only
- *  where the section has a grouping comma (owner decision 2026-11-20, as the
- *  reference prints). `strict` also drops a lone integer "0" under a pattern
- *  with no required integer digit. An exponent never groups, and a percent
- *  sign does not scale an exponent mantissa (reference behaviour).
- */
-function formatPlaced(n: number, plan: PlacementPlan, locale: string | undefined, strict: boolean, signed: boolean): { text: string; nonZero: boolean } {
-    const v = Math.abs(n);
-    let intDigits: string;
-    let fracDigits: string;
-    let expText = "";
-    if (plan.exp) {
-        const parts = (v === 0 ? "0e+0" : v.toExponential(Math.min(plan.fracMax, 100))).split("e");
-        const mantissa = parts[0].split(".");
-        intDigits = mantissa[0];
-        fracDigits = mantissa[1] || "";
-        while (fracDigits.length < plan.fracMin) fracDigits += "0";
-        while (fracDigits.length > plan.fracMin && fracDigits.charAt(fracDigits.length - 1) === "0") fracDigits = fracDigits.slice(0, -1);
-        const e = Number(parts[1]);
-        const sign = e < 0 ? "-" : plan.exp.sign === "+" ? "+" : "";
-        let magnitude = String(Math.abs(e));
-        while (magnitude.length < plan.exp.digits) magnitude = "0" + magnitude;
-        expText = plan.exp.letter + sign + magnitude;
-    } else {
-        const options = { minimumFractionDigits: plan.fracMin, maximumFractionDigits: plan.fracMax, useGrouping: false };
-        const plain = plan.percent ? percentDigits(v, plan.fracMin, plan.fracMax, "en-US") : v.toLocaleString("en-US", options);
-        const split = plain.split(".");
-        intDigits = split[0];
-        fracDigits = split[1] || "";
-    }
-    const nonZero = /[1-9]/.test(intDigits + fracDigits);
-    if (strict && intDigits === "0" && plan.intRequired === 0) intDigits = "";
-    while (intDigits.length < plan.intRequired) intDigits = "0" + intDigits;
-
-    const sample = (1234.5).toLocaleString(locale);
-    const pointChar = sample.replace(/[\d\s]/g, "").slice(-1) === "," ? "," : ".";
-    const groupMatch = (12345678).toLocaleString(locale).match(/\D/);
-    const groupChar = groupMatch ? groupMatch[0] : ",";
-    const group = !plan.exp && plan.group;
-
-    // Each integer digit, with its separator, goes to a placeholder from the
-    // right; digits beyond the placeholders stay with the first one.
-    const pieces: string[] = [];
-    for (let k = 0; k < intDigits.length; k++) {
-        const right = intDigits.length - 1 - k;
-        pieces.push(intDigits.charAt(k) + (group && right > 0 && right % 3 === 0 ? groupChar : ""));
-    }
-    const surplus = Math.max(0, pieces.length - plan.intSlots);
-    const empty = Math.max(0, plan.intSlots - pieces.length);
-    let intIndex = 0;
-    let fracIndex = 0;
-    let out = "";
-    for (const slot of plan.slots) {
-        if (slot.kind === "lit") {
-            out += slot.text;
-        } else if (slot.kind === "int") {
-            if (intIndex === 0) out += pieces.slice(0, surplus + (empty > 0 ? 0 : 1)).join("");
-            else if (intIndex >= empty) out += pieces[intIndex - empty + surplus] || "";
-            intIndex++;
-        } else if (slot.kind === "point") {
-            if (fracDigits) out += pointChar;
-        } else if (slot.kind === "frac") {
-            out += fracDigits.charAt(fracIndex);
-            fracIndex++;
-        } else {
-            out += expText;
+    if (vi > -1 && (result !== "" || (keepWhole && !isZero && lastPlaceholder < 0))) {
+        while (vi > -1) {
+            separate();
+            result = value.charAt(vi) + result;
+            vi--;
         }
     }
-    return { text: (signed && n < 0 && nonZero ? "-" : "") + out, nonZero };
+    return sign + buffer + result;
 }
 
-/**
- *  A negative value through its own (second) section: the magnitude, with the
- *  section's text exactly as written and no added sign (the reference prints
- *  "-0.00" for -0.004 through `0.00;-0.00`, and so does this). Null leaves
- *  the caller on its older path.
- */
-function formatNegativeSection(n: number, negative: string, locale?: string): string | null {
-    const scaled = scalePowerOf(negative);
-    const plan = placementPlan(scaled.stripped);
-    if (!plan) {
-        const tokens = tokenizeSection(negative);
-        if (!tokens || tokens.some((t) => t.raw && !/^\s$/.test(t.text))) return null;
-        return tokens.map((t) => t.text).join("");
+/** Decimal digits into the placeholders right of the point, from the left. */
+function fuseFraction(value: string, format: FormatSymbol[]): { text: string; formatOnly: boolean } {
+    let text = "";
+    let formatOnly = true;
+    let vi = 0;
+    for (const s of format) {
+        const placeholder = isPlaceholder(s);
+        if (vi < value.length) {
+            if (placeholder) {
+                text += value.charAt(vi++);
+                formatOnly = false;
+            } else {
+                text += s.c;
+            }
+        } else if (!(placeholder && s.c === "#")) {
+            text += s.c;
+            formatOnly = formatOnly && !(placeholder && s.c === "0");
+        }
     }
-    return formatPlaced(Math.abs(n) / Math.pow(1000, scaled.power), plan, locale, planIsStrict(plan), false).text;
+    return { text, formatOnly };
 }
