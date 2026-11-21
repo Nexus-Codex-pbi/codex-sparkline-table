@@ -143,5 +143,9 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   `overflow-y: hidden` when the chosen layout has every row whole), so a vertical bar no longer narrows the
   columns into a horizontal bar that leaves no whole row (n 1, height 71 -> 72 at 186 px). The horizontal
   scrollbar stays when the columns are wider than the card.
+- **R3c The pager is admitted by room alone.** It turns on-to-off at most once per ladder (the growth gate's blink
+  bar). The two ladders over the bar at fe2f846, Share of month pad 0 / pad 8, font 12, 8 stations, width @120 px,
+  turned the pager off three times (at 328, 375, 422 and 336, 383, 430 px); after R3a's one argmax they turn it off
+  once (at 422 and 430 px). R3c needed no code of its own.
 
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.
