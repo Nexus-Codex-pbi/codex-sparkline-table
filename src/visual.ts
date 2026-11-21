@@ -1823,10 +1823,11 @@ export class Visual implements IVisual {
                     this.tooltipService.hide({ isTouchEvent: false, immediately: false });
                 });
 
-                // Cross-filtering on click
+                // Cross-filtering on click; Ctrl, Cmd or Shift adds to the selection, as Power BI's own visuals do
+                // (fix round 3, R3f: Shift was not read)
                 this.listen(tr, "click", (e: MouseEvent) => {
                     if (this.interactionsAllowed() && rowRef.selectionId) {
-                        this.selectionManager.select(rowRef.selectionIds, e.ctrlKey || e.metaKey)
+                        this.selectionManager.select(rowRef.selectionIds, e.ctrlKey || e.metaKey || e.shiftKey)
                             .then(ids => this.applySelection(ids));
                     }
                     e.stopPropagation();
@@ -3078,7 +3079,8 @@ export class Visual implements IVisual {
             on(pointer, "click", (e: MouseEvent) => {
                 if (m.kind === "panel" && (e.target as Element).closest?.(".st-cycle-point")) return;
                 e.stopPropagation();
-                select(m, e.ctrlKey || e.metaKey);
+                // Ctrl, Cmd or Shift adds to the selection (fix round 3, R3f)
+                select(m, e.ctrlKey || e.metaKey || e.shiftKey);
             });
             on(pointer, "contextmenu", (e: MouseEvent) => {
                 if (m.kind === "panel" && (e.target as Element).closest?.(".st-cycle-point")) return;
@@ -3154,12 +3156,18 @@ export class Visual implements IVisual {
                 el.style.outline = sel ? `2px solid ${state.ring}` : "";
                 el.style.outlineOffset = "-2px";
                 el.style.opacity = !state.hc && any && !touched.has(m.panel) ? "0.45" : "";
-            } else if (sel) {
-                m.el.setAttribute("stroke", state.pointRing);
-                m.el.setAttribute("stroke-width", "2");
             } else {
-                m.el.removeAttribute("stroke");
-                m.el.removeAttribute("stroke-width");
+                if (sel) {
+                    m.el.setAttribute("stroke", state.pointRing);
+                    m.el.setAttribute("stroke-width", "2");
+                } else {
+                    m.el.removeAttribute("stroke");
+                    m.el.removeAttribute("stroke-width");
+                }
+                // fix round 3 (R3f): as in Power BI's own column charts, a drawn bar outside the selection dims inside
+                // the panel that holds the selected bar too (the other panels dim as a whole, above); a point's hit
+                // target is transparent and a line has no per-point mark, so a Weekday point is ringed instead
+                if (m.drawn) m.drawn.style.opacity = !state.hc && any && !sel && touched.has(m.panel) ? "0.45" : "";
             }
         }
     }

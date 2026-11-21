@@ -160,5 +160,11 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   one without it (fxbg K01, K02, K05; desktop3 R01, R02). Registered: behaviour
   `R3e-author-colours-as-set-in-every-mode` and its DOM lines `R3e-explicit-row-fill-as-set-in-forced-light` (fxbg
   K03, explicit-settings sample in forced Light).
+- **R3f Selection as in Power BI's own visuals.** Printed first (desktop2 on d0d0ced): click, Ctrl+click, clear on
+  empty space and padding, kept through resize, data update and a fresh mount, context menu on empty space all held;
+  Shift+click and the fading of the other Share bars inside the selected bar's panel were missing (S06, S10) and
+  are added (registered `R3f-shift-click-adds-to-the-selection`). `tests/host.js` presets a selection
+  (`config.selectedKeys`), adds on a multi select, and runs the registered callback (`inst.onSelect`). The harness
+  keys a row's identity by its index, so S08's data update keeps the row order.
 
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.

@@ -145,6 +145,232 @@ def s05(b, bundle):
     return f"Bravo selected, outlined; {len(others)} others at opacity 0.45; after clear all at 1"
 
 
+# ─── Fix round 3, R3f (owner 2026-11-21): selection behaves as Power BI's own visuals ───────────────────
+# Selected rows / points at full strength, the rest dimmed while a selection exists; a click on empty space or
+# padding clears; Ctrl / Shift click multi-selects; the selection follows the selection manager on every update
+# and on a fresh mount; the context menu works on empty space. Table (the owner's Team x Month shape) and Cycle
+# (Weekday panels, 90-day fixture). The host mock's select() accumulates with multi, as the host does; its
+# selection can be preset (config.selectedKeys: a fresh mount reading the host's selection) or pushed through the
+# registered callback (ST.instances.host.onSelect).
+from cycle_fixtures import cycle_objects, fixtures as cycle_fixtures  # noqa: E402
+
+PADDED = {'contentPadding': {'top': 24, 'right': 24, 'bottom': 24, 'left': 24}}
+CYCLE_STATE = r"""() => {
+  const op = e => getComputedStyle(e).opacity;
+  const panels = Array.from(document.querySelectorAll('#host .st-cycle-panel')).filter(p => getComputedStyle(p).display !== 'none');
+  return panels.map(p => ({ op: op(p), ring: !!p.style.outline,
+    points: Array.from(p.querySelectorAll('.st-cycle-point')).map(c => ({ op: op(c), pressed: c.getAttribute('aria-pressed'), ring: c.getAttribute('stroke-width') === '2' })),
+    bars: Array.from(p.querySelectorAll('rect.st-cycle-bar')).map(r => ({ op: op(r), x: +r.getAttribute('x'), w: +r.getAttribute('width') })) })); }"""
+
+
+class CyclePage(Page):
+    def __init__(self, browser, bundle, objects=None, w=640, h=420, extra=None, style='weekdayPanels'):
+        os.environ['ST_DOCTYPE'] = '1'
+        config = render.config_for(cycle_fixtures()['weekday'], 'light', (w, h), dict(cycle_objects(style), **(objects or {})))
+        config.update(extra or {})
+        self.ctx, self.page, self.errors = render.make_page(browser, w, h, bundle)
+        self.page.evaluate('c => ST.mountVisual(c)', config)
+        self.page.evaluate('ST.settle()')
+
+    def state(self):
+        return self.page.evaluate(CYCLE_STATE)
+
+
+def mount_with(b, bundle, objects, extra):
+    os.environ['ST_DOCTYPE'] = '1'
+    p = Page.__new__(Page)
+    config = render.config_for(FIX, 'light', (552, 320), objects)
+    config.update(extra)
+    p.ctx, p.page, p.errors = render.make_page(b, 552, 320, bundle)
+    p.page.evaluate('c => ST.mountVisual(c)', config)
+    p.page.evaluate('ST.settle()')
+    return p
+
+
+def click_padding(p, button='left'):
+    """A click inside the visual's padding: 8 px in from the host's top-left corner."""
+    box = p.page.evaluate("() => { const r = document.getElementById('host').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }")
+    p.page.mouse.click(box[0] + 8, box[3] - 8, button=button)
+    p.page.evaluate('ST.settle()')
+
+
+def dims(rows, picked):
+    """Table: the picked rows at 1 and outlined, every other row at 0.45; nothing picked: every row at 1."""
+    if not picked:
+        return all(r['op'] == '1' and r['sel'] == 'false' for r in rows.values())
+    return all((r['op'] == '1' and r['sel'] == 'true') if n in picked else (r['op'] == '0.45' and r['sel'] == 'false') for n, r in rows.items())
+
+
+@case('S06', 'Ctrl / Shift click multi-selects: Table rows and Cycle points add to the selection; a plain click replaces it (R3f)')
+def s06(b, bundle):
+    out = []
+    for mod in ('Control', 'Shift'):
+        p = Page(b, bundle, FIX, {})
+        p.row('Bravo').click()
+        p.row('Delta').click(modifiers=[mod])
+        p.page.evaluate('ST.settle()')
+        call = p.receipts()['selectCalls'][-1]
+        rows = {r['name']: r for r in p.rows()}
+        p.close()
+        check(call['multi'] and sorted(call['keys']) == KEYS['Delta'], f'Table {mod}+click: select({call})')
+        check(dims(rows, {'Bravo', 'Delta'}), f'Table {mod}+click: rows {rows}')
+        p = CyclePage(b, bundle)
+        pts = p.page.locator('#host .st-cycle-point')
+        pts.nth(0).click()
+        pts.nth(1).click(modifiers=[mod])
+        p.page.evaluate('ST.settle()')
+        call = p.receipts()['selectCalls'][-1]
+        st = p.state()
+        p.close()
+        pressed = sum(1 for pn in st for pt in pn['points'] if pt['pressed'] == 'true')
+        check(call['multi'] and pressed == 2, f'Cycle {mod}+click: select multi {call["multi"]}, {pressed} points pressed')
+        out.append(f'{mod}: Table select(multi true), Bravo + Delta full, others 0.45; Cycle 2 points pressed')
+    p = Page(b, bundle, FIX, {})
+    p.row('Bravo').click()
+    p.row('Delta').click()
+    rows = {r['name']: r for r in p.rows()}
+    p.close()
+    check(dims(rows, {'Delta'}), f'plain click did not replace: {rows}')
+    return '; '.join(out) + '; a plain click replaces (Delta only)'
+
+
+@case('S07', 'a click on empty space or padding clears the selection and restores full strength (Table and Cycle) (R3f)')
+def s07(b, bundle):
+    out = []
+    p = Page(b, bundle, FIX, PADDED)
+    p.row('Bravo').click()
+    before = p.receipts()['clearCalls']
+    click_padding(p)
+    rows = {r['name']: r for r in p.rows()}
+    r = p.receipts()
+    p.close()
+    check(r['clearCalls'] == before + 1 and dims(rows, set()), f'Table padding click: clear {r["clearCalls"] - before}, rows {rows}')
+    out.append('Table padding: cleared, every row at 1')
+    # empty space under the rows (the owner's 4 rows in a 552 x 320 card leave the body's lower part empty)
+    p = Page(b, bundle, FIX, {})
+    p.row('Bravo').click()
+    box = p.page.evaluate("() => { const r = document.getElementById('host').getBoundingClientRect(), t = document.querySelector('tbody tr:last-child').getBoundingClientRect(); return [r.left + r.width / 2, (t.bottom + r.bottom) / 2, r.bottom - t.bottom]; }")
+    check(box[2] > 20, f'no empty space under the rows ({box[2]} px)')
+    before = p.receipts()['clearCalls']
+    p.page.mouse.click(box[0], box[1])
+    p.page.evaluate('ST.settle()')
+    rows = {r['name']: r for r in p.rows()}
+    r = p.receipts()
+    p.close()
+    check(r['clearCalls'] == before + 1 and dims(rows, set()), f'Table empty-space click: clear {r["clearCalls"] - before}, rows {rows}')
+    out.append('Table empty space under the rows: cleared')
+    p = CyclePage(b, bundle, PADDED)
+    p.page.locator('#host .st-cycle-point').nth(0).click()
+    before = p.receipts()['clearCalls']
+    click_padding(p)
+    st = p.state()
+    r = p.receipts()
+    p.close()
+    check(r['clearCalls'] == before + 1 and all(pn['op'] == '1' and all(pt['op'] == '1' for pt in pn['points']) for pn in st),
+          f'Cycle padding click: clear {r["clearCalls"] - before}; {st[:2]}')
+    out.append('Cycle padding: cleared, every panel and point at 1')
+    return '; '.join(out)
+
+
+@case('S08', 'the selection follows the selection manager: kept through an update (resize, data), applied on a fresh mount, and changed by the host callback (Table and Cycle) (R3f)')
+def s08(b, bundle):
+    out = []
+    p = Page(b, bundle, FIX, {})
+    p.row('Bravo').click()
+    p.page.evaluate("() => ST.updateVisual('host', { width: 500, height: 300 })")
+    p.page.evaluate('ST.settle()')
+    after_resize = {r['name']: r for r in p.rows()}
+    # a data update: the same rows with every measure doubled (the harness keys a row's identity by its index, so
+    # the rows keep their order; in Power BI the identity follows the category value)
+    num = {c['key'] for c in FIX['columns'] if c.get('type') == 'numeric'}
+    p.page.evaluate("f => ST.updateVisual('host', { fixture: f })", dict(FIX, rows=[{k: (v * 2 if k in num and isinstance(v, (int, float)) else v) for k, v in r.items()} for r in FIX['rows']]))
+    p.page.evaluate('ST.settle()')
+    after_data = {r['name']: r for r in p.rows()}
+    p.page.evaluate("() => ST.instances.host.onSelect([])")
+    p.page.evaluate('ST.settle()')
+    after_host = {r['name']: r for r in p.rows()}
+    p.close()
+    check(dims(after_resize, {'Bravo'}), f'Table after a resize: {after_resize}')
+    check(after_data['Bravo']['sel'] == 'true', f'Table after a data update: {after_data}')
+    check(dims(after_host, set()), f'Table after the host cleared: {after_host}')
+    p = mount_with(b, bundle, {}, {'selectedKeys': KEYS['Delta']})
+    fresh = {r['name']: r for r in p.rows()}
+    p.close()
+    check(dims(fresh, {'Delta'}), f'Table fresh mount with Delta selected: {fresh}')
+    out.append('Table: kept through a resize and a data update, applied on a fresh mount, cleared by the host')
+    p = CyclePage(b, bundle)
+    p.page.locator('#host .st-cycle-point').nth(0).click()
+    keys = p.receipts()['selectCalls'][-1]['keys']
+    p.page.evaluate("() => ST.updateVisual('host', { width: 600, height: 400 })")
+    p.page.evaluate('ST.settle()')
+    st = p.state()
+    p.close()
+    pressed = sum(1 for pn in st for pt in pn['points'] if pt['pressed'] == 'true')
+    check(pressed == 1 and any(pn['op'] == '0.45' for pn in st), f'Cycle after a resize: {pressed} pressed; {st[:2]}')
+    p = CyclePage(b, bundle, extra={'selectedKeys': keys})
+    st = p.state()
+    p.close()
+    pressed = sum(1 for pn in st for pt in pn['points'] if pt['pressed'] == 'true')
+    check(pressed == 1 and any(pn['op'] == '0.45' for pn in st), f'Cycle fresh mount with a point selected: {pressed} pressed; {st[:2]}')
+    out.append('Cycle: kept through a resize, applied on a fresh mount')
+    return '; '.join(out)
+
+
+@case('S09', 'the context menu works on empty space and padding (Table and Cycle): one call with the empty identity (R3f)')
+def s09(b, bundle):
+    out = []
+    for name, p in (('Table', Page(b, bundle, FIX, PADDED)), ('Cycle', CyclePage(b, bundle, PADDED))):
+        before = len(p.receipts()['contextMenus'])
+        click_padding(p, button='right')
+        r = p.receipts()
+        p.close()
+        check(len(r['contextMenus']) == before + 1 and r['contextMenus'][-1]['empty'], f'{name}: {r["contextMenus"][before:]}')
+        out.append(f'{name}: showContextMenu(empty identity) once')
+    return '; '.join(out)
+
+
+@case('S10', 'dimming as in Power BI: a selected Weekday point is ringed in its full-strength panel, other panels 0.45; a selected Share bar stays at full strength and every other bar (its panel and the rest) dims to 0.45; a selected panel keeps its marks; Escape restores (R3f)')
+def s10(b, bundle):
+    p = CyclePage(b, bundle)
+    p.page.locator('#host .st-cycle-point').nth(0).click()
+    p.page.evaluate('ST.settle()')
+    st = p.state()
+    p.page.locator('#host .st-cycle-point').nth(0).focus()
+    p.page.keyboard.press('Escape')
+    p.page.keyboard.press('Escape')
+    p.page.evaluate('ST.settle()')
+    cleared = p.state()
+    p.close()
+    home = [i for i, pn in enumerate(st) if any(pt['pressed'] == 'true' for pt in pn['points'])]
+    check(len(home) == 1, f'{len(home)} panels hold the selected point')
+    hp = st[home[0]]
+    check(hp['op'] == '1' and sum(pt['ring'] for pt in hp['points']) == 1, f'weekday: home panel {hp["op"]}, rings {sum(pt["ring"] for pt in hp["points"])}')
+    others = [pn for i, pn in enumerate(st) if i != home[0]]
+    check(all(pn['op'] == '0.45' for pn in others), f'weekday: other panels {[pn["op"] for pn in others][:6]}')
+    check(all(pn['op'] == '1' and not any(pt['ring'] for pt in pn['points']) for pn in cleared), f'weekday after Escape {[pn["op"] for pn in cleared][:6]}')
+    # Share of month: bars are drawn marks, so a bar outside the selection dims inside the selected bar's panel too
+    p = CyclePage(b, bundle, style='shareOfMonthBars')
+    p.page.locator('#host .st-cycle-point').nth(0).click()
+    p.page.evaluate('ST.settle()')
+    sh = p.state()
+    p.close()
+    home = [i for i, pn in enumerate(sh) if any(pt['pressed'] == 'true' for pt in pn['points'])]
+    check(len(home) == 1, f'share: {len(home)} panels hold the selected bar')
+    hp = sh[home[0]]
+    full = [bar for bar in hp['bars'] if bar['op'] == '1']
+    dim = [bar for bar in hp['bars'] if bar['op'] == '0.45']
+    check(hp['op'] == '1' and len(full) == 1 and len(dim) == len(hp['bars']) - 1 and dim, f'share: home panel {hp["op"]}, bars at 1 {len(full)}, at 0.45 {len(dim)} of {len(hp["bars"])}')
+    check(all(pn['op'] == '0.45' for i, pn in enumerate(sh) if i != home[0]), f'share: other panels {[pn["op"] for pn in sh][:6]}')
+    p = CyclePage(b, bundle)
+    p.page.locator('#host .st-cycle-panel').nth(1).click(position={'x': 4, 'y': 4})
+    p.page.evaluate('ST.settle()')
+    st = p.state()
+    p.close()
+    check(st[1]['op'] == '1' and all(pn['op'] == '0.45' for i, pn in enumerate(st) if i != 1), f'panel selection: {[pn["op"] for pn in st]}')
+    return (f'weekday point: its panel 1 and ringed, {len(others)} other panels 0.45; share bar: it 1, {len(dim)} other bars in its panel 0.45, '
+            f'other panels 0.45; panel selection: it 1, the others 0.45; Escape: all 1')
+
+
 # ─── Findings 5, 6: Row Background and Text Color fx per row ─────────────────────────────────────────
 def planted(team, row_hex=None, text_hex=None):
     props = {}

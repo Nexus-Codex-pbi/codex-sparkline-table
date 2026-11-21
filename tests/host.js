@@ -91,17 +91,24 @@ const ST_HARNESS_SENTINEL = "ST_HARNESS_SENTINEL_9c31";
             return builder;
         };
         const keysOf = id => Array.isArray(id) ? id.map(x => x && x.getKey ? x.getKey() : null) : [id && id.getKey ? id.getKey() : null];
-        let current = [];
+        // fix round 3 (R3f): the host's selection can be preset (config.selectedKeys: what a fresh visual reads from
+        // the selection manager) and pushed through the registered callback (inst.onSelect); select() with multi adds
+        // to the selection, as the host does, and a plain select() replaces it
+        const stub = key => ({ getKey: () => key, equals: o => !!o && o.getKey() === key, includes: o => !!o && o.getKey() === key });
+        let current = (config.selectedKeys || []).map(stub);
+        let onSelect = null;
         const selection = {
             select: (id, multi) => {
                 receipts.selectCalls.push({ keys: keysOf(id), isArray: Array.isArray(id), multi: !!multi });
-                current = Array.isArray(id) ? id.slice() : [id];
+                const ids = Array.isArray(id) ? id.slice() : [id];
+                current = multi ? current.concat(ids.filter(x => !current.some(c => c.getKey() === x.getKey()))) : ids;
                 return Promise.resolve(current);
             },
             clear: () => { receipts.clearCalls++; current = []; return Promise.resolve([]); },
             getSelectionIds: () => current,
             showContextMenu: (id, pos) => { receipts.contextMenus.push({ keys: id && id.getKey ? [id.getKey()] : [], empty: !(id && id.getKey), pos }); return Promise.resolve(); },
-            registerOnSelectCallback: () => {}, hasSelection: () => current.length > 0,
+            registerOnSelectCallback: cb => { onSelect = cb; }, hasSelection: () => current.length > 0,
+            hostSelects: keys => { current = keys.map(stub); if (onSelect) onSelect(current); },
         };
         const hc = !!config.highContrast;
         const page = config.pageBackground || '#ffffff';
@@ -175,6 +182,8 @@ const ST_HARNESS_SENTINEL = "ST_HARNESS_SENTINEL_9c31";
         const host = makeHost(config, receipts);
         const visual = new window.ReviewVisual.Visual({ element: root, host });
         const inst = { root, receipts, visual, config, host };
+        // fix round 3 (R3f): the host changes the selection (a bookmark, another visual): the registered callback runs
+        inst.onSelect = keys => host.createSelectionManager().hostSelects(keys);
         instances[hostId] = inst;
         inst.options = optionsFor(config);
         visual.update(inst.options);

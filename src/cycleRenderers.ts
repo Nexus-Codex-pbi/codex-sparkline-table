@@ -91,6 +91,8 @@ export interface CycleMark {
     bucket: number;
     /** panels: the labelled group the pointer acts on and the selection ring sits on */
     surface?: HTMLElement;
+    /** points: the drawn mark that dims with the selection (Share bars; fix round 3, R3f) */
+    drawn?: SVGElement;
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -573,6 +575,7 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
         let normalPath = "", suppressedPath = "";
         let figureBar: Record<string, string | number> | null = null;
         const targets: [number, number][] = [];
+        const drawnBars = new Map<number, SVGElement>();
         const rectPath = (x: string, y: string, w: string, h: string) => `M${x} ${y}h${w}v${h}h${(-Number(w)).toString()}Z`;
         shares.forEach((sh, j) => {
             const cx = pad + slot * (j + 0.5);
@@ -589,15 +592,15 @@ export function renderShareBars(body: HTMLElement, model: CycleModel, v: CycleVi
             const attrs: Record<string, string | number> = { x: r1(cx - bw / 2), y: r1(y), width: r1(bw), height: r1(Math.max(0, base - y)), rx: 1, class: isFigure ? "st-cycle-bar st-cycle-bar-figure" : "st-cycle-bar" };
             Object.assign(attrs, barLook(isFigure));
             if (isFigure) figureBar = attrs;
-            else svg("rect", attrs, b.g);
+            else drawnBars.set(j, svg("rect", attrs, b.g));
         });
         if (normalPath) svg("path", { d: normalPath, ...barLook(false), class: "st-cycle-bar st-cycle-bars-batched" }, b.g);
         if (suppressedPath) svg("path", { d: suppressedPath, ...suppressedLook, class: "st-cycle-suppressed st-cycle-bars-batched" }, b.g);
-        if (figureBar) svg("rect", figureBar, b.g);
+        if (figureBar) drawnBars.set(fb, svg("rect", figureBar, b.g));
         for (const [j, sh] of targets) {
             const cx = pad + slot * (j + 0.5);
             const hit = svg("rect", { x: r1(cx - slot / 2), y: 0, width: r1(slot), height: r1(b.h), fill: "transparent", class: "st-cycle-point", tabindex: -1, role: "button", "aria-pressed": "false", "aria-label": pointLabel(model, v, panel, j, v.pct(sh), true) }, b.g);
-            marks.push({ el: hit, kind: "point", panel: i, bucket: j });
+            marks.push({ el: hit, kind: "point", panel: i, bucket: j, drawn: drawnBars.get(j) });
         }
         if (model.settings.showMean && meanShare !== null) meanLine(b.g, 3, b.w - 3, yOf(meanShare), q.mean);
     });
