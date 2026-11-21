@@ -2074,6 +2074,19 @@ export class Visual implements IVisual {
         // so this is the width a horizontal scrollbar would leave beside the vertical one); the minimum alone
         // under-reads it, because the percentage layout gives the label more than its minimum
         const labelW = Math.max(columns.mins[0] ?? 0, ((rows[0] as HTMLTableRowElement | undefined)?.cells[0] as HTMLElement | undefined)?.offsetWidth ?? 0);
+        // a lone label column must still read: three characters and the ellipsis (fix round 3, R3d: measured before
+        // the choice, so a layout that would hide a drawn scrollbar to make room for it is never chosen)
+        const label = (rows[0] as HTMLTableRowElement | undefined)?.cells[0] as HTMLElement | undefined;
+        let textW = 0;
+        if (label) {
+            const style = getComputedStyle(label);
+            const context = document.createElement("canvas").getContext("2d");
+            if (context) context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            const text = (label.textContent ?? "").trim();
+            textW = context ? context.measureText(text.length > 3 ? text.slice(0, 3) + "…" : text).width : 0;
+        }
+        // the label cells' 10 px side padding tightens to 4 px before the label stops reading (finding 3)
+        const TIGHT = 8;
         type Chrome = { title: boolean; head: boolean };
         const chromes: Chrome[] = [...(title ? [{ title: true, head: true }] : []), { title: false, head: true }, { title: false, head: false }];
         const evaluate = (chrome: Chrome, keep: boolean[]) => {
@@ -2087,6 +2100,10 @@ export class Visual implements IVisual {
             }
             if (wholeRows(avail - hb, chrome.head) < 1) return null;
             if (hb > 0 && (!chrome.head || labelW > innerW - vb + 0.5)) return null;
+            // fix round 3 (R3d): the layout budgets the bar it draws. A lone label that cannot show three characters
+            // and the ellipsis beside the vertical scrollbar is not admissible (it used to hide the bar instead,
+            // scrollbar-width: none, which left rows out of view with nothing to show that they were there)
+            if (label && keep.filter(Boolean).length === 1 && textW + TIGHT > innerW - vb + 0.5) return null;
             return { hb, vb };
         };
         // fix round 2 (item B, ruling R1): every candidate layout (chrome x the columns kept) is ranked in ONE total
@@ -2133,31 +2150,13 @@ export class Visual implements IVisual {
             bodyWrap.style.setProperty("--st-pull", "0px");
         }
         if (chosen.keep.some(on => !on)) columns.shedTo(chosen.keep);
-        const label = (rows[0] as HTMLTableRowElement | undefined)?.cells[0] as HTMLElement | undefined;
         if (label && chosen.keep.filter(Boolean).length === 1) {
-            // a lone label column must still read: three characters and the ellipsis, beside the vertical scroller
-            const style = getComputedStyle(label);
-            const context = document.createElement("canvas").getContext("2d");
-            if (context) context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-            const text = (label.textContent ?? "").trim();
-            const textW = context ? context.measureText(text.length > 3 ? text.slice(0, 3) + "…" : text).width : 0;
-            const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
-            // the label cells' 10 px side padding tightens to 4 px before the label stops reading (finding 3)
-            const TIGHT = 8;
-            if (textW + TIGHT > innerW + 0.5) {
-                grid.style.display = "none";
-                return;
-            }
+            const pad = (parseFloat(getComputedStyle(label).paddingLeft) || 0) + (parseFloat(getComputedStyle(label).paddingRight) || 0);
             // fix round 1 (review Medium 7): the vertical scroller is kept whenever rows overflow (it was given up
             // here, leaving rows past the first screen out of reach of the wheel); the label's width comes from its
-            // side padding instead (4 px, then 0 beside the scroller), and its ellipsis
-            let room = innerW - chosen.vb;
-            // when not even three characters and an ellipsis read beside the scrollbar (Desktop round 3, finding 3),
-            // the body still scrolls by wheel, keys and touch, but draws no bar: the label takes the bar's width
-            if (chosen.vb > 0 && textW + TIGHT > room + 0.5) {
-                bodyWrap.style.setProperty("scrollbar-width", "none");
-                room = innerW;
-            }
+            // side padding instead (4 px, then 0 beside the scroller), and its ellipsis. Fix round 3 (R3d): the
+            // candidate was admitted only if three characters and the ellipsis read beside the bar it draws
+            const room = innerW - chosen.vb;
             if (textW + pad > room + 0.5) {
                 const side = textW + TIGHT <= room + 0.5 ? TIGHT / 2 : 0;
                 for (const cell of [headWrap.querySelector("th"), ...rows.map(row => (row as HTMLTableRowElement).cells[0])]) {

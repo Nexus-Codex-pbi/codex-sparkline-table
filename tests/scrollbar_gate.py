@@ -27,6 +27,8 @@ auto/scroll with content past its box, or a visible scrollbar) is NAMED, from <h
   T7 a shown title is one line, and any cut is an ellipsis;
   T8 at rest no row is cut at the body's visible bottom (text is whole or absent);
   T9 the header stays put: a vertical body scroll does not move it, and it tracks a horizontal one.
+  T10 (fix round 3, R3d) a body that scrolls draws its scrollbar: no scrollbar-width: none on a body with rows past
+     its box (the layout budgets the bar's thickness instead; a lone label that cannot read beside it is not drawn).
 
   python3 tests/scrollbar_gate.py [--bundle PATH] [--plant] [--quick]
 
@@ -58,7 +60,7 @@ STYLES = ('weekdayPanels', 'shareOfMonthBars', 'tableRows')
 PADS = (0, 16, 32)
 
 SB17_RULE = '::-webkit-scrollbar{width:17px;height:17px}'
-# the lone-label Table body that scrolls by wheel / keys / touch but draws no bar (scrollbar-width: none)
+# the lone-label Table body that scrolls by wheel / keys / touch but draws no bar (scrollbar-width: none): T10
 HIDDEN_BAR = """() => { const b = document.querySelector('.st-table-body'); return !!b && getComputedStyle(b).scrollbarWidth === 'none' && b.scrollHeight > b.clientHeight + 0.5; }"""
 MEASURE = """() => { const out = { ancestors: [], bars: [] };
   let e = document.getElementById('host');
@@ -270,6 +272,13 @@ def plant(browser, bundle):
     e1 = table_problems(page.evaluate(MEASURE))
     caught['root overflow'] = (not e0, any(p.startswith('T0 root scroller') for p in e1), e1[:2])
     ctx.close()
+    # (f) fix round 3 (R3d): the body that scrolls hides its bar (the pre-round-3 lone-label path); T10 must name it
+    ctx, page, _ = mount(browser, bundle, 'standards', (300, 200), render.load_fixtures()['many'], objects('table', '-', 0, True))
+    f0 = page.evaluate(HIDDEN_BAR)
+    page.evaluate("() => { document.querySelector('.st-table-body').style.setProperty('scrollbar-width', 'none'); }")
+    f1 = page.evaluate(HIDDEN_BAR)
+    caught['hidden bar'] = (not f0, bool(f1), 'T10 the body scrolls but draws no scrollbar' if f1 else 'not seen')
+    ctx.close()
     return caught
 
 
@@ -391,7 +400,8 @@ def main():
             if kind == 'table':
                 row['table'] = m.get('table')
                 row['hiddenBar'] = hidden_bar
-                row['problems'] = table_problems(m) + ([f'errors {errors[:1]}'] if errors else [])
+                row['problems'] = (table_problems(m) + ([f'errors {errors[:1]}'] if errors else [])
+                                   + (['T10 the body scrolls but draws no scrollbar (scrollbar-width: none)'] if hidden_bar else []))
                 table.append(row)
             elif bad:
                 failures.append(row)

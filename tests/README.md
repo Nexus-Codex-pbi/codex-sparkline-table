@@ -147,5 +147,9 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   bar). The two ladders over the bar at fe2f846, Share of month pad 0 / pad 8, font 12, 8 stations, width @120 px,
   turned the pager off three times (at 328, 375, 422 and 336, 383, 430 px); after R3a's one argmax they turn it off
   once (at 422 and 430 px). R3c needed no code of its own.
+- **R3d The layout budgets the bar it draws.** A lone label column that cannot show three characters and the
+  ellipsis beside a real vertical scrollbar is not an admissible layout; the bar is never hidden
+  (`scrollbar-width: none`) to make room for it. `scrollbar_gate.py` names it as T10 and plants it
+  (`PLANT hidden bar`). Under `--sb17`: HIDDEN-BAR 12 of 624 at R3c, 0 of 624 after.
 
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.
