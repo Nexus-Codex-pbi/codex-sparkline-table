@@ -2082,20 +2082,38 @@ export class Visual implements IVisual {
             if (hb > 0 && (!chrome.head || labelW > innerW - vb + 0.5)) return null;
             return { hb, vb };
         };
+        // fix round 2 (item B, ruling R1): every candidate layout (chrome x the columns kept) is ranked in ONE total
+        // order, highest first: (1) at least one whole row; (2) the header shown with every column reachable (drawn,
+        // or by the horizontal scrollbar); (3) the number of whole rows; (4) furniture: the title, the header, the
+        // columns kept. The best candidate is drawn. Each candidate's rank only rises as the card grows, so a lower
+        // item falls only at a step where a higher one rises (tests/growth_check.py). It was the first chrome where
+        // every column fitted, then the first shed level, which let the title or header take a whole row as the
+        // card grew (review Medium 6).
         const all = columns.mins.map(() => true);
         let chosen: { chrome: Chrome; keep: boolean[]; vb: number } | null = null;
+        let best: number[] | null = null;
+        const better = (a: number[], b: number[] | null) => {
+            if (!b) return true;
+            for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+            return false;
+        };
+        const consider = (chrome: Chrome, keep: boolean[], sideways: boolean) => {
+            const fit = evaluate(chrome, keep);
+            if (!fit || (!sideways && fit.hb > 0)) return;
+            const avail = inner - (chrome.title ? titleH : 0) - (chrome.head ? headH : 0);
+            const kept = keep.filter(Boolean).length;
+            const rank = [1, chrome.head && kept === keep.length ? 1 : 0, wholeRows(avail - fit.hb, chrome.head),
+                chrome.title ? 1 : 0, chrome.head ? 1 : 0, kept];
+            if (better(rank, best)) { best = rank; chosen = { chrome, keep: keep.slice(), vb: fit.vb }; }
+        };
         for (const chrome of chromes) {
-            const fit = evaluate(chrome, all);
-            if (fit) { chosen = { chrome, keep: all, vb: fit.vb }; break; }
-        }
-        for (const chrome of chosen || rows.length === 0 ? [] : chromes) {
+            consider(chrome, all, true);
+            if (rows.length === 0) continue;
             const keep = all.slice();
             for (const index of columns.shedOrder) {
                 keep[index] = false;
-                const fit = evaluate(chrome, keep);
-                if (fit && fit.hb === 0) { chosen = { chrome, keep: keep.slice(), vb: fit.vb }; break; }
+                consider(chrome, keep, false);
             }
-            if (chosen) break;
         }
         if (!chosen) {
             grid.style.display = "none";

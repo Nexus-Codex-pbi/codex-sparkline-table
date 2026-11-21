@@ -519,6 +519,15 @@
    "reason": "Fix round 2, item D (number-printing sites). main 65abcf8 and every build since printed these with String(raw), ignoring the column format. The cells, the tooltip row label and Period, and the Cycle row and panel labels now go through formatModelNumber when the column carries a format. No legacy fixture has a numeric non-measure column, so no legacy render changes.",
    "releaseNote": "Numbers used as row or period labels follow their column's number format.",
    "ownerReview": "Found and fixed in fix round 2 (not in the coordinator sign-off); goes to the owner for review."
+  },
+  {
+   "name": "B-table-layout-never-trades-a-row-for-furniture",
+   "kind": "behaviour",
+   "gate": "tests/growth_check.py (Table falls outside the class 0)",
+   "customer": "A Table that grows never shows fewer whole rows. The title, and on short cards the header row, now appear only when they cost no whole row; when the columns do not all fit, the layout with the most whole rows is drawn. Example: padding 8, font 8, 220 px high, growing from 92 to 93 px wide used to bring the title back and drop from 5 whole rows to 4; it now keeps 5 rows and adds the title once it fits without losing one.",
+   "reason": "Fix round 2, item B (review Medium 6, ruling R1). fitTableBody took the first chrome where every column fitted, then the first shed level, so the title or header could take a whole row as the card grew: 5 Table falls on the growth ladder at 675a1c9, 0 at this head (36 steps where a lower item gave way to a strictly higher one, each printed with both tuples). Every legacy fixture at the five standard sizes is DOM-identical to 675a1c9 (264/264).",
+   "releaseNote": "A larger Table card never shows fewer rows; the title and header give way to rows on small cards.",
+   "ownerReview": "Customer-visible on small cards (the title and header now yield to rows); goes to the owner for review. Default-size cards changed: 0 of 264."
   }
  ]
 }
