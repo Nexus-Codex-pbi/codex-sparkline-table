@@ -25,11 +25,12 @@ Cases:
   A01-A02  header and body share one horizontal offset whatever moved it (focus on every resize handle and every
            row at 300x200 and 552x233; wheel; programmatic scroll on the header box).
   C01-C06  ink on a row's own fx or explicit fill reaches 4.5:1 in Automatic, Light, Dark and Neon: default inks
-           (C01, C02), a pane Text / Measure Text colour with Keep report colours off and on (C05), explicit Row and
-           Alternate Row colours (C06); an fx text colour the author set is kept (C03); rows without an fx or
-           explicit fill are unchanged (C04).
-  R01-R02  Keep report colours: a low-contrast text and header colour render differently with it off and on,
-           in Dark and in Light; with default colours it changes nothing.
+           (C01, C02), explicit Row and Alternate Row colours (C06); a pane Text / Measure Text colour the author
+           set is painted as set in every mode (C05, fix round 3 R3e); an fx text colour the author set is kept
+           (C03); rows without an fx or explicit fill are unchanged (C04).
+  R01-R02  fix round 3 (R3e, Keep report colours removed): a low-contrast text and header colour is painted as set
+           in Dark and in Light, and a legacy saved keepReportColours (false or true) changes nothing, also with
+           default colours.
 
 Prints "PASS <id> ..." / "FAIL <id> ..." per case and "DESKTOP3 N/M passed"; exit 1 on a failure, 3 on a harness
 error.
@@ -575,15 +576,14 @@ def hex_rgb(h):
 
 
 def author_ink_verdict(inks, static, keep, mode, tint, fails, kept, guarded, worst):
-    """Fix round 1 (review Medium 3a, owner Keep rule): an ink the author SET follows Keep report colours alone.
-    Keep on (forced mode) or Automatic: painted exactly as set. Keep off in a forced Dark / Light / Neon mode: a
-    low-contrast author ink may be replaced, so every ink reads >= 4.5:1 on its row. The Δ ink on a band pill is a
-    default ink (readable on the pill); the value ink with band tint on is a default ink too."""
+    """Fix round 3 (R3e, owner 2026-11-21): an ink the author SET is painted exactly as set in every mode outside
+    high contrast (Keep report colours is removed; `keep` is the legacy saved value, which must change nothing).
+    A DEFAULT ink reads >= 4.5:1 on its row: the Δ ink on a band pill, and the value ink with band tint on."""
     for team, v in inks.items():
         for part in ('label', 'value', 'delta'):
             colour, ratio = v[part]
             default_ink = (part == 'value' and tint) or (part == 'delta' and v.get('pill'))
-            if default_ink or (mode != 'auto' and not keep):
+            if default_ink:
                 guarded[0] += 1
                 if worst[0] is None or ratio < worst[0][0]:
                     worst[0] = (round(ratio, 2), static, keep, mode, f'tint {tint}', team, part, colour)
@@ -595,30 +595,30 @@ def author_ink_verdict(inks, static, keep, mode, tint, fails, kept, guarded, wor
                     fails.append((static, keep, mode, f'tint {tint}', team, part, colour, round(ratio, 2), f'not as set {static}'))
 
 
-@case('C05', 'a pane Text / Measure Text colour (white, grey, near-black) on fx-filled rows follows Keep report colours: as set in Automatic and with Keep on; >= 4.5:1 with Keep off in Dark / Light / Neon (fix round 1)')
+@case('C05', 'a pane Text / Measure Text colour (white, grey, near-black) on fx-filled rows is painted as set in Automatic, Light, Dark and Neon, with a legacy saved keepReportColours absent, false or true (fix round 3, R3e)')
 def c05(b, bundle):
     fills = {'Alpha': '#e0405a', 'Bravo': '#2d8cf0', 'Charlie': '#ffd400', 'Delta': '#000000'}
     fails, kept, guarded, worst = [], [0], [0], [None]
     # band tint off as well, so the value cell shows the Measure Text Color rather than the band colour
     for static in STATICS:
-        for keep in (False, True):
+        for keep in (None, False, True):
             for mode, tint in [(m, t) for m in ('auto', 'light', 'dark', 'neon') for t in (True, False)]:
-                objs = {'codexTheme': {'mode': mode, 'keepReportColours': keep},
+                objs = {'codexTheme': {'mode': mode} if keep is None else {'mode': mode, 'keepReportColours': keep},
                         'tableSettings': {'textColor': {'solid': {'color': static}}, 'measureTextColor': {'solid': {'color': static}},
                                           'bandTintValue': tint}}
                 inks = measured_inks(b, bundle, fx_rows(fills), objs)
                 author_ink_verdict(inks, static, keep, mode, tint, fails, kept, guarded, worst)
     check(not fails, f'{len(fails)} of {kept[0] + guarded[0]} inks wrong, first {fails[:3]}')
-    return f'{kept[0]} author inks painted as set (Automatic, Keep on); {guarded[0]} guarded inks >= 4.5:1 (Keep off in forced modes, default inks); lowest {worst[0]}'
+    return f'{kept[0]} author inks painted as set (every mode, legacy Keep absent/false/true); {guarded[0]} default inks >= 4.5:1; lowest {worst[0]}'
 
 
-@case('C06', 'explicit Row and Alternate Row colours (no fx) with a set white Text Color: default inks reach 4.5:1 on their row; the author ink follows Keep report colours (fix round 1)')
+@case('C06', 'explicit Row and Alternate Row colours (no fx) with a set white Text Color: default inks reach 4.5:1 on their row; the author ink is painted as set in every mode (fix round 3, R3e)')
 def c06(b, bundle):
     fails, kept, guarded, worst = [], [0], [0], [None]
     for row, alt in (('#e0405a', '#2d8cf0'), ('#ffd400', '#000000')):
-        for keep in (False, True):
+        for keep in (None, False, True):
             for mode in ('auto', 'light', 'dark', 'neon'):
-                objs = {'codexTheme': {'mode': mode, 'keepReportColours': keep},
+                objs = {'codexTheme': {'mode': mode} if keep is None else {'mode': mode, 'keepReportColours': keep},
                         'tableSettings': {'rowColor': {'solid': {'color': row}}, 'alternateRowColor': {'solid': {'color': alt}},
                                           'textColor': {'solid': {'color': '#ffffff'}}}}
                 inks = measured_inks(b, bundle, FIX, objs)
@@ -628,7 +628,7 @@ def c06(b, bundle):
     return f'{kept[0]} author inks as set; {guarded[0]} guarded or default inks >= 4.5:1; lowest {worst[0]}'
 
 
-# ─── Finding 4: Keep report colours ────────────────────────────────────────────────────────────────────
+# ─── Finding 4: Keep report colours (removed in fix round 3, R3e: an author colour is always painted as set) ──
 KEEP = r"""() => { const th = document.querySelector('thead th'), tr = document.querySelector('tbody tr');
   return { header: getComputedStyle(th).color, label: getComputedStyle(tr.cells[0]).color, value: getComputedStyle(tr.cells[2]).color,
            headerBg: getComputedStyle(th).backgroundColor, rowBg: getComputedStyle(tr).backgroundColor,
@@ -637,15 +637,15 @@ KEEP = r"""() => { const th = document.querySelector('thead th'), tr = document.
 
 def keep_pair(b, bundle, mode, colours):
     res = {}
-    for keep in (False, True):
-        objs = {'codexTheme': {'mode': mode, 'keepReportColours': keep}, 'tableSettings': colours}
+    for keep in (None, False, True):
+        objs = {'codexTheme': {'mode': mode} if keep is None else {'mode': mode, 'keepReportColours': keep}, 'tableSettings': colours}
         p = Page(b, bundle, FIX, objs)
         res[keep] = p.page.evaluate(KEEP)
         p.close()
     return res
 
 
-@case('R01', 'Keep report colours: a low-contrast text and header colour render differently off and on (Dark and Light), on = as set')
+@case('R01', 'a low-contrast text and header colour the author set is painted as set in Dark and Light; a legacy saved keepReportColours (false or true) changes nothing (fix round 3, R3e)')
 def r01(b, bundle):
     out = []
     for mode, text in (('dark', '#333333'), ('light', '#f1f3f5')):
@@ -655,18 +655,18 @@ def r01(b, bundle):
         res = keep_pair(b, bundle, mode, colours)
         want_label = 'rgb(59, 59, 59)' if mode == 'dark' else 'rgb(238, 238, 238)'
         want_head = 'rgb(58, 58, 58)' if mode == 'dark' else 'rgb(239, 239, 239)'
-        check(res[True]['label'] == want_label and res[True]['header'] == want_head, f'{mode} on: {res[True]}')
-        check(res[False]['label'] != want_label and res[False]['header'] != want_head, f'{mode} off: {res[False]}')
-        out.append(f"{mode}: off label {res[False]['label']} header {res[False]['header']} -> on label {res[True]['label']} header {res[True]['header']}")
+        check(res[None]['label'] == want_label and res[None]['header'] == want_head, f'{mode} absent: {res[None]}')
+        check(res[False] == res[None] and res[True] == res[None], f'{mode} legacy saved Keep changed the render: {res}')
+        out.append(f"{mode}: label {res[None]['label']} header {res[None]['header']} (absent = saved false = saved true)")
     return '; '.join(out)
 
 
-@case('R02', 'Keep report colours with default colours changes nothing (Dark and Light)')
+@case('R02', 'a legacy saved keepReportColours with default colours changes nothing (Dark and Light)')
 def r02(b, bundle):
     out = []
     for mode in ('dark', 'light'):
         res = keep_pair(b, bundle, mode, {})
-        check(res[False] == res[True], f'{mode}: {res}')
+        check(res[False] == res[None] and res[True] == res[None], f'{mode}: {res}')
         out.append(f"{mode} identical ({res[True]['label']})")
     return '; '.join(out)
 

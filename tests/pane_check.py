@@ -26,12 +26,12 @@ import render  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-# Properties added to PRE-EXISTING cards (2026-11-16, Keep report colours / Show Background): their slices, a card's
+# Properties added to PRE-EXISTING cards (2026-11-16, Show Background; Keep report colours was removed in fix round 3, R3e): their slices, a card's
 # top-level toggle slot and their reset-to-default descriptors are removed from this branch's model before comparing
 # (main has none); everything else must still be identical. The number removed is printed, so the filter is never
 # silently idle. PANE_KEEP_ADDED=1 keeps them (sensitivity proof).
 HIDDEN = [0]
-ADDED = [['codexTheme', 'keepReportColours'], ['background', 'show']]
+ADDED = [['background', 'show']]
 MODEL_JS = """([added, paneDeltas]) => {
   const m = ST.instances.host.visual.getFormattingModel();
   // Registered pane deltas (tests/registered_deltas.json, kind "pane"; Desktop fix round 2): each names slices by

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Keep report colours + Show Background cases (2026-11-16, suite roll after the owner's Desktop finding).
+"""Author colours as set + Show Background cases (2026-11-16, suite roll after the owner's Desktop finding; fix
+round 3, R3e, owner 2026-11-21: Keep report colours is removed and an author colour is painted as set outside high
+contrast; a report saved with keepReportColours false or true must render exactly as one without it).
 
-  K01  codexTheme.keepReportColours on: every explicitly set colour (static swatch or rule result, hex or CSS
-       name) is painted as set at every guarded ink site, in Dark, Neon and Light
-  K02  with the toggle on: an untouched default still takes the mode ink, high contrast still paints the system
-       ink, Automatic is unchanged, and an instance rule that differs from the pane stays exempt either way
+  K01  every explicitly set colour (static swatch or rule result, hex or CSS name) is painted as set at every
+       ink site, in Dark, Neon and Light, with keepReportColours absent and with a legacy saved true / false
+  K02  an untouched default still takes the mode ink (a legacy saved keepReportColours changes nothing), high
+       contrast still paints the system ink, Automatic is unchanged, and an instance rule that differs from the
+       pane is kept
   K03  control vs the branch head this work started from (START_SHA, built from git archive by sha; Table only since
        Desktop fix round 1, Cycle cases compare defaults with absent in the same build): with both
-       new properties absent, and saved at their defaults (keepReportColours false, show true), DOM, PNG and host
+       new property absent, and saved at its default (show true), DOM, PNG and host
        receipts identical; Cycle styles x fixtures x light/dark/hc x overlap sizes, plus every legacy fixture and
        every Cycle style under forced Dark / Light / Neon
   K04  pane and capabilities vs START_SHA: only the added slices / properties differ
@@ -21,8 +24,9 @@
   G04  contrast on the bare page: light page #e8f0e0 and dark page #101020 x Automatic / Light / Dark / Neon x
        Table, setup state and three Cycle styles: every text run >= 4.5:1 and every chrome stroke / track >= 1.3:1
        against what is really behind it
-  K05  Keep report colours on: a set Header Background / Row Color / Alternate Row Color (the chrome-guarded fills)
-       is painted verbatim in Dark / Light / Neon even where the 1.3:1 guard would replace it
+  K05  a set Header Background / Row Color / Alternate Row Color (the fills the 1.3:1 chrome guard reads) is
+       painted verbatim in Dark / Light / Neon even a hair off the mode surface; a legacy saved keepReportColours
+       false or true changes nothing
 
 Expected colours are literals (the CSS computed value of the colour that was set), never read from the
 production module.
@@ -104,29 +108,31 @@ def ink(rig, sel, nth):
     return rig.ev(INK_JS, [sel, nth])
 
 
-@case('K01', 'Keep report colours on: the set colour (rule or static, hex or name) is painted at every guarded site in Dark, Neon and Light')
+@case('K01', 'the set colour (rule or static, hex or name) is painted at every ink site in Dark, Neon and Light; a legacy saved keepReportColours false / true changes nothing (R3e)')
 def k01(rig):
     bad, n = [], 0
     for site, _mode, sel, nth, build in sites():
         for mname, codex in MODES.items():
             for c, want in COLOURS.items():
                 fixture, objects = build(c)
-                rig.mount(fixture, merge(objects, {'codexTheme': dict(codex, keepReportColours=True)}), vp='wide')
-                got = ink(rig, sel, nth)
-                n += 1
-                if got != want:
-                    bad.append(f'{site} {mname} {c}: {got}')
+                for legacy in (None, False, True):
+                    cx = dict(codex) if legacy is None else dict(codex, keepReportColours=legacy)
+                    rig.mount(fixture, merge(objects, {'codexTheme': cx}), vp='wide')
+                    got = ink(rig, sel, nth)
+                    n += 1
+                    if got != want:
+                        bad.append(f'{site} {mname} {c} legacyKeep={legacy}: {got}')
     tally = {}
     for b in bad:
         key = b.split(' dark')[0].split(' neon')[0].split(' light')[0]
         mode = 'dark' if ' dark ' in b else 'neon' if ' neon ' in b else 'light'
         tally.setdefault(key, {}).setdefault(mode, 0)
         tally[key][mode] += 1
-    check(not bad, f'{len(bad)}/{n} renders replaced the set colour; per site/mode (of 6): {tally}; first: {bad[:3]}')
-    return f'{n} renders ({len(sites())} sites x 3 modes x 6 colours): the set colour is painted'
+    check(not bad, f'{len(bad)}/{n} renders replaced the set colour; per site/mode (of 18): {tally}; first: {bad[:3]}')
+    return f'{n} renders ({len(sites())} sites x 3 modes x 6 colours x legacy Keep absent/false/true): the set colour is painted'
 
 
-@case('K02', 'toggle on: untouched defaults keep the mode ink, high contrast wins, Automatic unchanged, a differing instance rule stays exempt')
+@case('K02', 'untouched defaults keep the mode ink (legacy saved keepReportColours changes nothing), high contrast wins, Automatic unchanged, a differing instance rule is kept')
 def k02(rig):
     bad, n = [], 0
     for site, _mode, sel, nth, build in sites():
@@ -139,25 +145,25 @@ def k02(rig):
         base_fx = table_fx() if fixture.get('categoryObjects') else fixture
         for mname, codex in MODES.items():
             inks = []
-            for keep in (None, True):
-                cx = dict(codex) if keep is None else dict(codex, keepReportColours=True)
+            for keep in (None, True, False):
+                cx = dict(codex) if keep is None else dict(codex, keepReportColours=keep)
                 rig.mount(base_fx, merge(plain, {'codexTheme': cx}), vp='wide')
                 inks.append(ink(rig, sel, nth))
                 n += 1
-            if inks[0] != inks[1]:
-                bad.append(f'default {site} {mname}: off {inks[0]} on {inks[1]}')
+            if len(set(inks)) != 1:
+                bad.append(f'default {site} {mname}: absent / legacy true / legacy false {inks}')
         fixture, objects = build('Green')
-        rig.mount(fixture, merge(objects, {'codexTheme': {'mode': 'dark', 'keepReportColours': True}}), theme='hc', vp='wide')
+        rig.mount(fixture, merge(objects, {'codexTheme': {'mode': 'dark'}}), theme='hc', vp='wide')
         n += 1
         if ink(rig, sel, nth) != 'rgb(255, 255, 255)':
             bad.append(f'hc {site}: {ink(rig, sel, nth)}')
-        # Automatic: toggle on == off == the set colour
-        for keep in (False, True):
-            rig.mount(fixture, merge(objects, {'codexTheme': {'mode': 'auto', 'keepReportColours': keep}}), vp='wide')
+        # Automatic: the set colour, a legacy saved keepReportColours changes nothing
+        for keep in (None, False, True):
+            rig.mount(fixture, merge(objects, {'codexTheme': {'mode': 'auto'} if keep is None else {'mode': 'auto', 'keepReportColours': keep}}), vp='wide')
             n += 1
             if ink(rig, sel, nth) != 'rgb(0, 128, 0)':
                 bad.append(f'auto keep={keep} {site}: {ink(rig, sel, nth)}')
-    # an instance rule that differs from the (untouched) pane value was already exempt: kept with the toggle off and on
+    # an instance rule that differs from the (untouched) pane value is kept (legacy saved keepReportColours or not)
     t = table_fx()
     for mname, codex in MODES.items():
         for keep in (False, True):
@@ -168,7 +174,7 @@ def k02(rig):
                 if got != want:
                     bad.append(f'instance rule {mname} keep={keep} {c}: {got}')
     check(not bad, f'{len(bad)} of {n} renders wrong: {bad[:6]}')
-    return f'{n} renders: defaults identical on/off ({len(sites())} sites x 3 modes), hc system ink, auto unchanged, instance rule exempt (36)'
+    return f'{n} renders: defaults identical absent / legacy true / legacy false ({len(sites())} sites x 3 modes), hc system ink, auto unchanged, instance rule kept (36)'
 
 
 # ─── control vs the starting head ─────────────────────────────────
@@ -198,6 +204,7 @@ RECEIPTS_JS = """() => { const r = ST.instances.host.receipts;
     clearCalls: r.clearCalls, tooltipShows: r.tooltipShows, tooltipHides: r.tooltipHides, contextMenus: r.contextMenus,
     persistCalls: r.persistCalls, persisted: r.persisted, licenceCalls: r.licenceCalls, licenceNotices: r.licenceNotices }); }"""
 
+# fix round 3 (R3e): keepReportColours is gone; a report that saved it false must still render as absent
 DEFAULTS = {'codexTheme': {'keepReportColours': False}, 'background': {'show': True}}
 
 
@@ -328,7 +335,8 @@ def k03(rig):
 
 # The properties this work adds, each with the formatting-model slot it occupies: a slice inside its card, or the
 # card's top-level toggle.
-ADDED = [('codexTheme', 'keepReportColours', 'slice'), ('background', 'show', 'toggle')]
+# fix round 3 (R3e, owner 2026-11-21): codexTheme.keepReportColours is removed (it never shipped)
+ADDED = [('background', 'show', 'toggle')]
 PANE_JS = """() => JSON.stringify(ST.instances.host.visual.getFormattingModel())"""
 
 
@@ -382,15 +390,10 @@ def pane_matrix():
 
 def expected_removed(forced):
     """What strip_added must find in one model: every added slice whose card shows it in this mode."""
-    out = []
-    for o, p, slot in ADDED:
-        if o == 'codexTheme' and not forced:
-            continue  # Keep report colours only shows under a forced mode
-        out.append((o, p, slot))
-    return out
+    return list(ADDED)  # fix round 3: Show Background's toggle shows in every mode (Keep report colours is removed)
 
 
-@case('K04', 'pane vs START_SHA: identical except the added slices (Keep report colours only under a forced mode); capabilities: exactly the added properties')
+@case('K04', 'pane vs START_SHA: identical except the added Show Background toggle; the Codex Theme card lists exactly the six certified properties; capabilities: exactly the added properties')
 def k04(rig):
     pre = start_bundle()
     bad, n, held = [], 0, {}
@@ -413,13 +416,31 @@ def k04(rig):
             held[r.split(' @')[0]] = held.get(r.split(' @')[0], 0) + 1
         if a != b:
             bad.append(f'{label}: the rest of the pane differs')
-    # keepReportColours sits right after Surface Transparency in the Codex card (forced Dark, legacy 'multi')
-    rig.mount(table_fx(), {'codexTheme': MODES['dark']}, vp='narrow')
-    names = rig.ev("""() => { const m = ST.instances.host.visual.getFormattingModel();
+    # fix round 3 (R3e): the Codex Theme card is the certified card of main, exactly six properties in its order
+    # (union over every mode, a legacy saved keepReportColours true included), and the same list as START_SHA's
+    certified = ['mode', 'surfaceTransparency', 'neon', 'neonColor', 'neonScope', 'glowStrength']
+    card_js = """() => { const m = ST.instances.host.visual.getFormattingModel();
       const c = m.cards.find(c => c.uid.startsWith('codexTheme'));
-      return c.groups.flatMap(g => g.slices).map(s => s.control.properties.descriptor.propertyName); }""")
-    if names[:3] != ['mode', 'surfaceTransparency', 'keepReportColours']:
-        bad.append(f'Codex card order {names}')
+      return c.groups.flatMap(g => g.slices).map(s => s.control.properties.descriptor.propertyName); }"""
+    union, seen = [], {}
+    for mname in ('auto', 'dark', 'light', 'neon'):
+        for legacy in (None, True):
+            cx = dict(MODES.get(mname, {}), **({} if legacy is None else {'keepReportColours': legacy}))
+            rig.mount(table_fx(), {'codexTheme': cx} if cx else {}, vp='narrow')
+            names = rig.ev(card_js)
+            seen[f'{mname}{"+legacyKeep" if legacy else ""}'] = names
+            union += [x for x in names if x not in union]
+            rig.mount(table_fx(), {'codexTheme': MODES[mname]} if mname in MODES else {}, vp='narrow', bundle=pre)
+            if legacy is None and names != rig.ev(card_js):
+                bad.append(f'Codex card {mname}: {names} vs START_SHA {rig.ev(card_js)}')
+    # the union is in first-seen order across modes (Automatic shows two slices); the order is checked per mode:
+    # every mode lists its slices as a subsequence of the certified order (Neon lists all six)
+    print(f'K04 Codex Theme card properties (union over modes): {union}; per mode {seen}')
+    if sorted(union) != sorted(certified):
+        bad.append(f'Codex card lists {union}, want exactly {certified}')
+    for k, names in seen.items():
+        if names != [x for x in certified if x in names]:
+            bad.append(f'Codex card {k} lists {names} out of the certified order {certified}')
     # capabilities: the starting head's objects plus exactly the added properties, nothing else changed or reordered
     before = json.loads(subprocess.run(['git', '-C', str(REPO), 'show', f'{START_SHA}:capabilities.json'], capture_output=True, text=True, check=True).stdout)
     after = json.loads((REPO / 'capabilities.json').read_text())
@@ -793,7 +814,7 @@ FILLS_JS = """() => { const q = s => { const e = document.querySelector('#host '
   return { header: q('thead th'), row: q('tbody tr:nth-child(1)'), alt: q('tbody tr:nth-child(2)') }; }"""
 
 
-@case('K05', 'Keep report colours on: a set Header Background / Row Color / Alternate Row Color passes the chrome guard verbatim in Dark / Light / Neon; off, the guard still replaces it')
+@case('K05', 'a set Header Background / Row Color / Alternate Row Color a hair off the mode surface is painted verbatim in Dark / Light / Neon; a legacy saved keepReportColours false / true changes nothing (R3e)')
 def k05(rig):
     bad, n = [], 0
     for mname, codex in MODES.items():
@@ -801,16 +822,15 @@ def k05(rig):
         want = 'rgb(%d, %d, %d)' % tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
         objs = {'tableSettings': {'headerBackground': {'solid': {'color': c}}, 'rowColor': {'solid': {'color': c}},
                                   'alternateRowColor': {'solid': {'color': c}}, 'rowTransparency': 0}}
-        on = rig.mount(table_fx(), merge(objs, {'codexTheme': dict(codex, keepReportColours=True)}), vp='wide').ev(FILLS_JS)
-        off = rig.mount(table_fx(), merge(objs, {'codexTheme': codex}), vp='wide').ev(FILLS_JS)
-        n += 2
-        for k in ('header', 'row', 'alt'):
-            if on[k] != want:
-                bad.append(f'{mname} {k}: keep on painted {on[k]}, want {want}')
-            if off[k] == want:
-                bad.append(f'{mname} {k}: keep off also painted {want} (the guard did not act; the case cannot see it)')
+        for legacy in (None, False, True):
+            cx = dict(codex) if legacy is None else dict(codex, keepReportColours=legacy)
+            got = rig.mount(table_fx(), merge(objs, {'codexTheme': cx}), vp='wide').ev(FILLS_JS)
+            n += 1
+            for k in ('header', 'row', 'alt'):
+                if got[k] != want:
+                    bad.append(f'{mname} {k} legacyKeep={legacy}: painted {got[k]}, want {want}')
     check(not bad, f'{len(bad)} problems: {bad[:6]}')
-    return f'{n} renders: 3 chrome-guarded fills kept verbatim with the toggle on in Dark / Light / Neon; replaced with it off'
+    return f'{n} renders: 3 fills a hair off the mode surface painted verbatim in Dark / Light / Neon (legacy Keep absent / false / true)'
 
 
 def main():

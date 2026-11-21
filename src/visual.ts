@@ -284,16 +284,17 @@ function visibleChrome(preferred: string, surface: string, opacity = 1): string 
  *  `value === defaultValue` sentinel) resolves to in every mode. */
 function adaptiveInk(value: string, defaultValue: string, surface: string, codex: ResolvedCodexTheme, keep = false, hostInk?: string,
     set: boolean = value !== defaultValue): string {
-    // Keep report colours (2026-11-16): under a forced mode an explicitly set ink (a static swatch or a rule result,
-    // hex or colour name: both arrive on the same field) is painted as set. An untouched default still resolves
-    // below; callers keep high contrast ahead of this, and the resolver is always Automatic in high contrast.
+    // Fix round 3 (R3e, owner 2026-11-21): under a forced mode an explicitly set ink (a static swatch or a rule
+    // result, hex or colour name: both arrive on the same field) is painted as set; the colours the author set are
+    // drawn verbatim outside high contrast (the Keep report colours toggle of 2026-11-16 is removed, its "on"
+    // behaviour is the only behaviour). An untouched default still resolves below; callers keep high contrast
+    // ahead of this, and the resolver is always Automatic in high contrast.
     // Fix round 1 (R2): `set` is the evidence that the author set the colour (presence in the data view objects),
     // kept apart from its value, so a saved colour equal to the pane default counts as set.
     if (keep && codex.mode !== "auto" && set) return value;
     // Show Background off in Automatic: an untouched ink starts from the host palette's foreground (see hostInk).
     const modeDefault = readableInk(hostInk ?? contrastInk(surface, defaultValue, surfaceTokens("dark").text), surface);
-    // Keep off in a forced mode: a low-contrast author ink is judged on the surface it is drawn on (its row), not
-    // on the card (fix round 1, review Medium 3a)
+    // reached by an untouched default, by Automatic, and by a forced mode the card does not paint (keep false)
     return forcedInk(value, modeDefault, codex, !set, surface);
 }
 
@@ -924,7 +925,9 @@ export class Visual implements IVisual {
             const codex = this.onPage(resolveCodexTheme(this.formattingSettings.codexTheme, codexIn), codexIn);
             const theme: Theme = codex.theme;
             const inkOverride = codex.mode !== "auto";
-            const keepInks = this.formattingSettings.codexTheme.keepsReportColours();
+            // fix round 3 (R3e): a colour the author set is drawn verbatim in every forced mode (it was replaced when
+            // low contrast unless Keep report colours was on; the toggle is removed)
+            const keepInks = this.formattingSettings.codexTheme.currentMode() !== "auto";
             if (Visual.followsReportTheme(codex, codexIn)) {
                 // Rule 1 fired: Automatic paints the Dark card at the author's transparency, and that card is the
                 // surface every ink, row and chrome colour below is judged against (theme is "dark", so the D-16
@@ -965,7 +968,7 @@ export class Visual implements IVisual {
             const dk = surfaceTokens("dark");
             const tok = surfaceTokens(theme);
             const adapt = (userHex: string, defHex: string, tokenKey: "card" | "canvas", set: boolean = userHex !== defHex): string => {
-                // Keep report colours: a set fill passes the chrome guard verbatim too, not only the ink guard
+                // fix round 3 (R3e): a set fill passes the chrome guard verbatim too, not only the ink guard
                 if (inkOverride) return keepInks && set ? userHex : forcedChrome(userHex, tok[tokenKey], codex, !set);
                 return (!set && theme === "dark") ? dk[tokenKey] : userHex;
             };
@@ -1483,15 +1486,14 @@ export class Visual implements IVisual {
                     : compositeOver(rowBaseColor, rowTransparencyPct, visibleBackground);
                 // Desktop fix round 3 (finding 7): on a row whose fill the report chose (a Row Background fx rule, or an
                 // explicit Row / Alternate Row colour) the label, value and Δ inks reach 4.5:1 on that row's own fill
-                // in every mode, including a pane colour that Automatic or Keep report colours would otherwise paint as
-                // set (it read on the card, not on this row). Only a colour set by an fx rule stays as the rule gave it.
+                // in every mode, for a DEFAULT ink (it read on the card, not on this row). Fix round 3 (R3e): an ink the
+                // author set, static or by an fx rule, is drawn as set.
                 // An ink that already reads is returned unchanged, and every other row is untouched (registered delta
                 // B4-row-ink-reads-on-a-chosen-row-fill).
                 const chosenFill = !this.isHighContrast && (fxRowFill !== null || fxAltFill !== null
                     || (r % 2 === 1 ? altRowSet : rowUserSet));
                 // Fix round 1 (review Medium 3a): the chosen-fill adjustment applies to DEFAULT inks only (B4); an ink
-                // the author set follows Keep report colours alone (adaptiveInk: kept with Keep on, guarded against this
-                // row's own surface with it off in a forced mode, drawn as given in Automatic).
+                // the author set is drawn as set in every mode outside high contrast (adaptiveInk; fix round 3, R3e).
                 const textSet = tableSet("textColor");
                 const measureSet = tableSet("measureTextColor");
                 const onChosenFill = (ink: string, set: boolean) => chosenFill && !set ? readableInk(ink, rowSurface) : ink;
@@ -2847,7 +2849,7 @@ export class Visual implements IVisual {
             titleEl.style.fontStyle = titleFmt.titleItalic?.value ? "italic" : "normal";
             titleEl.style.textDecoration = titleFmt.titleUnderline?.value ? "underline" : "none";
             titleEl.style.textAlign = textAlignFor(titleFmt.titleAlign?.value as string);
-            titleEl.style.color = hc ? fg : adaptiveInk(titleFmt.titleColor?.value?.value || "#1a1a2e", "#1a1a2e", surface, codex, this.formattingSettings.codexTheme.keepsReportColours(), hostInk);
+            titleEl.style.color = hc ? fg : adaptiveInk(titleFmt.titleColor?.value?.value || "#1a1a2e", "#1a1a2e", surface, codex, this.formattingSettings.codexTheme.currentMode() !== "auto", hostInk);
             root.appendChild(titleEl);
         }
         const body = document.createElement("div");

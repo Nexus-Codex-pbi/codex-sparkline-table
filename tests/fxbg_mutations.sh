@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Keep report colours / Show Background cases fail? Each mutation is a one-line deliberate defect; the named
+# Can the author-colour (R3e) / Show Background cases fail? Each mutation is a one-line deliberate defect; the named
 # cases that guard it must FAIL with a real assertion (":: FAIL:", not ":: ERROR:") while it is in place. Same rules as
 # tests/cycle_mutations.sh: a failed build, an unfinished case run or any ERROR line is a HARNESS ERROR (exit 3);
 # a clean pre-run of the guarding cases must pass first (skip with ST_MUTATION_NO_PRERUN=1). Every file is
@@ -62,18 +62,17 @@ if [ "${ST_MUTATION_NO_PRERUN:-0}" != "1" ]; then
   [ "$prc" -eq 0 ] || { echo "HARNESS ERROR: the unmutated source does not pass its cases"; echo "$pre" | grep -E '^FAIL ' | head -5; exit 3; }
 fi
 
-# A1. the toggle is ignored: every forced-mode ink falls back to the guard
+# A1. (R3e) the author ink is guarded again in forced modes: every forced-mode ink falls back to the guard
 mutate keep-ignored src/visual.ts 'if (keep && codex.mode !== "auto" && value !== defaultValue) return value;' 'if (false && keep && codex.mode !== "auto" && value !== defaultValue) return value;' K01
-# A2. the toggle also keeps an untouched default (the mode ink is lost)
+# A2. the as-set path also takes an untouched default (the mode ink is lost)
 mutate keep-takes-defaults src/visual.ts 'if (keep && codex.mode !== "auto" && value !== defaultValue) return value;' 'if (keep && codex.mode !== "auto") return value;' K02
-# A3. one site not routed: the header text ink ignores the toggle
+# A3. one site not routed: the header text ink is guarded in forced modes
 mutate header-unrouted src/visual.ts 'adaptiveInk(tblSettings.headerTextColor.value.value, "#333333", headerBg, codex, keepInks, hostInk);' 'adaptiveInk(tblSettings.headerTextColor.value.value, "#333333", headerBg, codex, false, hostInk);' K01
-# A4. the Cycle title ink ignores the toggle
-mutate cycle-title-unrouted src/visual.ts '"#1a1a2e", surface, codex, this.formattingSettings.codexTheme.keepsReportColours(), hostInk);' '"#1a1a2e", surface, codex, false, hostInk);' K01
-# A5. the measure text ink ignores the toggle (static pane colour and a rule equal to it)
+# A4. the Cycle title ink is guarded in forced modes
+mutate cycle-title-unrouted src/visual.ts '"#1a1a2e", surface, codex, this.formattingSettings.codexTheme.currentMode() !== "auto", hostInk);' '"#1a1a2e", surface, codex, false, hostInk);' K01
+# A5. the measure text ink is guarded in forced modes (static pane colour and a rule equal to it)
 mutate measure-unrouted src/visual.ts 'adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk);' 'adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, false, hostInk);' K01
-# A6. the slice shows in Automatic too (the pane gains a slice where the toggle does nothing)
-mutate keep-visible-in-auto src/settings.ts 'this.keepReportColours.visible = this.currentMode() !== "auto";' 'this.keepReportColours.visible = true;' K04
+# A6 removed in fix round 3 (R3e): the Keep report colours slice it mutated no longer exists
 # B1. Show Background off still paints the saved Background colour (Automatic)
 mutate fill-painted-off src/visual.ts 'const outerBgTransparencyPct = backgroundOff ? 100 : (background.transparency.value ?? 100);' 'const outerBgTransparencyPct = (background.transparency.value ?? 100);' G01
 # B5. Automatic with the fill off ignores the host palette (ink still from the saved Background colour)
@@ -92,7 +91,7 @@ mutate forced-mode-on-page src/visual.ts 'if (!this.backgroundOff() || r.mode ==
 mutate chrome-not-lifted src/visual.ts '    if (reads(preferred)) return preferred;' '    return preferred;' G04
 # B13. Rows-style text is not re-checked against the lifted stripe
 mutate stripe-text-unchecked src/visual.ts 'const onTrack = (ink: string) => !hc && this.backgroundOff() && settings.style === "tableRows" ? readableInk(ink, track) : ink;' 'const onTrack = (ink: string) => ink;' G04
-# K1. Keep report colours stops at the ink guard: Header Background / Alternate Row Color go through the chrome guard
+# K1. as-set stops at the ink guard: a set Header Background / Alternate Row Color goes through the chrome guard
 mutate keep-chrome-ignored src/visual.ts 'if (inkOverride) return keepInks && userHex !== defHex ? userHex : forcedChrome(' 'if (inkOverride) return forcedChrome(' K05
 # K2. ... and Row Color
 mutate keep-row-ignored src/visual.ts '(keepInks && rowUserSet ? rowColorRaw : forcedChrome(rowColorRaw, tok.card, codex, !rowUserSet))' 'forcedChrome(rowColorRaw, tok.card, codex, !rowUserSet)' K05

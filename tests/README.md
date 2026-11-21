@@ -49,8 +49,8 @@ each change a non-zero number of cases, and a renamed pane slice must make the p
 | `cycle_mutations.sh` | 33 one-line defects (32 in source/style, 1 a stale case title; a mutant that fails `tsc` is a HARNESS ERROR); each must make its guarding cases fail with a real assertion (`:: FAIL:`, not `ERROR:`); a missing browser, failed build, unfinished case run, any `ERROR:` line or failing clean pre-run is a HARNESS ERROR (exit 3); tree restored and checked |
 | `padding_tests.py` | the 17 Content padding cases P01-P17 (T1 identity, T2 edges, T3 overflow, T4 right-click, T5 starvation incl. the automatic-value floor P11/P15, T6 clamping, T7 composition, pane, P16 empty/setup states, P17 PA1 strokes vs content) |
 | `padding_mutations.sh` | 12 one-line Content padding defects, same harness-error rules as `cycle_mutations.sh` |
-| `fxbg_tests.py` | the 9 forced-theme colour cases: K01-K05 Keep report colours, G01-G04 Show Background off (fill, chrome, bare-page ink, measured contrast on a light and a dark page) |
-| `fxbg_mutations.sh` | 17 one-line defects in Keep report colours / Show Background, same harness-error rules |
+| `fxbg_tests.py` | the 9 forced-theme colour cases: K01-K05 author colours as set (R3e), G01-G04 Show Background off (fill, chrome, bare-page ink, measured contrast on a light and a dark page) |
+| `fxbg_mutations.sh` | 16 one-line defects in author colours as set / Show Background, same harness-error rules |
 | `mutation_parser_probe.sh` | runs a copy of `cycle_mutations.sh` against synthetic runner output in a throwaway repo: an `ERROR:` line must give exit 3, clean failures exit 0 |
 
 ## Cycle plot cases
@@ -86,21 +86,22 @@ the same way they exclude the Cycle card / object (`PANE_KEEP_PADDING=1` keeps i
 
 ## Forced-theme colours (2026-11-16)
 
-`codexTheme.keepReportColours` (shown only under a forced mode): a colour the report sets (static or a conditional-
-formatting rule) is painted verbatim through the ink and chrome guards; untouched defaults keep the mode ink, high
-contrast wins. `background.show` off, in every mode: no Codex surface or Background fill; ink and chrome resolve as
+A colour the report sets (static or a conditional-formatting rule) is painted verbatim through the ink and chrome
+guards in every mode; untouched defaults keep the mode ink, high contrast wins. (`codexTheme.keepReportColours`, added
+on 2026-11-16 to opt into this, was removed in fix round 3, R3e: it never shipped, and a report that saved it renders
+exactly as one without it.) `background.show` off, in every mode: no Codex surface or Background fill; ink and chrome resolve as
 Automatic does against the host palette, lifted to 1.3:1 for chrome where needed; the forced mode keeps its accent
 (Neon flare and glow); border, brackets and the context menu stay. On or absent: unchanged.
 
 ```
 node tests/build.cjs && python3 tests/fxbg_tests.py       # FXBG CASES: 9/9 passed
-bash tests/fxbg_mutations.sh                              # MUTATIONS: 17 run, 0 not seen by their cases, 0 harness errors
+bash tests/fxbg_mutations.sh                              # MUTATIONS: 16 run, 0 not seen by their cases, 0 harness errors
 ```
 
 ## Fix round 1 (independent review 1, 2026-11-20)
 
-`tests/fix_r1_tests.py` holds the cases for this round (F1 exact totals and changes, F2 any CSS colour, F3 Keep
-report colours / Alternate Row and Dot rules / saved-equal-default, F4 default inks and marks on their real
+`tests/fix_r1_tests.py` holds the cases for this round (F1 exact totals and changes, F2 any CSS colour, F3 author
+colours as set / Alternate Row and Dot rules / saved-equal-default, F4 default inks and marks on their real
 surface). `tests/legacy_compare.py` gained group kind `dom-lines` (a listed legacy case may differ only in the
 named line classes, for a change that is a different calculation rather than a different structure).
 
@@ -121,8 +122,8 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   apart from its resolved RGB.
 - **R3 Default inks and marks on their real surface.** Default inks and default marks are resolved against the
   surface actually behind them (row fill or stripe, composited over card and page at the card's transparency):
-  text 4.5:1; marks, dots, lines and focus strokes 3:1. Author-set inks and marks are drawn as given under the
-  Keep report colours rule.
+  text 4.5:1; marks, dots, lines and focus strokes 3:1. Author-set inks and marks are drawn as given (fix round 3,
+  R3e: in every mode outside high contrast).
 - **R4 One divisor.** An explicit Display units setting and a format with scaling commas apply ONE divisor: the
   explicit unit wins and the format's scaling commas are not applied a second time. With Display units on Auto or
   None the format's own scaling applies as before.
@@ -151,5 +152,13 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   ellipsis beside a real vertical scrollbar is not an admissible layout; the bar is never hidden
   (`scrollbar-width: none`) to make room for it. `scrollbar_gate.py` names it as T10 and plants it
   (`PLANT hidden bar`). Under `--sb17`: HIDDEN-BAR 12 of 624 at R3c, 0 of 624 after.
+- **R3e Author colours as set in every mode.** `codexTheme.keepReportColours` is removed from capabilities.json, the
+  settings and every reader; an explicit colour is drawn verbatim in Light, Dark, Neon and Automatic, and only high
+  contrast replaces it. The Codex Theme card lists exactly the certified six (mode, surfaceTransparency, neon,
+  neonColor, neonScope, glowStrength; fxbg K04 prints them per mode). capabilities.json stays additive against
+  main (schema_check). A report saved with keepReportColours (true or false) loads with no page error and renders as
+  one without it (fxbg K01, K02, K05; desktop3 R01, R02). Registered: behaviour
+  `R3e-author-colours-as-set-in-every-mode` and its DOM lines `R3e-explicit-row-fill-as-set-in-forced-light` (fxbg
+  K03, explicit-settings sample in forced Light).
 
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.

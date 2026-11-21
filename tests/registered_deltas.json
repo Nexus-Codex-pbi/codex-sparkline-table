@@ -121,7 +121,7 @@
    "lines": [],
    "customer": "In Dark and Neon modes, when a light Row colour you set is kept, the sparkline line and its small minimum and maximum ticks are drawn darker on those rows so they stand out at 3:1 against the light row (the bright Neon green line was 1.3:1 on a near-white row). A line colour you set yourself is never changed.",
    "reason": "Fix round 1, fix 4 (R3: a default mark reaches 3:1 on the surface actually behind it), seen by fxbg K03 against fa75f30 on the explicit-settings fixture (Row colour #f1f3ff) under forced Dark and Neon: the default band line rgba(138,255,43) becomes rgba(83,153,26) (readableMark against the row), the Neon row flare follows it, and the ticks are darkened on the light row where fa75f30 drew the dark theme's muted #8f8ab8. The F4 whisker transform restores a darkened tick to the LIGHT muted ink (it reads the tick, not the card theme), so the swap maps that #5b5b74 back to #8f8ab8 only on tick lines of these cases. Each swap is an exact substitution on lines of one shape; after the swaps the case must equal fa75f30 line for line. An author-set Sparkline Color is never adjusted: tests/fix_r1_tests.py F4c.",
-   "condition": "Table, a forced Dark or Neon mode, Keep report colours off, a Row (or Alternate Row) colour set light enough that the chrome guard keeps it, and the sparkline colour left at its default (band). Of the suite fixtures only explicit-settings (Row colour #f1f3ff) under fxbg K03 forced Dark / Neon meets it; no legacy-view case (control.sh, legacy_parity.py) does, because those render the Automatic theme.",
+   "condition": "Table, a forced Dark or Neon mode, a light Row (or Alternate Row) colour set by the author (painted as set since fix round 3, R3e; before it, kept by the chrome guard because it separates from the dark surface), and the sparkline colour left at its default (band). Of the suite fixtures only explicit-settings (Row colour #f1f3ff) under fxbg K03 forced Dark / Neon meets it; no legacy-view case (control.sh, legacy_parity.py) does, because those render the Automatic theme.",
    "releaseNote": "Dark and Neon modes: on a light row colour you set, the default sparkline line and its min / max ticks are darkened so they stay visible."
   },
   {
@@ -347,8 +347,8 @@
    "name": "B4-row-ink-reads-on-a-chosen-row-fill",
    "kind": "behaviour",
    "gate": "tests/desktop3_tests.py (C01-C06)",
-   "customer": "On a row whose background the report chose (a Row Background fx rule, a set Row or Alternate Row colour, or an Alternate Row Color rule), the row label, the values and the change pill drawn in their DEFAULT ink always read at 4.5:1 or better against that row's own background, in Automatic, Light, Dark and Neon. An ink the author set follows Keep report colours and nothing else: with Keep on, or in Automatic, it is painted as set; with Keep off in Dark, Light or Neon, a set ink that is low contrast on its own row is replaced by the mode's ink. A text colour set by an fx rule is painted exactly as the rule gives it. Rows on the default background are unchanged.",
-   "reason": "Desktop fix round 3, report finding 7 (Codex Dark: text on fx row backgrounds hard to read). The inks were judged against the card surface, not the row: a pane Text / Measure Text colour that read on the card was kept (forced modes, Automatic, Keep report colours) on a red or blue row at 1.4-4.2:1. Reproduced at a7aca51 by C05 (51 of 288 inks under 4.5:1) and C06 (42 of 192); the default-colour case C01 does not reproduce headlessly (see the round 3 report). readableInk returns an ink that already reads unchanged, so no legacy fixture's DOM moves (DOM identity 264/264 vs a7aca51), which is why this is a behaviour group with a gate rather than a DOM transform. Fix round 1 (review Medium 3a, owner Keep rule) re-graded the group to DEFAULT inks: the round 3 adjustment also recoloured an author ink with Keep on (forced Dark, Keep on, white rule fill, static #ffff00 became #737300). C05 and C06 now assert the Keep rule: author inks exact with Keep on and in Automatic, >= 4.5:1 with Keep off in a forced mode (judged on the row, not the card), default inks >= 4.5:1 everywhere."
+   "customer": "On a row whose background the report chose (a Row Background fx rule, a set Row or Alternate Row colour, or an Alternate Row Color rule), the row label, the values and the change pill drawn in their DEFAULT ink always read at 4.5:1 or better against that row's own background, in Automatic, Light, Dark and Neon. An ink the author set is painted exactly as set in every mode outside high contrast (fix round 3: Keep report colours is removed). A text colour set by an fx rule is painted exactly as the rule gives it. Rows on the default background are unchanged.",
+   "reason": "Desktop fix round 3, report finding 7 (Codex Dark: text on fx row backgrounds hard to read). The inks were judged against the card surface, not the row: a pane Text / Measure Text colour that read on the card was kept (forced modes, Automatic, Keep report colours) on a red or blue row at 1.4-4.2:1. Reproduced at a7aca51 by C05 (51 of 288 inks under 4.5:1) and C06 (42 of 192); the default-colour case C01 does not reproduce headlessly (see the round 3 report). readableInk returns an ink that already reads unchanged, so no legacy fixture's DOM moves (DOM identity 264/264 vs a7aca51), which is why this is a behaviour group with a gate rather than a DOM transform. Fix round 1 (review Medium 3a, owner Keep rule) re-graded the group to DEFAULT inks: the round 3 adjustment also recoloured an author ink with Keep on (forced Dark, Keep on, white rule fill, static #ffff00 became #737300). C05 and C06 now assert the Keep rule: author inks exact with Keep on and in Automatic, >= 4.5:1 with Keep off in a forced mode (judged on the row, not the card), default inks >= 4.5:1 everywhere. Fix round 3 (R3e, owner 2026-11-21): Keep report colours is removed and an author ink is painted as set in every mode outside high contrast; C05, C06, R01 and R02 now assert that, with a legacy saved keepReportColours absent, false and true."
   },
   {
    "name": "B5-automatic-follows-a-dark-report-theme",
@@ -461,9 +461,9 @@
    "name": "F3-saved-equal-to-default-counts-as-set",
    "kind": "behaviour",
    "gate": "tests/fix_r1_tests.py (F3c)",
-   "customer": "A colour the report saved is treated as set even when it equals the pane default (for example a Text Color saved as #333333): with Keep report colours on in Dark, Light or Neon it is kept as saved instead of being replaced by the mode's colour.",
+   "customer": "A colour the report saved is treated as set even when it equals the pane default (for example a Text Color saved as #333333): in Dark, Light or Neon it is painted as saved instead of being replaced by the mode's colour.",
    "reason": "Fix round 1, fix 3c (orchestrator ruling R2). 'Set' was inferred from the value differing from the default; it is now the presence of the property in the data view's tableSettings objects (or a value differing from the default), kept apart from the resolved value.",
-   "condition": "A Row, Alternate Row, Header Background, Header Text, Text or Measure Text colour saved equal to its default, in a forced mode. Fires: F3c (Keep on, forced Dark, three properties). Does not fire: the property absent (F3c absent arm paints the mode colour)."
+   "condition": "A Row, Alternate Row, Header Background, Header Text, Text or Measure Text colour saved equal to its default, in a forced mode. Fires: F3c (forced Dark, three properties). Does not fire: the property absent (F3c absent arm paints the mode colour)."
   },
   {
    "name": "F5-setup-and-diagnostic-screens-never-scroll",
@@ -537,6 +537,50 @@
    "reason": "Fix round 2 Step S: src/shared/numberFormat.ts replaced by the canonical _shared/formatting/numberFormat.ts (sha256 1c14005e... -> 9109c824..., the owner-approved lint-only revision of 02b1ab09...). Over the 109,267 recorded Microsoft pairs, 57,320 change: 41,330 now print Microsoft's text; 13,055 are named deliberate differences the shared sweep checks pair by pair; 2,935 recorded rows the sweep does not call match the named classes finite-not-infinity (1,741) and integer-digits-kept (1,194) by shape. Every legacy fixture at the five standard sizes is DOM-identical before and after (264/264).",
    "releaseNote": "Number formats print exactly as Power BI prints them.",
    "ownerReview": "Owner rule 2026-11-19 ('yes match'): the shared formatter rolls into certified visuals even where certified output changes."
+  },
+  {
+   "name": "R3e-author-colours-as-set-in-every-mode",
+   "kind": "behaviour",
+   "gate": "tests/fxbg_tests.py (K01, K02, K04, K05), tests/desktop3_tests.py (C05, C06, R01, R02), tests/fix_r1_tests.py (F3a, F3c), tests/pane_check.py, tests/schema_check.cjs",
+   "introduced": "fix round 3 (R3e)",
+   "customer": "A colour you set yourself (text, header text, title, header background, row and alternate row colours, by swatch or by a conditional-formatting rule) is now drawn exactly as you set it in Light, Dark and Neon as well as in Automatic; only high contrast replaces it. Colours you leave at their defaults still adjust to stay readable in each mode. The Codex Theme card shows the same six settings as before (Mode, Surface transparency, Neon, Neon colour, Neon scope, Glow strength).",
+   "reason": "Fix round 3, R3e (owner 2026-11-21: 'Keep report colours wasn't what the setting was before we started this work'). The certified build (main 65abcf8) guarded an author ink in a forced mode (shared forcedInk: replaced by the mode ink under 4.5:1 on the Codex surface) and an author chrome fill (forcedChrome: replaced under 1.3:1). This work had added codexTheme.keepReportColours (never shipped) to opt out; the owner's rule is that a colour the author set survives every theme mode verbatim, so the toggle is removed and its 'on' behaviour becomes the only behaviour. A report saved with keepReportColours (false or true) loads without a page error and renders exactly as one without it. Default inks and marks are unchanged (still resolved to read on their real surface, R3).",
+   "releaseNote": "Colours you set are drawn exactly as set in Light, Dark and Neon modes; the interim Keep report colours switch is removed.",
+   "ownerReview": "Owner ruling 2026-11-21 (relayed by the coordinator); customer-visible only where an author colour is low contrast on a forced-mode surface; goes to the owner for review with the visual."
+  },
+  {
+   "name": "R3e-explicit-row-fill-as-set-in-forced-light",
+   "kind": "dom-lines",
+   "ownerReview": "Found by fxbg K03 once R3e landed (fix round 3); the DOM lines of behaviour R3e-author-colours-as-set-in-every-mode; goes to the owner for review with the visual.",
+   "scope": "listed",
+   "cases": [],
+   "keys": [
+    "^fxbg:table/explicit-settings/forced-light/"
+   ],
+   "swaps": [
+    {
+     "line": "^<tr aria-selected=\"(true|false)\" style=\"height: \\d+px; color: rgb\\(\\d+, \\d+, \\d+\\); background-color: rgb\\(241, 243, 255\\);",
+     "from": "background-color: rgb(241, 243, 255)",
+     "to": "background-color: rgb(255, 255, 255)"
+    }
+   ],
+   "masks": [
+    {
+     "line": "^<td class=\"measure-cell\" role=\"gridcell\" ",
+     "pattern": "(?<![-\\w])color: rgb\\(\\d+, \\d+, \\d+\\)",
+     "with": "color: INK"
+    },
+    {
+     "line": "^<span style=\"display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; ",
+     "pattern": "(?<![-\\w])color: rgb\\(\\d+, \\d+, \\d+\\)",
+     "with": "color: INK"
+    }
+   ],
+   "lines": [],
+   "customer": "(R3e) A row colour you set is drawn as set in Light mode even when it is close to the card's own white (#F1F3FF stays #F1F3FF; it was replaced by white), and the default green measure text and change badge on that row are resolved against the row you set (a shade darker), as every default ink is.",
+   "reason": "Fix round 3, R3e: the certified build replaced an author chrome fill under 1.3:1 against the forced-mode surface (forcedChrome). With the author colour drawn verbatim, the explicit-settings sample's row fill in forced Light is the set #F1F3FF instead of the substituted #FFFFFF, and the default band inks (R3: default inks read on their real surface) are resolved on #F1F3FF: measure text rgb(29, 131, 56) -> rgb(28, 124, 53), badge rgb(26, 117, 50) -> rgb(25, 110, 47). Only those lines may differ, and on them only the named colour.",
+   "condition": "A Row Color (or Alternate Row Color) set within 1.3:1 of the forced Light surface (fxbg explicit-settings sample, forced Light).",
+   "releaseNote": "(covered by R3e-author-colours-as-set-in-every-mode)"
   }
  ]
 }

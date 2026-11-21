@@ -12,10 +12,10 @@ const ref = process.argv[2] || BASE_SHA;
 const before = JSON.parse(execSync(`git show ${ref}:capabilities.json`, { cwd: repo }).toString());
 const after = require(path.join(repo, 'capabilities.json'));
 const same = (a, b) => { try { assert.deepStrictEqual(a, b); return true; } catch { return false; } };
-// Properties added to PRE-EXISTING objects on purpose (2026-11-16, Keep report colours / Show Background). Each must
+// Properties added to PRE-EXISTING objects on purpose (2026-11-16, Show Background; Keep report colours removed in fix round 3, R3e). Each must
 // exist as a bool; it is removed from a copy before the pre-existing objects are compared, so nothing else in those
 // objects may change. Key ORDER is compared too (objects and each object's properties), not only content.
-const ADDED_PROPS = [['codexTheme', 'keepReportColours'], ['background', 'show']];
+const ADDED_PROPS = [['background', 'show']];
 const addedPropsOk = ADDED_PROPS.every(([o, p]) => after.objects[o] && after.objects[o].properties[p]
     && same(after.objects[o].properties[p].type, { bool: true }));
 const afterCmp = JSON.parse(JSON.stringify(after));

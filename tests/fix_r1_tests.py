@@ -335,7 +335,7 @@ def f2c(rig):
     return f'{len(F2_FX)} properties x {len(RED_FORMS)} forms per-row = #ff0000 ({n} renders)'
 
 
-# ─── F3: Keep report colours, Alternate Row / Dot rules, saved-equal-default ──────────────────────────
+# ─── F3: author inks as set (fix round 3: Keep report colours removed), Alternate Row / Dot rules, saved-equal-default ──
 from desktop3_tests import RAW, rgb, over, contrast  # noqa: E402
 
 ROW_INKS = r"""() => Array.from(document.querySelectorAll('tbody tr')).map(tr => {
@@ -366,21 +366,17 @@ def row_inks(rig, fixture, objects, theme='light'):
     return got
 
 
-@case('F3a', 'forced Dark, white row fill by rule, a static #ffff00 Text / Measure Text colour: kept with Keep on; replaced only for contrast with Keep off; as set in Automatic')
+@case('F3a', 'forced Dark, white row fill by rule, a static #ffff00 Text / Measure Text colour: painted as set in Dark and Automatic, with a legacy saved keepReportColours absent, false or true (fix round 3, R3e)')
 def f3a(rig):
     fx = per_row({'Bravo': {'tableSettings': {'rowColor': '#ffffff'}}})
     out = []
     for prop in ('textColor', 'measureTextColor'):
         part = 'label' if prop == 'textColor' else 'value'
-        for mode, keep in (('dark', True), ('dark', False), ('auto', False), ('auto', True)):
-            objs = {'codexTheme': {'mode': mode, 'keepReportColours': keep},
+        for mode, keep in (('dark', None), ('dark', True), ('dark', False), ('auto', None), ('auto', False), ('auto', True)):
+            objs = {'codexTheme': {'mode': mode} if keep is None else {'mode': mode, 'keepReportColours': keep},
                     'tableSettings': {prop: {'solid': {'color': '#ffff00'}}, 'bandTintValue': False}}
             ink = row_inks(rig, fx, objs)['Bravo'][part]
-            if mode == 'dark' and not keep:
-                ratio = contrast(rgb(ink), (255, 255, 255, 1))
-                check(ratio >= 4.5, f'{prop} dark keep off: {ink} {ratio:.2f}:1 on the white row')
-            else:
-                check(ink == 'rgb(255, 255, 0)', f'{prop} {mode} keep {keep}: {ink}, want rgb(255, 255, 0)')
+            check(ink == 'rgb(255, 255, 0)', f'{prop} {mode} keep {keep}: {ink}, want rgb(255, 255, 0)')
             out.append(f'{prop} {mode}/keep {keep}: {ink}')
     return '; '.join(out)
 
@@ -436,10 +432,10 @@ def norm(c):
     return '#%02x%02x%02x' % tuple(int(round(x)) for x in v[:3])
 
 
-@case('F3c', 'R2: a saved colour equal to its pane default counts as set (forced Dark, Keep on: kept; absent: the mode colour)')
+@case('F3c', 'R2: a saved colour equal to its pane default counts as set (forced Dark: kept as saved; absent: the mode colour)')
 def f3c(rig):
     out = []
-    keep = {'codexTheme': {'mode': 'dark', 'keepReportColours': True}}
+    keep = {'codexTheme': {'mode': 'dark'}}
     absent = row_inks(rig, FIX, keep)
     for prop, value, part, team in (('textColor', '#333333', 'label', 'Alpha'), ('rowColor', '#ffffff', 'fill', 'Alpha'),
                                     ('alternateRowColor', '#faf9f5', 'fill', 'Bravo')):
