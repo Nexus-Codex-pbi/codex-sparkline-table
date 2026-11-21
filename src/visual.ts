@@ -2061,6 +2061,13 @@ export class Visual implements IVisual {
         const need = (head: boolean) => bottoms[bottoms.length - 1] - (head && rows.length > 0 ? 1 : 0);
         const wholeRows = (avail: number, head: boolean) =>
             bottoms.filter(bottom => bottom - (head && rows.length > 0 ? 1 : 0) <= avail + 0.5).length;
+        // fix round 3 (ruling R3b): the body scrolls exactly when a row is not whole in view. need() left out the
+        // half collapsed grid line (0.5 px) the table's box ends below its last row, which scrollHeight counts:
+        // a body holding every row still scrolled, its vertical bar narrowed the columns into a horizontal bar,
+        // and that left no whole row (n 1, height 71 -> 72 px: the row went as the header came). The overhang
+        // alone never scrolls now (it is clipped below, after the layout), so the layout and the browser agree.
+        const overflows = (avail: number, head: boolean) => rows.length > 0 ? wholeRows(avail, head) < rows.length
+            : need(head) > avail + 0.5;
         const tableMin = (keep: boolean[]) => keep.filter(Boolean).length === 1 ? 0
             : columns.mins.reduce((sum, min, index) => sum + (keep[index] ? min : 0), 0);
         // the label column as laid out with every column (a table wider than the card sits at its minimum width,
@@ -2072,11 +2079,11 @@ export class Visual implements IVisual {
         const evaluate = (chrome: Chrome, keep: boolean[]) => {
             const avail = inner - (chrome.title ? titleH : 0) - (chrome.head ? headH : 0);
             const minW = rows.length > 0 ? tableMin(keep) : 0;
-            let vb = need(chrome.head) > avail + 0.5 ? bar : 0;
+            let vb = overflows(avail, chrome.head) ? bar : 0;
             let hb = 0;
             for (let pass = 0; pass < 2; pass++) {
                 if (minW > innerW - vb + 0.5) hb = bar;
-                if (need(chrome.head) + hb > avail + 0.5) vb = bar;
+                if (overflows(avail - hb, chrome.head)) vb = bar;
             }
             if (wholeRows(avail - hb, chrome.head) < 1) return null;
             if (hb > 0 && (!chrome.head || labelW > innerW - vb + 0.5)) return null;
@@ -2090,7 +2097,7 @@ export class Visual implements IVisual {
         // every column fitted, then the first shed level, which let the title or header take a whole row as the
         // card grew (review Medium 6).
         const all = columns.mins.map(() => true);
-        let chosen: { chrome: Chrome; keep: boolean[]; vb: number } | null = null;
+        let chosen: { chrome: Chrome; keep: boolean[]; vb: number; hb: number } | null = null;
         let best: number[] | null = null;
         const better = (a: number[], b: number[] | null) => {
             if (!b) return true;
@@ -2104,7 +2111,7 @@ export class Visual implements IVisual {
             const kept = keep.filter(Boolean).length;
             const rank = [1, chrome.head && kept === keep.length ? 1 : 0, wholeRows(avail - fit.hb, chrome.head),
                 chrome.title ? 1 : 0, chrome.head ? 1 : 0, kept];
-            if (better(rank, best)) { best = rank; chosen = { chrome, keep: keep.slice(), vb: fit.vb }; }
+            if (better(rank, best)) { best = rank; chosen = { chrome, keep: keep.slice(), vb: fit.vb, hb: fit.hb }; }
         };
         for (const chrome of chromes) {
             consider(chrome, all, true);
@@ -2164,7 +2171,16 @@ export class Visual implements IVisual {
         if (title && title.style.display !== "none" && title.scrollWidth > title.clientWidth) {
             title.setAttribute("title", title.textContent ?? "");
         }
-        if (rows.length > 0 && bodyWrap.scrollHeight > bodyWrap.clientHeight + 0.5) {
+        // fix round 3 (R3b): every row whole in view and only the table's half-line overhang past the box: that is
+        // not a row to scroll to, so the body does not scroll vertically (no bar; the line's lower half is clipped)
+        // (measured against the box less the horizontal bar the layout chose: a vertical bar the overhang alone
+        // raised can have added a horizontal one that is not part of the layout)
+        if (rows.length > 0 && chosen.vb === 0 && bodyWrap.scrollHeight > bodyWrap.clientHeight + 0.5) {
+            const box = bodyWrap.getBoundingClientRect();
+            const lastBottom = rows[rows.length - 1].getBoundingClientRect().bottom - box.top;
+            if (lastBottom <= box.height - chosen.hb + 0.5) bodyWrap.style.overflowY = "hidden";
+        }
+        if (rows.length > 0 && bodyWrap.scrollHeight > bodyWrap.clientHeight + 0.5 && bodyWrap.style.overflowY !== "hidden") {
             const view = bodyWrap.clientHeight;
             const top = bodyWrap.getBoundingClientRect().top;
             let whole = 0;

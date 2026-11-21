@@ -138,5 +138,10 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   for one readable panel or row draws none and no pager (cycle_tests RE4). `tests/growth_check.py` counts a panel
   only when its plot is readable, counts a `.st-cycle-point` hit target by its centre (fix round 1's F4 rule:
   transparent hit targets are not marks), and prints the class steps by kind (`CLASS-KIND`).
+- **R3b Table rows scroll only when a row is not whole.** The body's scroll test is the whole-row count. The table's
+  box ends half a collapsed grid line below its last row; that overhang alone never scrolls (the body gets
+  `overflow-y: hidden` when the chosen layout has every row whole), so a vertical bar no longer narrows the
+  columns into a horizontal bar that leaves no whole row (n 1, height 71 -> 72 at 186 px). The horizontal
+  scrollbar stays when the columns are wider than the card.
 
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.
