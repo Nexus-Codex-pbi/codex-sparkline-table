@@ -166,5 +166,20 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   are added (registered `R3f-shift-click-adds-to-the-selection`). `tests/host.js` presets a selection
   (`config.selectedKeys`), adds on a multi select, and runs the registered callback (`inst.onSelect`). The harness
   keys a row's identity by its index, so S08's data update keeps the row order.
+- **R3a follow-up (shared2).** shared2 compares Cycle renders with the pre-round head d725a56 and failed S02, S04,
+  S05, S06 from 3d123c2 (passing at fe2f846): at 552x233 the Rows view now draws its key with 21 px rows (the
+  pre-round head shed the key with 24 px rows) and the Weekday panels at 300x200 (border 8) re-lay. Registered as
+  dom-lines `R3a-cycle-layout-by-room-alone`: on those keys only geometry, shown/hidden, the shed key's class and
+  aria-description, added axis labels and the pager count may differ; every colour still compares (F4's Cycle masks
+  carried along, because one group must explain a whole case). Plants: geometry only explained; a row fill colour,
+  a label text, or the same change on a key outside the group unexplained.
+- **R3d follow-up (desktop3 Z01/Z03, fix_r1 F6).** The R3d layout no longer draws a lone label over a hidden bar, so
+  where the label cannot read beside the drawn bar no grid is drawn. Z01/Z03 asked whether a label "would have
+  fitted" without the bar: `fitPossible` now budgets the bar (thickness measured on the page) when the rows cannot
+  all fit one under another. In the 5280-render sweep this moves 500 renders from "label over a hidden bar" (fe2f846)
+  to "no whole text, nothing whole fits" (568 -> 1068): an owner-visible consequence of R3d, listed for review. F6
+  (90x60, font 24) is restated: at 90x60 a body with a drawn bar and every row reachable, or no grid; at 110x60, the
+  first width where the label reads beside the 17 px bar at both paddings, every row reachable as before. F6 fails
+  at fe2f846 (hidden bar at 90x60, both paddings) and passes at the head.
 
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.

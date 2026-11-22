@@ -185,7 +185,16 @@ SWEEP_MEASURE = r"""() => {
   // a hidden grid has no row box: fall back to the row's own set height
   out.rowH = rows[0] ? Math.round(Math.max(rows[0].getBoundingClientRect().height, px(rows[0].style.height)) * 10) / 10 : 32;
   out.minLabelW = Math.round((firstLabel ? 8 + widthOf(firstLabel, firstLabel.textContent.trim().slice(0, 3) + '…') : 8 + 30) * 10) / 10;
-  out.fitPossible = out.contentW >= out.minLabelW && out.contentH >= out.rowH;
+  // fix round 3 (R3d): the layout budgets the vertical scrollbar it draws. When the rows cannot all fit one under
+  // another in the content box (no header, no title) they scroll, so the label must read beside the bar; the bar's
+  // thickness is measured on this page (the injected 17 px bar)
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;visibility:hidden;width:60px;height:30px;overflow-y:scroll';
+  card.appendChild(probe);
+  out.barW = probe.offsetWidth - probe.clientWidth;
+  probe.remove();
+  out.mustScroll = rows.length * out.rowH > out.contentH + 0.5;
+  out.fitPossible = out.contentW - (out.mustScroll ? out.barW : 0) >= out.minLabelW && out.contentH >= out.rowH;
   out.nRows = rows.length;
   const allCols = card.querySelectorAll('.st-table-head th').length;
   out.colsShown = rows[0] ? Array.from(rows[0].cells).filter(c => getComputedStyle(c).display !== 'none').length : 0;

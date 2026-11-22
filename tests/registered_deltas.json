@@ -194,6 +194,82 @@
    "releaseNote": "(new Cycle plot: no release-note line against the certified build)"
   },
   {
+   "name": "R3a-cycle-layout-by-room-alone",
+   "kind": "dom-lines",
+   "introduced": "3d123c2",
+   "ownerReview": "Coordinator ruling R3a (fix round 3); goes to the owner for review with the visual. The Cycle plot is new in this release: no certified output changes.",
+   "scope": "listed",
+   "cases": [],
+   "keys": [
+    "^shared2:cycle tableRows ",
+    "^shared2:cycle (cornerBracket|glassTube|flatBar) border [08] 300x200$"
+   ],
+   "lines": [
+    "^<g( style=\"color: rgb\\(\\d+, \\d+, \\d+\\);\")?>$",
+    "^<svg class=\"st-cycle-svg\" height=\"[\\d.]+\"( style=\"color: rgb\\(\\d+, \\d+, \\d+\\);\")? width=\"[\\d.]+\">$",
+    "^<div class=\"st-cycle-axis-label\" style=\"top: Gpx; color: rgb\\(\\d+, \\d+, \\d+\\); font-size: \\d+px;\">$",
+    "^\"-?[\\d,.]+[KMB%]?\"$",
+    "^\"Panels \\d+–\\d+ of \\d+\"$",
+    "^<svg class=\"st-cycle-svg\" height=\"G\"( style=\"color: rgb\\(\\d+, \\d+, \\d+\\);\")? width=\"G\">$"
+   ],
+   "masks": [
+    {
+     "line": "^<(line|path|circle|rect) class=\"st-cycle-(bar|mean|line|latest|baseline|zero|isolated|suppressed)[ \"]",
+     "pattern": "(fill|stroke)=\"(#[0-9a-f]{6}|rgba?\\([^)]*\\))\"",
+     "with": "\\1=\"MARK\""
+    },
+    {
+     "line": "class=\"st-cycle-(row-[a-z-]*|num[a-z -]*|panel-label|panel-figure)\"",
+     "pattern": "(?<![-\\w])color: rgb\\(\\d+, \\d+, \\d+\\)",
+     "with": "color: INK"
+    },
+    {
+     "line": "^<rect class=\"st-cycle-bar\" ",
+     "pattern": "fill-opacity=\"[\\d.]+\"",
+     "with": "fill-opacity=\"OPACITY\""
+    },
+    {
+     "line": "class=\"st-cycle-|^<(svg|line|path|circle|rect|g)\\b",
+     "pattern": "(?<![-\\w])(height|width|top|left|outline-offset): -?[\\d.]+px",
+     "with": "\\1: Gpx"
+    },
+    {
+     "line": "class=\"st-cycle-|^<(svg|line|path|circle|rect|g)\\b",
+     "pattern": "(?<![-\\w])(x1|x2|y1|y2|cx|cy|x|y|height|width)=\"-?[\\d.]+\"",
+     "with": "\\1=\"G\""
+    },
+    {
+     "line": "class=\"st-cycle-|^<(svg|line|path|circle|rect|g)\\b",
+     "pattern": " d=\"[^\"]*\"",
+     "with": " d=\"G\""
+    },
+    {
+     "line": "class=\"st-cycle-|^<(svg|line|path|circle|rect|g)\\b",
+     "pattern": "grid-template-(columns|rows): [^;]+;",
+     "with": "grid-template-\\1: G;"
+    },
+    {
+     "line": "class=\"st-cycle-(panel|panel-figure|panel-label|legend|row|axis)[ \"]",
+     "pattern": " display: none;",
+     "with": ""
+    },
+    {
+     "line": "class=\"st-cycle-legend",
+     "pattern": " st-cycle-shed",
+     "with": ""
+    },
+    {
+     "line": "class=\"st-cycle-(rows|grid|panels)\"",
+     "pattern": "aria-description=\"[^\"]*\" ",
+     "with": ""
+    }
+   ],
+   "customer": "(Cycle plot, new in this release) The Weekday panels, Share of month bars and Rows layouts choose, for each card size, the layout that shows the most readable panels or rows: a plot below its readable size is never drawn, and the key is drawn only when every panel or row fits beside it, so a larger card never shows less.",
+   "reason": "Fix round 3, R3a (RB4 a constraint; one argmax over admissible candidates chosen by room alone). shared2 compares Cycle renders with the pre-round head d725a56: at 552x233 the Rows view now draws its key with rows of 21 px (the pre-round head shed the key to the tooltip with 24 px rows), and the Weekday panels at 300x200 (border 8) draw 7 panels with 4 axis labels and their figures moved to the tooltip (pre: 4 panels shown, 3 hidden, 2 axis labels). Only geometry, shown/hidden, the shed key's class and aria-description, and added axis labels may differ; every colour still compares (F4-cycle-default-marks masks carried along, because one group must explain a case).",
+   "condition": "shared2 Cycle Rows renders (552x233) and Weekday panels at 300x200; growth_check prints the layouts by step for every station.",
+   "releaseNote": "(the Cycle plot is new in this release)"
+  },
+  {
    "name": "P1-header-colours-no-fx",
    "kind": "pane",
    "customer": "Header Background and Header Text Color no longer offer conditional formatting (fx). The header is one row, so a rule had nothing to vary by and was ignored; a chosen colour is unchanged.",
@@ -551,6 +627,7 @@
   {
    "name": "R3e-explicit-row-fill-as-set-in-forced-light",
    "kind": "dom-lines",
+   "introduced": "d0d0ced",
    "ownerReview": "Found by fxbg K03 once R3e landed (fix round 3); the DOM lines of behaviour R3e-author-colours-as-set-in-every-mode; goes to the owner for review with the visual.",
    "scope": "listed",
    "cases": [],

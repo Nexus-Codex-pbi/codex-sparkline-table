@@ -617,19 +617,28 @@ def walk_problems(stops):
     return bad
 
 
-@case('F6', 'narrow Table, 12 long labels, font 24, padding 0 and 8, 90 x 60: the body keeps its vertical scroller and every row is reachable by wheel, PageDown, arrows and End')
+@case('F6', 'narrow Table, 12 long labels, font 24, padding 0 and 8: at 90 x 60 a body with a drawn vertical scroller and every row reachable, or no grid at all (R3d: the label must read beside the bar, never over a hidden one); at 110 x 60 (the label reads beside the 17 px bar at both paddings) the body keeps its scroller and every row is reachable by wheel, PageDown, arrows and End')
 def f6(rig):
     fx = grid_fixture([f'Wide WWW Kiln {i:02d}' for i in range(12)], 4, 1)
     out, bad = [], []
-    for pad in (0, 8):
+    for pad, w in ((0, 90), (8, 90), (0, 110), (8, 110)):
         objs = {'tableSettings': {'fontSize': 24}, 'contentPadding': {'top': pad, 'right': pad, 'bottom': pad, 'left': pad}}
-        ctx, page, errors = rig.page(fx, objs, 90, 60)
+        ctx, page, errors = rig.page(fx, objs, w, 60)
         s0 = page.evaluate(SCROLL_STATE)
-        if not s0:
-            bad.append(f'pad {pad}: no body drawn')
+        box = page.query_selector('.st-table-body')
+        b = box.bounding_box() if box else None
+        drawn = page.evaluate("() => { const b = document.querySelector('.st-table-body'); return !!b && b.getClientRects().length > 0 && b.offsetWidth - b.clientWidth > 0 && getComputedStyle(b).scrollbarWidth !== 'none'; }")
+        if not s0 or not b:
+            # fix round 3 (R3d): where the lone label cannot read beside the drawn bar no grid is drawn; at 110 the
+            # label reads beside it at both paddings, so a missing body there is a failure
+            texts = page.evaluate("() => [...document.querySelectorAll('tbody td, .st-table-head th')].filter(e => e.getClientRects().length > 0).length")
+            out.append(f'pad {pad} {w}x60: no grid (R3d), {texts} cells shown')
+            if w != 90 or texts:
+                bad.append(out[-1])
             ctx.close()
             continue
-        b = page.query_selector('.st-table-body').bounding_box()
+        if not drawn:
+            bad.append(f'pad {pad} {w}x60: a body without a drawn vertical scroller (hidden bar)')
         page.mouse.move(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2)
         page.mouse.wheel(0, 900)
         w1 = settle_scroll(page)
@@ -654,7 +663,7 @@ def f6(rig):
         page.keyboard.press('End')
         en = settle_scroll(page)
         ctx.close()
-        out.append(f"pad {pad}: overflow-y {s0['oy']}, range {s0['max']}; wheel 900 -> {w1['st']}; wheel to end {w2['st']} last row in {w2['lastIn']}; PageDown {pd['st']} {pd['lastIn']}; arrows {ad['st']} {ad['lastIn']}; End {en['st']} {en['lastIn']}")
+        out.append(f"pad {pad} {w}x60: overflow-y {s0['oy']}, range {s0['max']}; wheel 900 -> {w1['st']}; wheel to end {w2['st']} last row in {w2['lastIn']}; PageDown {pd['st']} {pd['lastIn']}; arrows {ad['st']} {ad['lastIn']}; End {en['st']} {en['lastIn']}")
         if s0['max'] > 0 and (s0['oy'] not in ('auto', 'scroll') or w1['st'] <= 0 or not all(x['lastIn'] for x in (w2, pd, ad, en))):
             bad.append(out[-1])
         if errors:
