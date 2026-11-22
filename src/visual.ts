@@ -22,7 +22,7 @@ import { ColorHelper } from "powerbi-visuals-utils-colorutils";
 
 import { VisualFormattingSettingsModel, textAlignFor } from "./settings";
 import { toRgba, compositeOver, contrastInk, contrastRatio, surfaceTone } from "./shared/colorHelpers";
-import { formatModelNumber } from "./shared/numberFormat";
+import { formatModelNumber, formatModelNumberInUnits } from "./shared/numberFormat";
 import { applyHighContrast, HighContrastPalette } from "./shared/highContrast";
 
 
@@ -2323,7 +2323,10 @@ export class Visual implements IVisual {
             };
             [divisor, suffix] = scaling[units] ?? [1, ""];
         }
-        return formatModelNumber(value / divisor, format, this.host?.locale || undefined) + suffix;
+        // Owner rule 2026-11-22: a currency value under display units prints 2 decimals ("$1.23M"), and the unit sits
+        // right after the digits ("($1.23M)"). An explicit Decimal Places in the pane is the author's count and is kept.
+        if (Number.isFinite(explicitDp)) return formatModelNumber(value / divisor, format, this.host?.locale || undefined) + suffix;
+        return formatModelNumberInUnits(value, format, divisor, suffix, this.host?.locale || undefined);
     }
 
     /** Desktop fix round 2 (finding 13): the setup prompt names only the fields still missing, read from the roles
