@@ -51,6 +51,7 @@ each change a non-zero number of cases, and a renamed pane slice must make the p
 | `padding_mutations.sh` | 12 one-line Content padding defects, same harness-error rules as `cycle_mutations.sh` |
 | `fxbg_tests.py` | the 9 forced-theme colour cases: K01-K05 author colours as set (R3e), G01-G04 Show Background off (fill, chrome, bare-page ink, measured contrast on a light and a dark page) |
 | `fxbg_mutations.sh` | 16 one-line defects in author colours as set / Show Background, same harness-error rules |
+| `lv_unit.py` | `legacy_view.explain()` unit (fix round 3, R3g): a value-text change on a group-matched key is unexplained; a registered line is explained. No build, no browser. `python3 tests/lv_unit.py` prints `LVUNIT PASS` |
 | `mutation_parser_probe.sh` | runs a copy of `cycle_mutations.sh` against synthetic runner output in a throwaway repo: an `ERROR:` line must give exit 3, clean failures exit 0 |
 
 ## Cycle plot cases
@@ -181,5 +182,14 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   (90x60, font 24) is restated: at 90x60 a body with a drawn bar and every row reachable, or no grid; at 110x60, the
   first width where the label reads beside the 17 px bar at both paddings, every row reachable as before. F6 fails
   at fe2f846 (hidden bar at 90x60, both paddings) and passes at the head.
+- **R3g lv_unit.py and M22.** `tests/lv_unit.py` (no build, no browser) is committed as mutant M25's catcher:
+  `legacy_view.explain()` must call a value-text change unexplained on a key a registered dom-lines group matches
+  (F7-body-height-not-floored on `shared2:table light page T0`), and must explain the body-height line F7 registers
+  (positive control). Mutant M22 (Table tier chosen by columns kept: rank[2] = kept * 1000 + wholeRows) is
+  equivalent after R3a/R3b: over the full growth station set (stations 1, 8, 16, 60; 216 Table ladders) the Table
+  layout signature (growth p, title, header, header and first-row cells shown, bars, grid) was identical at all
+  95472 steps on 93caef2 and on the M22 build (54 distinct signatures, 0 errors). Reason: overflow is now "fewer
+  whole rows than rows", so two chromes with equal whole rows have the same bars and the same widest kept set.
+  M22 is removed from the mutant catalogue with that reason.
 
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.
