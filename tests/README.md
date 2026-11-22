@@ -181,7 +181,9 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   to "no whole text, nothing whole fits" (568 -> 1068): an owner-visible consequence of R3d, listed for review. F6
   (90x60, font 24) is restated: at 90x60 a body with a drawn bar and every row reachable, or no grid; at 110x60, the
   first width where the label reads beside the 17 px bar at both paddings, every row reachable as before. F6 fails
-  at fe2f846 (hidden bar at 90x60, both paddings) and passes at the head.
+  at fe2f846 (hidden bar at 90x60, both paddings) and passes at the head. F6 also holds text whole or absent: a drawn
+  body's first label shows three characters and the ellipsis beside the bar (mutant M32, the lone label admitted
+  without budgeting the bar, draws a real bar over a cut label: HIDDEN-BAR cannot see it, F6 catches it).
 - **R3g lv_unit.py and M22.** `tests/lv_unit.py` (no build, no browser) is committed as mutant M25's catcher:
   `legacy_view.explain()` must call a value-text change unexplained on a key a registered dom-lines group matches
   (F7-body-height-not-floored on `shared2:table light page T0`), and must explain the body-height line F7 registers

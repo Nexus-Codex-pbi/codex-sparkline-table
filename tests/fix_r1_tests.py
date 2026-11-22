@@ -639,6 +639,15 @@ def f6(rig):
             continue
         if not drawn:
             bad.append(f'pad {pad} {w}x60: a body without a drawn vertical scroller (hidden bar)')
+        # text whole or absent (R3d): the label beside the drawn bar shows at least three characters and the ellipsis
+        whole = page.evaluate("""() => { const td = document.querySelector('tbody td.category-cell'); if (!td) return [false, 0, 0];
+          const s = getComputedStyle(td), inner = td.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+          const c = document.createElement('canvas').getContext('2d'); c.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+          const t = td.textContent.trim(), need = td.scrollWidth <= td.clientWidth + 0.5 ? 0 : c.measureText(t.slice(0, 3) + '\u2026').width;
+          const box = document.querySelector('.st-table-body').getBoundingClientRect(), r = td.getBoundingClientRect();
+          return [inner + 0.5 >= need && r.right <= box.right - (document.querySelector('.st-table-body').offsetWidth - document.querySelector('.st-table-body').clientWidth) + 0.5, Math.round(inner), Math.round(need)]; }""")
+        if not whole[0]:
+            bad.append(f'pad {pad} {w}x60: the label beside the bar is cut (inner {whole[1]} px, three characters and the ellipsis need {whole[2]} px)')
         page.mouse.move(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2)
         page.mouse.wheel(0, 900)
         w1 = settle_scroll(page)
