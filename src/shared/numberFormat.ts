@@ -35,6 +35,7 @@
  *      the NAME of a predefined format (General, General Number, Currency,
  *      Fixed, Standard, Percent, Scientific, Yes/No, True/False, On/Off,
  *      spaces around it allowed) it prints the name in place of the number.
+ *      ("Currency" is the exception: see CURRENCY below.)
  *      Both print the value here, in the reference's notation (plain from
  *      0.0001 up to 1e15, exponent outside) with the digits trimmed: at most
  *      three decimals, three significant digits below 0.001, four in exponent
@@ -55,6 +56,23 @@
  *      "1.00000005" under N8).
  *  A non-finite value prints "NaN", "+Infinity" or "-Infinity" with no unit,
  *  as the reference does.
+ *
+ *  CURRENCY (owner rule 2026-11-22, "Currency should always be 2 decimal").
+ *  Three more deliberate differences, each a named class in the sweep, with
+ *  its expected texts in `numberFormat.sweep.currency.json`:
+ *    - currency-named-two-decimals: the predefined name "Currency" prints as
+ *      `C` does (symbol, separators, 2 decimals, the culture's negative form);
+ *      the reference prints the word.
+ *    - locale-tag-currency: a locale tag `[$€-407]` prints its symbol (the
+ *      text between `[$` and the first `-` or `]`; `[$-409]` prints nothing)
+ *      where it stands, as a quoted literal would; the reference reads the
+ *      tag's digits as placeholders ("[$€-447]2.50" for 42.5). The decimal
+ *      point and separator stay the host locale's, as everywhere here.
+ *    - currency-units-two-decimals: under display units
+ *      (`formatModelNumberInUnits`) a currency format prints 2 decimals and
+ *      the unit follows the digits ("$1.23M", "($1.23M)", "1.23M €").
+ *  `KEEP_AUTHOR_CURRENCY_DECIMALS` holds the one exception: an author's own
+ *  decimal count (`$#,0`, `C0`) is kept outside display units.
  *
  *  LOCALES. The suite ships in English: en-US, en-GB, en-AU, en-CA, en-NZ and
  *  en-IE are the supported cultures, and the ones whose standard strings are
@@ -112,6 +130,20 @@ const STANDARD_FORMAT = /^[a-z]\d{0,2}$/i;
 // The names DAX gives its predefined numeric formats. A name is not a pattern.
 const NAMED_FORMAT = /^ *(general( number)?|currency|fixed|standard|percent|scientific|yes\/no|true\/false|on\/off) *$/i;
 const SCIENTIFIC_FORMAT = /e[+-]*[0#]+/i;
+const CURRENCY_NAME = /^ *currency *$/i;
+/** A currency sign in a custom section: $, the cent/pound/currency/yen signs and the Unicode currency block. */
+const CURRENCY_MARK = /[$¢-¥₠-⃏]/;
+
+/**
+ *  THE EXCEPTION to "currency prints 2 decimals" (coordinator's recommendation,
+ *  owner may veto). true: an author's explicit decimal count in a currency
+ *  format is kept (`$#,0` prints "$43", `C0` prints "$43", `C3` "$42.500").
+ *  VETO = set this to false: then `C` with any digit count, and every custom
+ *  section that carries a currency sign or a locale-tag symbol, prints exactly
+ *  2 decimals. Display units always print 2 decimals for currency, whatever
+ *  this says.
+ */
+const KEEP_AUTHOR_CURRENCY_DECIMALS: boolean = true;
 
 /**
  *  Format a finite number with a Power BI model format string.
@@ -121,11 +153,40 @@ const SCIENTIFIC_FORMAT = /e[+-]*[0#]+/i;
  *  number prints as "NaN", "+Infinity" or "-Infinity".
  */
 export function formatModelNumber(n: number, format: string | null | undefined, locale?: string): string {
+    return formatCore(n, format, locale, undefined);
+}
+
+/**
+ *  A number under display units: `n / divisor` printed through the format with
+ *  `suffix` ("K", "M", "B") right after the digits, so a symbol or bracket
+ *  after the number stays outside it ("($1.23M)", "1.23M €"). A currency
+ *  format prints 2 decimals here (owner rule 2026-11-22), even where the
+ *  pattern asks for none: the author's count was for unscaled units. Other
+ *  formats keep their own decimals. Scaling commas in the format still scale;
+ *  a caller that applies its own divisor passes a format without them.
+ *  `divisor` 1 with no suffix, a divisor that is not a positive finite number,
+ *  or a non-finite value prints exactly as `formatModelNumber`.
+ */
+export function formatModelNumberInUnits(n: number, format: string | null | undefined, divisor: number, suffix: string, locale?: string): string {
+    if (typeof n !== "number" || !isFinite(n) || !(divisor > 0) || !isFinite(divisor) || (divisor === 1 && !suffix)) {
+        return formatModelNumber(n, format, locale);
+    }
+    return formatCore(n / divisor, format, locale, suffix || "");
+}
+
+/** `units` undefined: no display units. A string (possibly empty): under display units, with that suffix. */
+function formatCore(n: number, format: string | null | undefined, locale: string | undefined, units: string | undefined): string {
     if (typeof n !== "number") return String(n);
     if (!isFinite(n)) return isNaN(n) ? "NaN" : n > 0 ? "+Infinity" : "-Infinity";
+    const unit = units || "";
+    // The predefined name "Currency" prints as C does (owner rule 2026-11-22).
+    if (format && CURRENCY_NAME.test(format)) return standardNumber(n, "C", locale, units);
     // No format, or the name of a predefined format, which is not a pattern.
-    if (!format || NAMED_FORMAT.test(format)) return plainNumber(n, locale);
-    if (STANDARD_FORMAT.test(format)) return standardNumber(n, format, locale);
+    if (!format || NAMED_FORMAT.test(format)) return plainNumber(n, locale) + unit;
+    if (STANDARD_FORMAT.test(format)) {
+        const text = standardNumber(n, format, locale, units);
+        return unit && format.charAt(0).toUpperCase() !== "C" ? afterLastDigit(text, unit) : text;
+    }
 
     // positive[;negative[;zero]]: chosen by the sign of the value itself, and
     // an explicit negative section prints the magnitude as that section says.
@@ -135,14 +196,55 @@ export function formatModelNumber(n: number, format: string | null | undefined, 
     let value = explicit ? Math.abs(n) : n;
     if (explicit && n !== 0 && section === "") {
         // An empty section does not blank a non-zero value.
-        if (n > 0 || !symbolsOf(sections[0]).some(isPlaceholder)) return plainNumber(n, locale);
+        if (n > 0 || !symbolsOf(sections[0]).some(isPlaceholder)) return plainNumber(n, locale) + unit;
         section = sections[0];
         value = n;
     }
-    const symbols = symbolsOf(section);
+    let symbols = symbolsOf(section);
     const exponent = SCIENTIFIC_FORMAT.exec(symbols.map((s) => (s.lit ? "\uE100" : s.c)).join(""));
-    if (exponent) return scientificSection(value, symbols, exponent.index, locale);
+    if (exponent) return scientificSection(value, symbols, exponent.index, locale) + unit;
+    if ((units !== undefined || !KEEP_AUTHOR_CURRENCY_DECIMALS) && isCurrencySection(symbols)) symbols = withTwoDecimals(symbols);
+    if (unit) symbols = withSuffix(symbols, unit);
     return customSection(value, symbols, locale);
+}
+
+/** A currency section: a currency sign outside the digit placeholders, or a locale tag with a symbol. */
+function isCurrencySection(symbols: FormatSymbol[]): boolean {
+    return symbols.some((s) => s.currency === true || (!isPlaceholder(s) && CURRENCY_MARK.test(s.c)));
+}
+
+/** The section with exactly two decimal places: `$#,0` \u2192 `$#,0.00`, `$#,0.###` \u2192 `$#,0.00`; literals kept. */
+function withTwoDecimals(symbols: FormatSymbol[]): FormatSymbol[] {
+    const isDot = (s: FormatSymbol): boolean => !s.lit && s.c === ".";
+    const two: FormatSymbol[] = [{ c: "0", lit: false }, { c: "0", lit: false }];
+    const dot = symbols.findIndex(isDot);
+    if (dot >= 0) {
+        let end = symbols.length;
+        for (let i = dot + 1; i < symbols.length; i++) if (isDot(symbols[i])) { end = i; break; }
+        const literals = symbols.slice(dot + 1, end).filter((s) => !isPlaceholder(s));
+        return symbols.slice(0, dot + 1).concat(two, literals, symbols.slice(end));
+    }
+    let last = -1;
+    symbols.forEach((s, i) => { if (isPlaceholder(s)) last = i; });
+    if (last < 0) return symbols;
+    // Scaling commas right after the last digit stay left of the new point, so they still scale.
+    let at = last + 1;
+    while (at < symbols.length && !symbols[at].lit && symbols[at].c === ",") at++;
+    return symbols.slice(0, at).concat([{ c: ".", lit: false }], two, symbols.slice(at));
+}
+
+/** The display-unit suffix as a literal right after the last digit placeholder (at the end if there is none). */
+function withSuffix(symbols: FormatSymbol[], suffix: string): FormatSymbol[] {
+    let last = -1;
+    symbols.forEach((s, i) => { if (isPlaceholder(s)) last = i; });
+    const at = last < 0 ? symbols.length : last + 1;
+    return symbols.slice(0, at).concat([{ c: suffix, lit: true }], symbols.slice(at));
+}
+
+/** `suffix` after the last digit of a printed text (at the end if it has none). */
+function afterLastDigit(text: string, suffix: string): string {
+    const m = /\d(?!.*\d)/.exec(text);
+    return m ? text.slice(0, m.index + 1) + suffix + text.slice(m.index + 1) : text + suffix;
 }
 
 interface LocaleMarks { point: string; group: string; }
@@ -305,7 +407,7 @@ const CURRENCY: { [locale: string]: { symbol: string; parenthesised: boolean } }
  *  exponent with three exponent digits, G general, R round-trip, X
  *  hexadecimal. Any other letter prints the host's own text for the number.
  */
-function standardNumber(n: number, format: string, locale?: string): string {
+function standardNumber(n: number, format: string, locale?: string, units?: string): string {
     const letter = format.charAt(0);
     const given = format.length > 1 ? parseInt(format.slice(1), 10) : undefined;
     const places = given === undefined ? 2 : given;
@@ -322,7 +424,9 @@ function standardNumber(n: number, format: string, locale?: string): string {
             }
             case "C": {
                 const culture = (locale !== undefined && Object.prototype.hasOwnProperty.call(CURRENCY, locale) && CURRENCY[locale]) || CURRENCY["en-US"];
-                const body = culture.symbol + localised(roundedStandard(abs, places, false), marks, true);
+                // 2 decimals unless the author gave a count (and the exception keeps it); always 2 under display units.
+                const currencyPlaces = given === undefined || units !== undefined || !KEEP_AUTHOR_CURRENCY_DECIMALS ? 2 : given;
+                const body = culture.symbol + localised(roundedStandard(abs, currencyPlaces, false), marks, true) + (units || "");
                 if (!negative(body)) return body;
                 return culture.parenthesised ? `(${body})` : "-" + body;
             }
@@ -367,7 +471,7 @@ function standardNumber(n: number, format: string, locale?: string): string {
     }
 }
 
-interface FormatSymbol { c: string; lit: boolean; }
+interface FormatSymbol { c: string; lit: boolean; currency?: boolean; }
 
 function isPlaceholder(s: FormatSymbol): boolean {
     return !s.lit && (s.c === "0" || s.c === "#");
@@ -377,12 +481,21 @@ function isPlaceholder(s: FormatSymbol): boolean {
  *  One section as pattern characters and literal runs: "…", '…' and \x are
  *  literals; an unterminated quote runs to the end of the section and a
  *  trailing backslash is dropped (.NET and the reference do the same).
+ *  A locale tag `[$€-407]` is its symbol as a literal (see locale-tag-currency
+ *  in the header); a `[` not followed by `$`, or with no closing `]`, is not.
  */
 function symbolsOf(section: string): FormatSymbol[] {
     const out: FormatSymbol[] = [];
     for (let i = 0; i < section.length; i++) {
         const c = section[i];
-        if (c === "\\") {
+        const close = c === "[" && section[i + 1] === "$" ? section.indexOf("]", i + 2) : -1;
+        if (close >= 0) {
+            const body = section.slice(i + 2, close);
+            const dash = body.indexOf("-");
+            const symbol = dash < 0 ? body : body.slice(0, dash);
+            out.push({ c: symbol, lit: true, currency: symbol !== "" });
+            i = close;
+        } else if (c === "\\") {
             out.push({ c: i + 1 < section.length ? section[i + 1] : "", lit: true });
             i++;
         } else if (c === '"' || c === "'") {
