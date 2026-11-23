@@ -122,7 +122,10 @@ def render_case(browser, bundle, name, fixture, theme, vp, overlay, out_dir, png
                 if (!b) return null; const r = b.getBoundingClientRect();
                 const h = document.querySelector('.st-table-head'); const hb = h ? h.getBoundingClientRect().bottom : null;
                 const tl = document.querySelector('.codex-card-signature-tl'); const acc = tl ? tl.getBoundingClientRect() : null;
-                return {headBottom: hb, accentRight: acc ? acc.right + 16 : null, right: r.right, bottom: r.bottom, hOverflow: b.scrollWidth > b.clientWidth + 0.5,
+                // desk5: the bottom of the last row wholly inside the body's visible box (the U1 cut-row band starts there)
+                const vis = r.top + b.clientTop + b.clientHeight; let lastWholeBottom = null;
+                for (const tr of b.querySelectorAll('tbody tr')) { const q = tr.getBoundingClientRect(); if (q.bottom <= vis + 0.5) lastWholeBottom = q.bottom; }
+                return {headBottom: hb, accentRight: acc ? acc.right + 16 : null, right: r.right, bottom: r.bottom, lastWholeBottom, hOverflow: b.scrollWidth > b.clientWidth + 0.5,
                         vOverflow: b.scrollHeight > b.clientHeight + 0.5}; }''')
         else:
             dom = page.evaluate('stSerialize()')

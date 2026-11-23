@@ -791,6 +791,21 @@
    "ownerReview": "Owner rule 2026-11-24 (relayed by the coordinator); the owner checks it in Desktop."
   },
   {
+   "name": "U1-scroll-cue-cut-row",
+   "kind": "png",
+   "introduced": "this commit (undoes the whole-row body height of 7818336 / 60af882)",
+   "scope": "listed",
+   "cases": [
+    "many__dark__wide",
+    "many__light__wide",
+    "many__hc__wide"
+   ],
+   "region": "cut-row-band",
+   "customer": "When the table has more rows than fit, the last row in view is now partly shown as the cue to scroll (it stopped at a whole row and left a blank strip).",
+   "reason": "desk5 coordinator ruling: the U1 cut-row band as a PNG group kind. In a listed case the pixels may differ only from the bottom of the body's last whole row in view (bodyBox.lastWholeBottom, captured by tests/render.py) down to the image bottom: the partly cut last row and the corner accent over it. PNG bisect (2026-11-24): 7818336^ renders many__{dark,light}__wide identical to tests/baselines; 7818336 stops the body at the last whole row (rows 00-15, blank strip under it). With U1 the cut row 16 is drawn to the card bottom as on main. The other wide PNG differences in the control are NOT this class: the sparkline-column differences bisect to 249b609 (F4 marks).",
+   "ownerReview": "Owner rule 2026-11-24 (relayed by the coordinator); the owner checks it in Desktop."
+  },
+  {
    "name": "U1-body-height-not-set",
    "kind": "dom-lines",
    "introduced": "344cc1b",

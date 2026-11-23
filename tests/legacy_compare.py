@@ -83,6 +83,10 @@ def main():
     groups = [g for g in reg['groups'] if g.get('kind') == 'dom']
     line_groups = [g for g in reg['groups'] if g.get('kind') == 'dom-lines']
     prop_groups = [g for g in reg['groups'] if g.get('kind') == 'dom-props']
+    # desk5: kind 'png' names a pixel class with no DOM line of its own; a listed case may differ ONLY inside the
+    # group's region (region 'cut-row-band': from the bottom of the body's last whole row in view, minus 1 px of
+    # antialias, down to the image bottom, across the card). Counted as "png class <name>" in the summary.
+    png_groups = [g for g in reg['groups'] if g.get('kind') == 'png']
     prop_subs = [(g, [(re.compile(x['find']), x['replace']) for x in g['subs']]) for g in prop_groups]
 
     def masked(lines, n, hit):
@@ -102,6 +106,7 @@ def main():
     names = sorted(results)
     identical, raw_identical, png_same, png_clipped, png_unexplained = 0, 0, 0, 0, []
     png_join, png_message = 0, 0
+    png_class = {}
     unexplained, unregistered, findings = [], [], []
     fired_in = {g['name']: [] for g in groups + line_groups + prop_groups}
     props_explained = []
@@ -175,9 +180,18 @@ def main():
                 # fix round 1: a registered colour change (group flag pngFollowsDom) that fired in a case whose DOM
                 # is identical through the legacy view: its pixels follow that DOM (the inverse transform restored
                 # exactly the changed paint attributes, so nothing else in the DOM moved)
-                if b.exists() and a.read_bytes() == b.read_bytes() and any(
+                # desk5: "identical through the legacy view" includes a DOM equal once the registered dom-props
+                # values are masked (T1b's table min-width, 33527c8, sits on every Table render's <table> line)
+                if b.exists() and (a.read_bytes() == b.read_bytes() or n in props_explained) and any(
                         g.get('pngFollowsDom') and fired.get(g['transform']) for g in groups):
                     message_groups = [True]
+                band_groups = [g for g in png_groups if n in g['cases']]
+                if not message_groups and band_groups and d is not None and box and box.get('lastWholeBottom') is not None:
+                    top = max(0, int(box['lastWholeBottom']) - 1)
+                    if d.crop((0, 0, d.size[0], top)).getbbox() is None:
+                        for g in band_groups:
+                            png_class[g['name']] = png_class.get(g['name'], 0) + 1
+                        continue
                 if message_groups:
                     # D4 / D5 change the message itself; their DOM is checked line for line above
                     png_message += 1
@@ -218,7 +232,7 @@ def main():
     by_group = {k: len(v) for k, v in fired_in.items()}
     print(f'LEGACY {label}: {identical}/{len(names)} identical through the legacy view (raw identical {raw_identical}); '
           f'{len(explained)} explained by dom-lines groups; {len(props_explained)} explained by dom-props groups alone; {len(unexplained)} unexplained; {len(unregistered)} unregistered; {len(stale)} stale; {len(findings)} render findings'
-          + (f'; png identical {png_same}/{len(names)}, differing only past the body clip {png_clipped}, only on the header border under the corner accent {png_join}, message cases {png_message}, unexplained {len(png_unexplained)}' if png else '') + f'; transforms fired by group {by_group}')
+          + (f'; png identical {png_same}/{len(names)}, differing only past the body clip {png_clipped}, only on the header border under the corner accent {png_join}, message cases {png_message}, png class {png_class or 0}, unexplained {len(png_unexplained)}' if png else '') + f'; transforms fired by group {by_group}')
     for n in unexplained[:30]:
         print('  UNEXPLAINED', n)
     for n in unregistered[:30]:
