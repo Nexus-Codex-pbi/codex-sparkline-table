@@ -221,6 +221,18 @@
     text-overflow: ellipsis;
 }
 
+// No-room card (owner Desktop finding 3): one centred, muted line over the card's inner box, or nothing.
+.sparkline-table-container > .st-no-room {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    pointer-events: none;
+    > span { white-space: nowrap; line-height: 1.25; flex: none; }
+}
+
 // ─── Content padding (2026-11-16) ───────────────────────────────
 // Present only when a Table report saves a Content padding top or bottom: the container keeps painting edge to
 // edge and pads itself; this inner viewport is the scroller, so rows never scroll through the padding strips.

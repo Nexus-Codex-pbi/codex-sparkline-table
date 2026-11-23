@@ -3,4 +3,4 @@
 ## Unreleased
 
 - Table: the Δ change pill is no longer cut off on mid-sized cards (certified 1.0.0.24 cut it at card widths from about 552 to 800 px); each column is now at least as wide as its content, and the width left over is shared among the other columns in proportion. On narrow cards the Trend (sparkline) column gives way first, down to 48 px, so the text columns and the Δ pill stay in view; the table scrolls sideways only below that.
-- A card too small to show one whole row (Table) or one readable panel or row (Cycle plot) shows only its corner brackets; it now says "Enlarge the visual to see data" on hover and to screen readers.
+- A card too small to show one whole row (Table) or one readable panel or row (Cycle plot) shows only its corner brackets; it now says "Enlarge the visual to see data" on hover and to screen readers, and shows that message as centred, muted text at the card's font size whenever one line of it fits.

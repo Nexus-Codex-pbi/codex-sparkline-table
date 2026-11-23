@@ -351,6 +351,8 @@ export class Visual implements IVisual {
     private formattingSettingsService: FormattingSettingsService;
     private host: powerbi.extensibility.visual.IVisualHost;
     private isHighContrast: boolean = false;
+    /** The no-room message's font size and muted ink for the current draw (set by the Table and Cycle renders). */
+    private noRoomLook: { font: number; ink: string } | null = null;
     private hcForeground: string = "#000000";
     private hcBackground: string = "#ffffff";
     private contextMenuHandler: (e: MouseEvent) => void;
@@ -507,6 +509,7 @@ export class Visual implements IVisual {
                 this.container.removeChild(this.container.firstChild);
             }
             this.markNoRoom(false);
+            this.noRoomLook = null;
 
             // Cycle plot (#1139): dispatched ahead of every Table prerequisite, so the three-role Cycle input
             // (no Measure / Text Column) is not refused by the Table guard below. Absent or unknown mode is
@@ -1001,6 +1004,7 @@ export class Visual implements IVisual {
             const bandTintDotEnabled = spkSettings.bandTintDot?.value ?? true;
             const rowTransparencyPct = tblSettings.rowTransparency.value ?? 0;
             const fontSize = bounded(tblSettings.fontSize.value, 12, 8, 72);
+            this.noRoomLook = { font: fontSize, ink: this.isHighContrast ? this.hcForeground : readableInk(tok.muted, visibleBackground) };
             const rowHeight = bounded(tblSettings.rowHeight.value, 32, 12, 300);
             const showGrid = tblSettings.showGridLines.value;
 
@@ -2692,7 +2696,9 @@ export class Visual implements IVisual {
 
     /** Coordinator ruling 2026-11-23 (owner veto open): a card with no room for one readable row or panel draws only
      *  its corner brackets, so the card says why on hover (title) and to assistive technology (aria-label). Set only
-     *  then and removed on the next draw, so a card with room keeps its DOM exactly. */
+     *  then and removed on the next draw, so a card with room keeps its DOM exactly.
+     *  Owner Desktop finding 3 ("blank black card with no message"): the message is also drawn as visible, centred,
+     *  muted text at the card's font size whenever one line of it fits whole; below that the tooltip alone says it. */
     private markNoRoom(on: boolean): void {
         if (on) {
             const message = this.cycleText("Visual_NoRoom", "Enlarge the visual to see data");
@@ -2700,6 +2706,19 @@ export class Visual implements IVisual {
             this.container.setAttribute("role", "img");
             this.container.setAttribute("title", message);
             this.container.setAttribute("aria-label", message);
+            const look = this.noRoomLook;
+            if (!look) return;
+            const box = document.createElement("div");
+            box.className = "st-no-room";
+            box.setAttribute("aria-hidden", "true");
+            const line = document.createElement("span");
+            line.textContent = message;
+            line.style.fontSize = `${look.font}px`;
+            line.style.color = look.ink;
+            box.appendChild(line);
+            this.container.appendChild(box);
+            // one whole line or nothing: the line's box must sit inside the card's inner box with 4 px either side
+            if (line.offsetWidth > box.clientWidth - 8 || line.offsetHeight > box.clientHeight) box.remove();
         } else if (this.container.hasAttribute("data-st-no-room")) {
             for (const a of ["data-st-no-room", "role", "title", "aria-label"]) this.container.removeAttribute(a);
         }
@@ -2961,7 +2980,9 @@ export class Visual implements IVisual {
             : settings.style === "shareOfMonthBars" ? renderShareBars(body, model, view)
                 : renderWeekdayPanels(body, model, view);
         const marks = rendered.marks;
-        // A card too small for one readable panel or row draws none (fix round 3, R3a): say so on hover.
+        // A card too small for one readable panel or row draws none (fix round 3, R3a): say so on hover, and in muted
+        // text at the card's font size when one line fits.
+        this.noRoomLook = { font: view.font, ink: base.muted };
         if (!Array.from(body.querySelectorAll(".st-cycle-panel, .st-cycle-row")).some(el => el.getClientRects().length > 0)) {
             this.markNoRoom(true);
         }
