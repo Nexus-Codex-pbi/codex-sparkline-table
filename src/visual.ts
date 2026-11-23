@@ -48,6 +48,8 @@ const CYCLE_AUTO_PAD: Pad = { top: 8, right: 12, bottom: 6, left: 12 };
 /** The least box an empty/setup message keeps when saved Content padding yields: one 14 px italic line of a
  *  few words (the message wraps anywhere, so narrower boxes still show it, just on more lines). */
 const EMPTY_MIN = { width: 64, height: 20 };
+/** The Trend (sparkline) column's readable minimum width: the column that gives way first in a narrow Table. */
+const SPARK_MIN_COLUMN_PX = 48;
 
 /** Live state of the Cycle render (#1139): its marks, their lazily built identities and the inks used to
  *  show selection. Empty whenever the Table path drew last. */
@@ -1918,7 +1920,10 @@ export class Visual implements IVisual {
             minimumColumnWidths = headerThs.map((_header, index) => {
                 return Math.ceil(Math.max(...[...Array.from(headTable.rows), ...Array.from(table.rows)].map(tableRow => {
                     const cell = tableRow.cells[index];
-                    if (cell.classList.contains("sparkline-cell") && cell.tagName === "TD") return 120;
+                    // The Trend column is the flexible one (coordinator ruling, T1): the text columns hold their
+                    // measured minimum and the sparkline takes what is left, down to a readable 48 px; its header
+                    // ellipsises like any other. Only below that floor does the table scroll sideways.
+                    if (cell.classList.contains("sparkline-cell")) return SPARK_MIN_COLUMN_PX;
                     const textElement = cell.querySelector("span") ?? cell;
                     const style = getComputedStyle(textElement);
                     if (measureContext) measureContext.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
