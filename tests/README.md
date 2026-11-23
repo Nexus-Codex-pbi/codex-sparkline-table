@@ -210,3 +210,13 @@ cases, and the baseline commit e60b863 rendered in today's Chrome shows the same
 identical 120/120, so no commit caused them. Planted changes beside each masked value (table `width: 99%`, a glow
 `7px` in a color-mix line) each leave 1 case unexplained. The PNG differences on the wide cases predate 424a987 and
 are not registered (sweep 2 report).
+
+## desk5 (2026-11-24): coordinator rulings and follow-ups
+
+- **Forced-mode text ink (SW-forced-text-ink, owner rule 2026-11-23).** `adaptiveInk` no longer returns a set ink
+  verbatim under a forced mode (R3e): title, header, row label and value inks go through the shared `forcedInk`, kept
+  where they read 4.5:1 on the surface they are painted on, flipped to that surface's mode ink otherwise. Sparkline,
+  band and fx data colours do not come through it. Case `fxbg_tests.py` K06 (#101018 under Dark and #f4f4f4 under
+  Light flip at every site; #ff8c00 under Dark stays; a sparkline #101018 stays); mutant `text-ink-verbatim`.
+  fxbg K01 ("every set colour painted as set") is moved by this on purpose: listed for a ruling, not re-fixed.
+

@@ -24,6 +24,9 @@ contrast; a report saved with keepReportColours false or true must render exactl
   G04  contrast on the bare page: light page #e8f0e0 and dark page #101020 x Automatic / Light / Dark / Neon x
        Table, setup state and three Cycle styles: every text run >= 4.5:1 and every chrome stroke / track >= 1.3:1
        against what is really behind it
+  K06  forced-mode author TEXT ink (owner rule 2026-11-23, registered SW-forced-text-ink, desk5): title, header,
+       row label and value inks set to #101018 under forced Dark and #f4f4f4 under forced Light flip to the mode ink;
+       #ff8c00 under forced Dark is painted as set; a sparkline colour #101018 under forced Dark stays as set
   K05  a set Header Background / Row Color / Alternate Row Color (the fills the 1.3:1 chrome guard reads) is
        painted verbatim in Dark / Light / Neon even a hair off the mode surface; a legacy saved keepReportColours
        false or true changes nothing
@@ -60,7 +63,7 @@ COLOURS = {'Green': 'rgb(0, 128, 0)', 'Orange': 'rgb(255, 165, 0)', 'Red': 'rgb(
            '#008000': 'rgb(0, 128, 0)', '#FFA500': 'rgb(255, 165, 0)', '#D13438': 'rgb(209, 52, 56)'}
 MODES = {'dark': {'mode': 'dark'}, 'neon': {'mode': 'dark', 'neon': True}, 'light': {'mode': 'light'}}
 CASES = []
-N_CASES = 9
+N_CASES = 10
 
 
 def case(cid, title):
@@ -831,6 +834,44 @@ def k05(rig):
                     bad.append(f'{mname} {k} legacyKeep={legacy}: painted {got[k]}, want {want}')
     check(not bad, f'{len(bad)} problems: {bad[:6]}')
     return f'{n} renders: 3 fills a hair off the mode surface painted verbatim in Dark / Light / Neon (legacy Keep absent / false / true)'
+
+
+SPARK_JS = """() => { const p = document.querySelector('#host .sparkline-svg path[fill="none"]');
+  return p ? getComputedStyle(p).stroke : null; }"""
+
+
+@case('K06', 'forced-mode author text ink (owner rule 2026-11-23, SW-forced-text-ink): a set title / header / row label / value ink that would be dark on dark or light on light flips to the mode ink, one that reads stays as set; the sparkline colour stays as set')
+def k06(rig):
+    bad, n, flipped, kept = [], 0, 0, 0
+    # (mode, colour, painted as set?) literals: #101018 on the forced Dark card reads ~1.1:1, #ff8c00 ~8:1,
+    # #f4f4f4 on the forced Light card ~1.1:1.
+    plan = [('dark', '#101018', False), ('dark', '#ff8c00', True), ('light', '#f4f4f4', False)]
+    for site, _mode, sel, nth, build in sites():
+        for mname, c, keep in plan:
+            fixture, objects = build(c)
+            rig.mount(fixture, merge(objects, {'codexTheme': MODES[mname]}), vp='wide')
+            got = ink(rig, sel, nth)
+            want = 'rgb(%d, %d, %d)' % tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
+            n += 1
+            if got is None:
+                bad.append(f'{site} {mname} {c}: no element')
+            elif keep and got != want:
+                bad.append(f'{site} {mname} {c}: painted {got}, want {want} as set')
+            elif not keep and got == want:
+                bad.append(f'{site} {mname} {c}: painted as set ({got}), want the mode ink')
+            elif not keep and contrast(rgb_of(got), rgb_of(want)) < 3:
+                bad.append(f'{site} {mname} {c}: flipped to {got}, which is not a readable ink against the colour it replaced')
+            else:
+                kept += int(keep)
+                flipped += int(not keep)
+    # Data colour: a sparkline colour set to #101018 under forced Dark stays as set.
+    t = table_fx()
+    rig.mount(t, {'sparklineSettings': {'sparklineColor': {'solid': {'color': '#101018'}}}, 'codexTheme': MODES['dark']}, vp='wide')
+    stroke = rig.ev(SPARK_JS)
+    if stroke != 'rgb(16, 16, 24)':
+        bad.append(f'sparkline #101018 under forced Dark: stroke {stroke}, want rgb(16, 16, 24) as set')
+    check(not bad, f'{len(bad)}/{n + 1} wrong; first: {bad[:4]}')
+    return f'{n} text renders: {flipped} flipped to the mode ink, {kept} kept as set; sparkline stroke {stroke} as set'
 
 
 def main():

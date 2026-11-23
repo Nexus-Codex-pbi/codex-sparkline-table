@@ -16,7 +16,7 @@ CHROME_BIN="${ST_CHROME:-/usr/bin/google-chrome}"
 [ -x "$CHROME_BIN" ] || { echo "HARNESS ERROR: browser not found or not executable: $CHROME_BIN"; exit 3; }
 WANT=" $* "
 fail=0; ran=0; blind=0; harness=0
-GUARDS="K01,K02,K04,K05,G01,G02,G03,G04"
+GUARDS="K01,K02,K04,K05,K06,G01,G02,G03,G04"
 wanted() { [ "$WANT" = "  " ] || [[ "$WANT" == *" $1 "* ]]; }
 build() {
   node "$HERE/build.cjs" > "$ST_OUT/fxbg-mutation-build.log" 2>&1 && return 0
@@ -63,6 +63,8 @@ if [ "${ST_MUTATION_NO_PRERUN:-0}" != "1" ]; then
 fi
 
 # A1. (R3e) the author ink is guarded again in forced modes: every forced-mode ink falls back to the guard
+# desk5 (2026-11-24, owner rule SW-forced-text-ink): a set text ink painted verbatim under a forced mode again (R3e)
+mutate text-ink-verbatim src/visual.ts 'if (codex.mode !== "auto" && set) {' 'if (codex.mode !== "auto" && set) { return value;' K06
 mutate keep-ignored src/visual.ts 'if (keep && codex.mode !== "auto" && value !== defaultValue) return value;' 'if (false && keep && codex.mode !== "auto" && value !== defaultValue) return value;' K01
 # A2. the as-set path also takes an untouched default (the mode ink is lost)
 mutate keep-takes-defaults src/visual.ts 'if (keep && codex.mode !== "auto" && value !== defaultValue) return value;' 'if (keep && codex.mode !== "auto") return value;' K02

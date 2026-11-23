@@ -308,17 +308,22 @@ function visibleChrome(preferred: string, surface: string, opacity = 1): string 
  *  `value === defaultValue` sentinel) resolves to in every mode. */
 function adaptiveInk(value: string, defaultValue: string, surface: string, codex: ResolvedCodexTheme, keep = false, hostInk?: string,
     set: boolean = value !== defaultValue): string {
-    // Fix round 3 (R3e, owner 2026-11-21): under a forced mode an explicitly set ink (a static swatch or a rule
-    // result, hex or colour name: both arrive on the same field) is painted as set; the colours the author set are
-    // drawn verbatim outside high contrast (the Keep report colours toggle of 2026-11-16 is removed, its "on"
-    // behaviour is the only behaviour). An untouched default still resolves below; callers keep high contrast
-    // ahead of this, and the resolver is always Automatic in high contrast.
+    // Owner rule 2026-11-23 (registered SW-forced-text-ink; replaces fix round 3 R3e's verbatim branch): under a
+    // forced Light / Dark / Neon an explicitly set TEXT ink (title, header, row label, value; a static swatch or a
+    // colour name) is kept while it reads >= 4.5:1 on the surface it is painted on and flipped to that surface's
+    // mode ink otherwise, through the shared forcedInk. R3e returned it verbatim, so #101018 on forced Dark stayed
+    // dark on dark. A name is judged by its #rrggbb and, when kept, painted exactly as set. Sparkline, band and fx
+    // data colours never come through here; callers keep high contrast ahead of this, and `keep` is no longer read
+    // (the toggle it carried is withdrawn).
     // Fix round 1 (R2): `set` is the evidence that the author set the colour (presence in the data view objects),
     // kept apart from its value, so a saved colour equal to the pane default counts as set.
-    if (keep && codex.mode !== "auto" && set) return value;
+    void keep;
     // Show Background off in Automatic: an untouched ink starts from the host palette's foreground (see hostInk).
     const modeDefault = readableInk(hostInk ?? contrastInk(surface, defaultValue, surfaceTokens("dark").text), surface);
-    // reached by an untouched default, by Automatic, and by a forced mode the card does not paint (keep false)
+    if (codex.mode !== "auto" && set) {
+        const judged = cssColourHex(value) ?? value;
+        return forcedInk(judged, modeDefault, codex, false, surface) === judged ? value : modeDefault;
+    }
     return forcedInk(value, modeDefault, codex, !set, surface);
 }
 
