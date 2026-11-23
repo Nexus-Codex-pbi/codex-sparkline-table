@@ -733,6 +733,36 @@
    "reason": "Certified bug (65abcf8 identical): the Δ column took a 10% share whatever its pill needed, so between 552 and 800 px (owner sample height 233) the pill ran past its cell and the card edge (fix_spt pill sweep 400..1000 step 8: 51 of 76 renders with a clipped pill, 196 pills, before; 0 after). Column width = max(percent share, measured minimum) of the table's real width; the rest is shared in proportion; no column below its minimum = the shares exactly as before. In the legacy set it moves the 42 narrow cases (all wide cases identical); render at this head vs at 8459c38: every moved DOM is identical once x/y/cx/cy/width/height/d/viewBox and col widths are masked (no text, no colour changes).",
    "condition": "Table mode, a card wide enough to hold every column (no horizontal scrollbar) but where a column's percent share is narrower than its content.",
    "releaseNote": "The Δ change pill is no longer cut off on mid-sized cards; each column is at least as wide as its content."
+  },
+  {
+   "name": "T1b-table-min-width-follows-the-trend-minimum",
+   "kind": "dom-props",
+   "scope": "every-table-render",
+   "introduced": "33527c8",
+   "subs": [
+    {
+     "find": "(<table [^>]*style=\"[^\"]*?min-width: )[\\d.]+(px;)",
+     "replace": "\\1W\\2"
+    }
+   ],
+   "customer": "On narrow cards the Trend (sparkline) column gives way first, down to 48 px, so the text columns and the Δ pill stay in view (part of T1's release note).",
+   "reason": "Sweep 2 (2026-11-23). 33527c8 ('the Trend column gives way first', coordinator ruling extending T1) lowered the Trend column's minimum from 120 px to 48 px, so the table's inline min-width (the sum of the column minimums) is lower in every Table render (468 -> 339 px on the battery fixture). Only the min-width value of the <table> style is masked, on both sides; every other property of that line and every other line still compares.",
+   "ownerReview": "Owner-ruled change (T1 extended, coordinator ruling relayed 2026-11-23); goes to the owner for review with the visual."
+  },
+  {
+   "name": "ENV-chrome-color-mix-serialisation",
+   "kind": "dom-props",
+   "scope": "every-table-render",
+   "introduced": "environment (Chrome 152 -> 157), not a commit",
+   "subs": [
+    {
+     "find": "(color-mix\\(in srgb, (?:rgb\\([^)]*\\)|#[0-9a-fA-F]{3,8}) \\d+%, transparent) \\d+%\\)",
+     "replace": "\\1)"
+    }
+   ],
+   "customer": "",
+   "reason": "Sweep 2 (2026-11-23). The source writes color-mix(in srgb, C N%, transparent); the Chrome that recorded tests/baselines serialised it as written, the current Chrome adds the complement ('transparent 45%' after 55%). Same CSS, same paint; a DOM serialisation difference only (coordinator: a DOM-only color-mix diff is not a defect). Only the trailing percentage after 'transparent' inside a color-mix() is masked.",
+   "ownerReview": "Not a product change (test environment)."
   }
  ]
 }

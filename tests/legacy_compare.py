@@ -14,6 +14,13 @@ calculation, not a different structure (exact totals and changes on the extreme 
 every line that differs from the reference, on either side, must match one of the group's 'lines' patterns, and
 the case must differ (else STALE). A listed case whose differing lines all match is EXPLAINED by that group; any
 other differing line leaves it UNEXPLAINED, and the patterns excuse nothing outside the listed cases.
+Groups of kind 'dom-props' (sweep 2, 2026-11-23) cover a change confined to ONE property value inside a line (the
+table's min-width; Chrome's serialisation of color-mix()): each 'subs' {find, replace} regex is applied to every line
+of the reference AND the run before they are compared, so only that property's value is masked and any other change
+in the same line, or in any other line, still shows. A case equal only after the subs is EXPLAINED by the groups whose
+subs changed a line in it; a dom-lines case is checked on the substituted text. A dom-lines case is checked against
+the union of the patterns of every dom-lines group that lists it (a case two registered changes both touch, such as
+the narrow extreme fixture under F1 and T1); each group whose patterns matched at least one differing line fires.
 Per group: STALE when it fired in none of its listed cases that this run rendered (or, for the
 every-table-render scope, in no case at all).
 Prints "LEGACY <label>: N/M identical through the legacy view (raw identical R); U unexplained; G unregistered;
@@ -37,12 +44,29 @@ def main():
     reg = json.loads((HERE / 'registered_deltas.json').read_text())
     groups = [g for g in reg['groups'] if g.get('kind') == 'dom']
     line_groups = [g for g in reg['groups'] if g.get('kind') == 'dom-lines']
+    prop_groups = [g for g in reg['groups'] if g.get('kind') == 'dom-props']
+    prop_subs = [(g, [(re.compile(x['find']), x['replace']) for x in g['subs']]) for g in prop_groups]
+
+    def masked(lines, n, hit):
+        out = []
+        for ln in lines:
+            for g, subs in prop_subs:
+                if g['scope'] == 'listed' and n not in g['cases']:
+                    continue
+                for rx, rep in subs:
+                    new = rx.sub(rep, ln)
+                    if new != ln:
+                        hit.add(g['name'])
+                        ln = new
+            out.append(ln)
+        return out
     results = {r['case']: r for r in json.loads((run / 'results.json').read_text())}
     names = sorted(results)
     identical, raw_identical, png_same, png_clipped, png_unexplained = 0, 0, 0, 0, []
     png_join, png_message = 0, 0
     unexplained, unregistered, findings = [], [], []
-    fired_in = {g['name']: [] for g in groups + line_groups}
+    fired_in = {g['name']: [] for g in groups + line_groups + prop_groups}
+    props_explained = []
     explained = []
     for n in names:
         r = results[n]
@@ -55,24 +79,38 @@ def main():
         if b.exists() and a.read_bytes() == b.read_bytes():
             identical += 1
         else:
+            hit = set()
+            ra = masked(a.read_text().splitlines(), n, hit) if b.exists() else []
+            rb = masked(b.read_text().splitlines(), n, hit) if b.exists() else None
             covering = [g for g in line_groups if n in g['cases']] if b.exists() else []
-            ok_group = None
-            if covering:
-                ra, rb = a.read_text().splitlines(), b.read_text().splitlines()
-                for g in covering:
-                    pats = [re.compile(x) for x in g['lines']]
-                    bad = []
+            ok_groups = []
+            if b.exists() and ra == rb:
+                # equal once the registered property values are masked: explained by the groups whose subs fired
+                props_explained.append(n)
+                for gname in hit:
+                    fired_in[gname].append(n)
+            else:
+                if covering:
+                    pats = [(g['name'], re.compile(x)) for g in covering for x in g['lines']]
+                    bad, matched = [], set()
                     for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ra, rb, autojunk=False).get_opcodes():
                         if tag != 'equal':
-                            bad += [ln for ln in ra[i1:i2] + rb[j1:j2] if not any(p.search(ln.strip()) for p in pats)]
+                            for ln in ra[i1:i2] + rb[j1:j2]:
+                                m = {gn for gn, p in pats if p.search(ln.strip())}
+                                if m:
+                                    matched |= m
+                                else:
+                                    bad.append(ln)
                     if not bad:
-                        ok_group = g
-                        break
-            if ok_group:
-                explained.append(n)
-                fired_in[ok_group['name']].append(n)
-            else:
-                unexplained.append(n)
+                        ok_groups = [g for g in covering if g['name'] in matched]
+                if ok_groups:
+                    explained.append(n)
+                    for g in ok_groups:
+                        fired_in[g['name']].append(n)
+                    for gname in hit:
+                        fired_in[gname].append(n)
+                else:
+                    unexplained.append(n)
         fired = r.get('fired') or {}
         if r.get('rawDomSha256') == hashlib.sha256(a.read_bytes()).hexdigest():
             raw_identical += 1
@@ -130,7 +168,7 @@ def main():
                 if not ok:
                     png_unexplained.append(n)
     stale = []
-    for g in groups + line_groups:
+    for g in groups + line_groups + prop_groups:
         if g.get('scope') == 'every-table-render':
             if not fired_in[g['name']]:
                 stale.append(g['name'])
@@ -141,7 +179,7 @@ def main():
                 stale.append(f'{g["name"]} (did not fire in {missing})')
     by_group = {k: len(v) for k, v in fired_in.items()}
     print(f'LEGACY {label}: {identical}/{len(names)} identical through the legacy view (raw identical {raw_identical}); '
-          f'{len(explained)} explained by dom-lines groups; {len(unexplained)} unexplained; {len(unregistered)} unregistered; {len(stale)} stale; {len(findings)} render findings'
+          f'{len(explained)} explained by dom-lines groups; {len(props_explained)} explained by dom-props groups alone; {len(unexplained)} unexplained; {len(unregistered)} unregistered; {len(stale)} stale; {len(findings)} render findings'
           + (f'; png identical {png_same}/{len(names)}, differing only past the body clip {png_clipped}, only on the header border under the corner accent {png_join}, message cases {png_message}, unexplained {len(png_unexplained)}' if png else '') + f'; transforms fired by group {by_group}')
     for n in unexplained[:30]:
         print('  UNEXPLAINED', n)

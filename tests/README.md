@@ -195,3 +195,17 @@ node tests/build.cjs && python3 tests/fix_r1_tests.py   # FIXR1 n/n passed (--on
   M22 is removed from the mutant catalogue with that reason.
 
 Paths come from `__dirname` / `__file__`; nothing here hard-codes a machine path.
+
+## Sweep 2 (2026-11-23): stale legacy baselines registered by property, not re-recorded
+
+`tests/legacy_compare.py` gained group kind `dom-props`: each `subs` regex masks ONE property value on both the
+baseline and the run line before they are compared, so any other change in that line or elsewhere still shows.
+Two groups: `T1b-table-min-width-follows-the-trend-minimum` (33527c8, owner-ruled "the Trend column gives way first":
+the `<table>` min-width value only) and `ENV-chrome-color-mix-serialisation` (the current Chrome writes
+`color-mix(in srgb, C 55%, transparent 45%)` where the recording Chrome wrote `transparent)`: the trailing percentage
+only). A dom-lines case is now checked against the union of every dom-lines group that lists it (the narrow extreme
+fixture is touched by both F1 and T1). Evidence: the 42 cases unexplained at 424a987 are exactly the 42 color-mix
+cases, and the baseline commit e60b863 rendered in today's Chrome shows the same 42 DOM differences with PNG
+identical 120/120, so no commit caused them. Planted changes beside each masked value (table `width: 99%`, a glow
+`7px` in a color-mix line) each leave 1 case unexplained. The PNG differences on the wide cases predate 424a987 and
+are not registered (sweep 2 report).
