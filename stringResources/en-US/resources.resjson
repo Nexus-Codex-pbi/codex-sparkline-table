@@ -3,6 +3,7 @@
     "Visual_Long_Description": "A table visual that displays categories, numeric measures, text columns, and inline sparkline charts showing trends over time.",
     "Visual_Header_Trend": "Trend",
     "Visual_Empty_DropFields": "Drop a Row Category, Sparkline Category, and Measures",
+    "Visual_NoRoom": "Enlarge the visual to see data",
     "Visual_Empty_RequiresFields": "Requires Row Category, Sparkline Category, and at least one Measure",
     "Visual_Empty_NeedMeasure": "Drop at least one Measure or Text Column",
     "Cycle_BlankLabel": "(Blank)",

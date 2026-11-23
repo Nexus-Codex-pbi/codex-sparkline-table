@@ -504,6 +504,7 @@ export class Visual implements IVisual {
             while (this.container.firstChild) {
                 this.container.removeChild(this.container.firstChild);
             }
+            this.markNoRoom(false);
 
             // Cycle plot (#1139): dispatched ahead of every Table prerequisite, so the three-role Cycle input
             // (no Measure / Text Column) is not refused by the Table guard below. Absent or unknown mode is
@@ -2175,6 +2176,7 @@ export class Visual implements IVisual {
         }
         if (!chosen) {
             grid.style.display = "none";
+            this.markNoRoom(true);
             return;
         }
         if (title && !chosen.chrome.title) title.style.display = "none";
@@ -2683,6 +2685,21 @@ export class Visual implements IVisual {
         }
     }
 
+    /** Coordinator ruling 2026-11-23 (owner veto open): a card with no room for one readable row or panel draws only
+     *  its corner brackets, so the card says why on hover (title) and to assistive technology (aria-label). Set only
+     *  then and removed on the next draw, so a card with room keeps its DOM exactly. */
+    private markNoRoom(on: boolean): void {
+        if (on) {
+            const message = this.cycleText("Visual_NoRoom", "Enlarge the visual to see data");
+            this.container.setAttribute("data-st-no-room", "");
+            this.container.setAttribute("role", "img");
+            this.container.setAttribute("title", message);
+            this.container.setAttribute("aria-label", message);
+        } else if (this.container.hasAttribute("data-st-no-room")) {
+            for (const a of ["data-st-no-room", "role", "title", "aria-label"]) this.container.removeAttribute(a);
+        }
+    }
+
     private renderCycle(dataView: DataView | undefined, settings: CycleSettings, options?: VisualUpdateOptions): void {
         const locale = this.host?.locale || undefined;
         // Step 0 (fix round 1, owner 2026-11-20 "no comma by default"): the visual's own counts carry no format, so
@@ -2939,6 +2956,10 @@ export class Visual implements IVisual {
             : settings.style === "shareOfMonthBars" ? renderShareBars(body, model, view)
                 : renderWeekdayPanels(body, model, view);
         const marks = rendered.marks;
+        // A card too small for one readable panel or row draws none (fix round 3, R3a): say so on hover.
+        if (!Array.from(body.querySelectorAll(".st-cycle-panel, .st-cycle-row")).some(el => el.getClientRects().length > 0)) {
+            this.markNoRoom(true);
+        }
 
         const identities = new Map<CycleMark, ISelectionId[]>();
         const identitiesOf = (mark: CycleMark): ISelectionId[] => {
