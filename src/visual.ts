@@ -128,17 +128,21 @@ function dropScalingCommas(format: string): { format: string; power: number } {
 
 /** The Δ pill's text from the change ratio, computed without an overflowing ratio x 100. Ordinary changes print as
  *  they always have (toFixed(1) of the percentage); a percentage of 1E+21 and up prints in E notation from the
- *  ratio's own digits; a ratio beyond the double range prints "more than 1.8E+310%" with its arrow. */
-function deltaText(ratio: number): string {
-    if (ratio === 0) return "0.0%";
+ *  ratio's own digits; a ratio beyond the double range prints "more than 1.8E+310%" with its arrow.
+ *  Class sweep (2026-11-23, registered): every digit prints through the shared formatter in the report locale
+ *  (host.locale), one decimal ("0.0", "0.0E+0" from 1E+21, as the other Codex visuals), so a comma-decimal report
+ *  reads "\u25b2 +12,3%". The formatter gets the magnitude only: the arrow and sign are this function's, never doubled. */
+function deltaText(ratio: number, locale?: string): string {
+    const digits = (v: number, pattern: string) => formatModelNumber(v, pattern, locale || undefined);
+    if (ratio === 0) return `${digits(0, "0.0")}%`;
     const up = ratio >= 0;
     const head = `${up ? "\u25b2" : "\u25bc"} ${up ? "+" : "\u2212"}`;
     const mag = Math.abs(ratio);
-    if (!Number.isFinite(mag)) return `${head}>1.8E+310%`;
+    if (!Number.isFinite(mag)) return `${head}>${digits(1.8, "0.0")}E+310%`;
     const pct = mag * 100;
-    if (Number.isFinite(pct) && pct < 1e21) return `${head}${pct.toFixed(1)}%`;
-    const [m, e] = mag.toExponential(1).split("e");
-    return `${head}${m}E+${Number(e) + 2}%`;
+    if (Number.isFinite(pct) && pct < 1e21) return `${head}${digits(pct, "0.0")}%`;
+    // the ratio's own digits in 0.0E+0, its exponent raised by 2 (x 100 would overflow from 1.8E+306)
+    return `${head}${digits(mag, "0.0E+0").replace(/E\+(\d+)$/, (_, e: string) => `E+${Number(e) + 2}`)}%`;
 }
 
 let colourProbe: CanvasRenderingContext2D | null | undefined;
@@ -1702,7 +1706,7 @@ export class Visual implements IVisual {
                 if (deltaRatio != null) {
                     const up = deltaRatio >= 0;
                     const pill = document.createElement("span");
-                    pill.textContent = deltaText(deltaRatio);
+                    pill.textContent = deltaText(deltaRatio, this.host?.locale);
                     pill.style.display = "inline-flex";
                     pill.style.alignItems = "center";
                     pill.style.fontSize = "11px";

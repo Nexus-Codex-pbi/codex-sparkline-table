@@ -120,7 +120,7 @@ const ST_HARNESS_SENTINEL = "ST_HARNESS_SENTINEL_9c31";
                 hyperlink: { value: '#ffff00' }, foregroundSelected: { value: '#ffff00' },
                 getColor: () => ({ value: '#0078d4' }),
             },
-            locale: 'en-US', allowInteractions: config.allowInteractions !== false,
+            locale: config.locale || 'en-US', allowInteractions: config.allowInteractions !== false,
             createSelectionIdBuilder: makeBuilder,
             createSelectionManager: () => selection,
             createLocalizationManager: () => ({ getDisplayName: key => (config.strings && config.strings[key] !== undefined) ? config.strings[key] : key }),

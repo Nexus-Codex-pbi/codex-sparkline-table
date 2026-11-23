@@ -40,3 +40,4 @@ Sample `.pbix` re-embedded to this exact build (1.0.0.19) and verified byte-leve
 ## Pending fixes riding this wave
 
 - Registered change `T1-column-holds-its-measured-minimum` (certified bug): a Table column is at least as wide as its measured content and the rest is shared in proportion, so the Δ pill is no longer clipped between about 552 and 800 px. The Trend column is the flexible one: its minimum is 48 px (was 120), so the text columns and Δ stay in view on narrow cards. Release note in CHANGELOG.md.
+- Registered change `SW1-delta-pill-report-locale` (certified bug, class sweep 2026-11-23): the Δ pill (cell and tooltip) prints through the shared formatter in the report locale at one decimal, with the 0.0E+0 form from 1E+21; English output is unchanged. Release note in CHANGELOG.md.
