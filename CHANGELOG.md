@@ -1,0 +1,5 @@
+# Codex Sparkline Table: release notes
+
+## Unreleased
+
+- Table: the Δ change pill is no longer cut off on mid-sized cards (certified 1.0.0.24 cut it at card widths from about 552 to 800 px); each column is now at least as wide as its content, and the width left over is shared among the other columns in proportion.

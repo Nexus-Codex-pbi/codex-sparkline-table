@@ -511,11 +511,13 @@
     "^<line opacity=\"0.6\" stroke=\"#[0-9a-f]{6}\" stroke-width=\"1\" x1=\"",
     "^<td class=\"measure-cell\" ",
     "^<span style=\"display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; ",
-    "^\"[▲▼] [+−][^\"]*%\"$"
+    "^\"[▲▼] [+−][^\"]*%\"$",
+    "^<col style=\"width: [\\d.]+%;\">$"
    ],
    "customer": "On the extreme legacy sample (readings near the largest number a report can hold, mixed with tiny ones), each row's total and change are now worked out exactly: a total that plain addition overflowed to '∞' prints its true value ('$0' where the huge readings cancel), and a change that showed '—' because the prior mean overflowed now shows its real percentage, with the row's rising or falling colour on the value, line and dot.",
    "reason": "Fix round 1, fix 1 (review High 1, reproduces on main). The same exact-arithmetic change as F1-exact-totals-and-changes, seen on the one legacy fixture whose data reaches it. It is a different calculation, not a different structure, so no DOM transform can undo it: the group lists the line classes allowed to differ (table min-width from the pill width, the total text, the Δ cell, the band-tinted line, dot and value colour, the spark viewBox and the x of its min / max marker lines, which follow the Trend column width) and every other line must match main.",
-   "condition": "A row whose total or prior mean overflows or cancels under plain addition. Of the legacy fixtures only 'extreme' does (in all 9 rendered cases); every other legacy case stays line-for-line identical (tests/control.sh, tests/legacy_parity.py). Fix round 2: the same rule applies wherever another suite renders the extreme fixture against an older build (tests/legacy_view.py keys: fxbg K03 forced Dark / Light / Neon)."
+   "condition": "A row whose total or prior mean overflows or cancels under plain addition. Of the legacy fixtures only 'extreme' does (in all 9 rendered cases); every other legacy case stays line-for-line identical (tests/control.sh, tests/legacy_parity.py). Fix round 2: the same rule applies wherever another suite renders the extreme fixture against an older build (tests/legacy_view.py keys: fxbg K03 forced Dark / Light / Neon).",
+   "linesNote": "The col-width line was added with T1-column-holds-its-measured-minimum: extreme__light__narrow carries both changes and one group must explain a whole case."
   },
   {
    "name": "F2-any-css-colour-paints-as-its-hex",
@@ -668,6 +670,69 @@
    "reason": "Fix round 3, R3f (owner 2026-11-21: 'follow same actions as power bi visuals do'). Printed first on d0d0ced: click selects, Ctrl+click adds, a click on empty space or padding clears, the selection is kept through a resize and a data update and applied on a fresh mount, the context menu works on empty space (desktop2 S01-S05, S07-S09 pass); missing were Shift+click (Table rows and Cycle points selected with multi false) and the fading of the other Share bars inside the selected bar's panel (S06, S10 failed). Only those two are added; Weekday points keep their selection ring (a point's hit target is transparent and a line has no per-point mark).",
    "releaseNote": "Shift+click adds a row to the selection, as in Power BI's own visuals.",
    "ownerReview": "Owner ruling 2026-11-21 (relayed by the coordinator); goes to the owner for review with the visual."
+  },
+  {
+   "name": "T1-column-holds-its-measured-minimum",
+   "kind": "dom-lines",
+   "introduced": "8459c38",
+   "ownerReview": "Certified bug (coordinator ruling 2026-11-23, follow-up after the owner's Desktop round); goes to the owner for review with the visual. 'introduced' names the parent of the fix commit (the fix's own sha cannot be written into itself); no reference build in the suites contains 8459c38.",
+   "scope": "listed",
+   "cases": [
+    "battery__dark__narrow",
+    "battery__light__narrow",
+    "codex-dark__dark__narrow",
+    "codex-dark__light__narrow",
+    "dual-role__dark__narrow",
+    "dual-role__light__narrow",
+    "dup-buckets__dark__narrow",
+    "dup-buckets__light__narrow",
+    "dup-rowcat__dark__narrow",
+    "dup-rowcat__light__narrow",
+    "dup-spark__dark__narrow",
+    "dup-spark__light__narrow",
+    "empty-rows__dark__narrow",
+    "empty-rows__light__narrow",
+    "explicit-settings__dark__narrow",
+    "explicit-settings__light__narrow",
+    "explicit-spark__dark__narrow",
+    "explicit-spark__light__narrow",
+    "extreme__dark__narrow",
+    "extreme__light__narrow",
+    "fx-colours__dark__narrow",
+    "fx-colours__light__narrow",
+    "many__dark__narrow",
+    "many__light__narrow",
+    "multi__dark__narrow",
+    "multi__light__narrow",
+    "percent__dark__narrow",
+    "percent__light__narrow",
+    "single__dark__narrow",
+    "single__light__narrow",
+    "text-and-spark__dark__narrow",
+    "text-and-spark__light__narrow",
+    "text-buckets__dark__narrow",
+    "text-buckets__light__narrow",
+    "text-group__dark__narrow",
+    "text-group__light__narrow",
+    "text-value__dark__narrow",
+    "text-value__light__narrow",
+    "typed-keys__dark__narrow",
+    "typed-keys__light__narrow",
+    "widths-sort__dark__narrow",
+    "widths-sort__light__narrow"
+   ],
+   "keys": [],
+   "lines": [
+    "^<col style=\"width: [\\d.]+%;\">$",
+    "^<svg class=\"sparkline-svg\" height=\"[\\d.]+\" preserveAspectRatio=\"none\"( style=\"[^\"]*\")? viewBox=\"[^\"]*\" width=\"[^\"]*\">$",
+    "^<path d=\"[^\"]*\" fill=\"(none|rgba\\([^)]*\\))\"",
+    "^<circle cx=\"[^\"]*\" cy=\"[^\"]*\" fill=\"[^\"]*\" r=\"[\\d.]+\">$",
+    "^<line opacity=\"[\\d.]+\" stroke=\"[^\"]*\" stroke-width=\"[\\d.]+\" x1=\"[^\"]*\" x2=\"[^\"]*\" y1=\"[^\"]*\" y2=\"[^\"]*\">$"
+   ],
+   "customer": "Every Table column is at least as wide as its widest content (the header, the values, the Δ pill), so the Δ pill is never cut off at the card edge; the width left over is shared among the other columns in proportion to their usual (or resized) widths. Certified 1.0.0.24 gave Δ a fixed 10% and cut its pill at card widths from about 552 to 800 px.",
+   "reason": "Certified bug (65abcf8 identical): the Δ column took a 10% share whatever its pill needed, so between 552 and 800 px (owner sample height 233) the pill ran past its cell and the card edge (fix_spt pill sweep 400..1000 step 8: 51 of 76 renders with a clipped pill, 196 pills, before; 0 after). Column width = max(percent share, measured minimum) of the table's real width; the rest is shared in proportion; no column below its minimum = the shares exactly as before. In the legacy set it moves the 42 narrow cases (all wide cases identical); render at this head vs at 8459c38: every moved DOM is identical once x/y/cx/cy/width/height/d/viewBox and col widths are masked (no text, no colour changes).",
+   "condition": "Table mode, a card wide enough to hold every column (no horizontal scrollbar) but where a column's percent share is narrower than its content.",
+   "releaseNote": "The Δ change pill is no longer cut off on mid-sized cards; each column is at least as wide as its content."
   }
  ]
 }

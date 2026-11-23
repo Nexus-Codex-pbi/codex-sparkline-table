@@ -39,4 +39,4 @@ Sample `.pbix` re-embedded to this exact build (1.0.0.19) and verified byte-leve
 
 ## Pending fixes riding this wave
 
-None outstanding.
+- Registered change `T1-column-holds-its-measured-minimum` (certified bug): a Table column is at least as wide as its measured content and the rest is shared in proportion, so the Δ pill is no longer clipped between about 552 and 800 px. Release note in CHANGELOG.md.

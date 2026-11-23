@@ -1298,7 +1298,37 @@ export class Visual implements IVisual {
             };
             // The header clip box is exactly as wide as the body's visible width (a vertical scrollbar sits beside
             // the rows only), so both tables resolve to the same width, and it follows the body's horizontal scroll.
+            // Δ pill clip fix (certified bug, registered change): a column's width is max(its percent share, its
+            // measured minimum) of the table's real width; the width left after the columns held at their minimum
+            // is shared by the others in proportion to their shares. Percentages alone left the 10% Δ column
+            // narrower than its pill between 552 and 800 px. No column below its minimum = the shares exactly as
+            // before (no new width is written). A change after the sparks are drawn redraws them at the new width.
+            let redrawSparks: (() => void) | null = null;
+            const distributeWidths = () => {
+                const shown = shownColumns;
+                const idx = liveWidths.map((_w, i) => i).filter(i => !shown || shown[i]);
+                if (idx.length <= 1 || minimumColumnWidths.length !== liveWidths.length) return;
+                const tableW = Math.max(parseFloat(table.style.minWidth) || 0, bodyWrap.clientWidth);
+                if (!(tableW > 0)) return;
+                const share = idx.map(i => Math.max(0, liveWidths[i]));
+                const mins = idx.map(i => minimumColumnWidths[i] ?? 0);
+                const pinned = idx.map(() => false);
+                let w: number[] = share;
+                for (let pass = 0; pass <= idx.length; pass++) {
+                    const free = tableW - mins.reduce((sum, m, k) => sum + (pinned[k] ? m : 0), 0);
+                    const denom = share.reduce((sum, v, k) => sum + (pinned[k] ? 0 : v), 0);
+                    w = idx.map((_i, k) => pinned[k] ? mins[k] : (denom > 0 ? share[k] / denom * free : 0));
+                    let grew = false;
+                    w.forEach((v, k) => { if (!pinned[k] && v < mins[k] - 0.01) { pinned[k] = true; grew = true; } });
+                    if (!grew) break;
+                }
+                const pct = pinned.some(Boolean) ? w.map(v => v / tableW * 100) : idx.map(i => liveWidths[i]);
+                if (idx.every((i, k) => cols[i].style.width === pct[k] + "%" && headCols[i].style.width === pct[k] + "%")) return;
+                idx.forEach((i, k) => setColWidth(i, pct[k]));
+                if (redrawSparks) redrawSparks();
+            };
             const syncHead = () => {
+                distributeWidths();
                 headWrap.style.width = bodyWrap.clientWidth + "px";
                 headWrap.scrollLeft = bodyWrap.scrollLeft;
             };
@@ -1951,6 +1981,7 @@ export class Visual implements IVisual {
                 q.td.appendChild(svg);
             } };
             drawSparks();
+            redrawSparks = drawSparks;
             if (padVertical) {
                 const firstRow = tbody.rows[0] as HTMLElement | undefined;
                 const floorH = headWrap.offsetHeight + (firstRow?.offsetHeight ?? 0);
