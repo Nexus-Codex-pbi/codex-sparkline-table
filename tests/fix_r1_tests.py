@@ -684,28 +684,56 @@ def f6(rig):
     return '; '.join(out)
 
 
-@case('F7', '60 rows x 9 measures at 588 x 617, 302 x 198, 110 x 420: first and last visible rows whole (0.5 px) at every resting position by wheel, PageDown / PageUp, arrows, Home, End; header offset = body offset; a body 2 px too tall is caught')
+# Coordinator ruling desk5 (2026-11-24): F7 asked for whole first and last rows at every resting position; the owner
+# rule of 2026-11-24 (registered U1, 344cc1b) is the opposite at rest: the last row in view is partly cut as the
+# scroll cue and the body fills to the card's inner bottom (no blank strip). F7 now asserts that cue instead of being
+# deleted; its other checks (End shows the last row whole, the header tracks the body) are kept.
+CUE_GAP = r"""() => { const b = document.querySelector('.st-table-body'); if (!b) return null;
+  const box = b.closest('.st-grid').parentElement, bs = getComputedStyle(box), br = box.getBoundingClientRect();
+  const inner = br.bottom - (parseFloat(bs.borderBottomWidth) || 0) - (parseFloat(bs.paddingBottom) || 0);
+  return inner - b.getBoundingClientRect().bottom; }"""
+
+
+@case('F7', '60 rows x 9 measures at 588 x 617, 302 x 198, 110 x 420: at rest the last row in view is partly cut (the U1 scroll cue) and the body reaches the card\'s inner bottom (no blank strip, < 2 px); End shows the last row whole; header offset = body offset at every resting position by wheel, PageDown / PageUp, arrows, Home, End; a body cut back to whole rows (the old snap) is caught')
 def f7(rig):
     fx = grid_fixture([f'Row {i:02d}' for i in range(60)], 4, 9)
     out, bad = [], []
+
+    def cue_problems(page, tag):
+        s = settle_scroll(page)
+        gap = page.evaluate(CUE_GAP)
+        p = []
+        if s['lastCut'] <= 0.5:
+            p.append(f'{tag}: last row in view whole at rest ({s["lastCut"]:.1f} px cut), no scroll cue')
+        if gap is None or not (-0.5 <= gap < 2):
+            p.append(f'{tag}: blank strip of {gap} px between the body and the card\'s inner bottom')
+        return s, gap, p
+
     for w, h in ((588, 617), (302, 198), (110, 420)):
         ctx, page, errors = rig.page(fx, {}, w, h)
         if not page.evaluate(SCROLL_STATE):
             bad.append(f'{w}x{h}: no body')
             ctx.close()
             continue
+        s0, gap, p = cue_problems(page, f'{w}x{h} rest')
         stops = scroll_walk(page)
         ctx.close()
-        p = walk_problems(stops)
-        ends = [s['st'] for n, s in stops if n.startswith('End')]
-        out.append(f'{w}x{h}: {len(stops)} resting positions, {len(p)} with a cut row; End at {ends[0]} of {stops[0][1]["max"]}')
-        bad += [f'{w}x{h} {x}' for x in p[:3]] + ([f'{w}x{h} errors {errors[:1]}'] if errors else [])
+        p += [f'{w}x{h} {x}' for x in walk_problems(stops) if 'header offset' in x]
+        ends = [s for n, s in stops if n.startswith('End')]
+        p += [f'{w}x{h}: End leaves the last row cut ({e["lastCut"]:.1f} px) at {e["st"]}' for e in ends if not e['lastIn']]
+        out.append(f'{w}x{h}: at rest the last row in view is cut {s0["lastCut"]:.1f} px, body-to-card gap {gap:.2f} px; '
+                   f'{len(stops)} resting positions; End at {ends[0]["st"]} of {stops[0][1]["max"]}, last row whole {ends[0]["lastIn"]}')
+        bad += p[:3] + ([f'{w}x{h} errors {errors[:1]}'] if errors else [])
+    # planted control: the body cut back to whole rows (the retired snap) leaves no cue and a blank strip
     ctx, page, _ = rig.page(fx, {}, 588, 617)
-    planted = walk_problems(scroll_walk(page, plant=True))
+    page.evaluate("""() => { const b = document.querySelector('.st-table-body'), r = b.getBoundingClientRect();
+      const rows = [...b.querySelectorAll('tbody tr')].map(t => t.getBoundingClientRect()).filter(x => x.bottom <= r.bottom - (b.offsetHeight - b.clientHeight));
+      b.style.height = (rows[rows.length - 1].bottom - r.top + (b.offsetHeight - b.clientHeight)) + 'px'; b.style.flex = 'none'; }""")
+    _, _, planted = cue_problems(page, 'planted')
     ctx.close()
-    check(planted, 'the planted control (body 2 px too tall) was NOT caught')
+    check(planted, 'the planted control (body cut back to whole rows) was NOT caught')
     check(not bad, '; '.join(bad[:6]))
-    return '; '.join(out) + f'; planted body +2 px caught at {len(planted)} resting positions'
+    return '; '.join(out) + f'; planted whole-row body caught ({len(planted)} findings)'
 
 
 # ─── F9: one divisor (R4) ─────────────────────────────────────────────────────────────────────────────

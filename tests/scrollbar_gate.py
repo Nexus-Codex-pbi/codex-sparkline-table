@@ -25,7 +25,9 @@ auto/scroll with content past its box, or a visible scrollbar) is NAMED, from <h
   T4 scrolled to the end, it ends on a whole row;
   T5 the body (and so its scrollbars) paints inside the card's padding and border box;
   T7 a shown title is one line, and any cut is an ellipsis;
-  T8 at rest no row is cut at the body's visible bottom (text is whole or absent);
+  T8 (desk5 ruling, owner rule U1) at rest a body that scrolls shows the scroll cue: the last row in view is partly
+     cut at the body's visible bottom (a cut under 1.5 px counts, i.e. no strip of 2 px or more under the last row) and the body reaches the card's inner bottom (no blank strip, < 2 px); no other
+     row is cut. A body that does not scroll cuts no row.
   T9 the header stays put: a vertical body scroll does not move it, and it tracks a horizontal one.
   T10 (fix round 3, R3d) a body that scrolls draws its scrollbar: no scrollbar-width: none on a body with rows past
      its box (the layout budgets the bar's thickness instead; a lone label that cannot read beside it is not drawn).
@@ -100,10 +102,18 @@ MEASURE = """() => { const out = { ancestors: [], bars: [] };
     const top = () => sc.getBoundingClientRect().top + sc.clientTop;
     const lastB = last.getBoundingClientRect().bottom - top() + sc.scrollTop;
     // T8 at rest: a row partly inside the body's visible box
-    let cut = 0;
+    let cut = 0, cutBottom = 0;
     for (const tr of rows) { const r = tr.getBoundingClientRect(); const vt = Math.max(r.top, top()), vb = Math.min(r.bottom, top() + sc.clientHeight);
       // 1.5 px: the body table's -1 px margin tucks the first row's top border under the header's own bottom border
-      if (vb - vt > 1.5 && vb - vt < r.height - 1.5) cut++; }
+      if (vb - vt > 1.5 && vb - vt < r.height - 1.5) { cut++; if (r.bottom > top() + sc.clientHeight + 0.5) cutBottom++; } }
+    // the strip under the last row that starts inside the visible box (0 when a row runs past the bottom edge)
+    let strip = null;
+    for (const tr of rows) { const r = tr.getBoundingClientRect(); const edge = top() + sc.clientHeight;
+      if (r.top < edge) strip = Math.round((edge - Math.min(r.bottom, edge)) * 10) / 10; }
+    const cueBox = sc.closest('.st-grid') ? sc.closest('.st-grid').parentElement : null;
+    let cueGap = null;
+    if (cueBox && sc.classList.contains('st-table-body')) { const bs = getComputedStyle(cueBox), br = cueBox.getBoundingClientRect();
+      cueGap = Math.round((br.bottom - (parseFloat(bs.borderBottomWidth) || 0) - (parseFloat(bs.paddingBottom) || 0) - sc.getBoundingClientRect().bottom) * 10) / 10; }
     // T9 the header stays put on a vertical scroll and tracks a horizontal one
     const th = document.querySelector('thead th'); const thTop0 = th ? th.getBoundingClientRect().top : 0;
     const headBox = document.querySelector('.st-table-head');
@@ -136,7 +146,7 @@ MEASURE = """() => { const out = { ancestors: [], bars: [] };
     }
     out.table = { scroller: cls, split: !!grid, sh: sc.scrollHeight, ch: sc.clientHeight, lastB: Math.round(lastB * 10) / 10, endGap: Math.round(endGap * 10) / 10,
       inside: r.left >= box.l - 0.5 && r.top >= box.t - 0.5 && r.right <= box.r + 0.5 && r.bottom <= box.b + 0.5,
-      sw: sc.scrollWidth, cw: sc.clientWidth, cut, headShown, headMoved: Math.round(headMoved * 10) / 10, headLag, titleProblem,
+      sw: sc.scrollWidth, cw: sc.clientWidth, cut, cutBottom, cueGap, strip, headShown, headMoved: Math.round(headMoved * 10) / 10, headLag, titleProblem,
       hbar: Math.round(sc.offsetHeight - sc.clientHeight - parseFloat(getComputedStyle(sc).borderTopWidth) - parseFloat(getComputedStyle(sc).borderBottomWidth)),
       tableW: Math.round((sc.querySelector('table') || last).getBoundingClientRect().width * 10) / 10,
       otherBars: out.bars.filter(b => !b.startsWith('st-table-body ')) };
@@ -191,8 +201,16 @@ def table_problems(m):
         p.append('T5 scroller outside the card padding and border')
     if t['titleProblem']:
         p.append(f"T7 title {t['titleProblem']}")
-    if t['cut']:
-        p.append(f"T8 {t['cut']} row(s) cut at the body's visible edge")
+    if t['sh'] > t['ch'] + 0.5:
+        # the cue: a row runs past the visible bottom (a cut under 1.5 px reads as whole, so a strip < 2 px passes)
+        if t['cutBottom'] > 1 or (t['cutBottom'] == 0 and (t['strip'] is None or t['strip'] >= 2)):
+            p.append(f"T8 body scrolls but {t['cutBottom']} row(s) cut at its visible bottom, strip {t['strip']}px (the scroll cue wants the last row in view partly cut)")
+        if t['cut'] > t['cutBottom']:
+            p.append(f"T8 {t['cut'] - t['cutBottom']} row(s) cut away from the body's visible bottom at rest")
+        if t['cueGap'] is not None and not (-0.5 <= t['cueGap'] < 2):
+            p.append(f"T8 blank strip of {t['cueGap']}px between the body and the card's inner bottom")
+    elif t['cut']:
+        p.append(f"T8 {t['cut']} row(s) cut in a body that does not scroll")
     if t['headMoved'] > 0.5:
         p.append(f"T9 header moved {t['headMoved']}px on a vertical scroll")
     if t['headLag'] > 0.5:

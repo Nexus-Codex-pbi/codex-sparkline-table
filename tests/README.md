@@ -224,4 +224,10 @@ are not registered (sweep 2 report).
   own row ids, never on restored ones. `host.js` identities carry `canon` (equals compares it) and
   `inst.onRestore(keys)` plays the Desktop form (same identity, another `getKey()` text) through the registered
   callback. S11 passes at 344cc1b and at head (Table row and Cycle point, after the callback and after an update).
+- **Coordinator ruling: F7 and scrollbar_gate T8 retired as written, rewritten to the U1 cue.** The owner rule is a
+  partly cut last row as the scroll cue (U1), so "whole rows at every resting position" (fix_r1_tests F7) and "no row
+  cut at rest" (scrollbar_gate T8) now assert the cue instead of being deleted: at rest the last row in view is
+  partly cut and the body reaches the card's inner bottom (no blank strip, < 2 px); F7 keeps its header-offset walk
+  and End still shows the last row whole; a planted whole-row body is caught. T8 allows a cut under 1.5 px (it
+  reads as whole; first T8 run caught 2 such renders, standards 300x200 many body 95 px and quirks 120x80 single).
 
