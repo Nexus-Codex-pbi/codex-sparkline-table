@@ -111,28 +111,61 @@ def ink(rig, sel, nth):
     return rig.ev(INK_JS, [sel, nth])
 
 
-@case('K01', 'the set colour (rule or static, hex or name) is painted at every ink site in Dark, Neon and Light; a legacy saved keepReportColours false / true changes nothing (R3e)')
+# desk7 coordinator ruling: K01 asserts the standing forcedInk rule (owner 2026-11-23, registered SW-forced-text-ink),
+# as KPI Wall K01 was rewritten: under a forced mode a set TEXT ink is painted as set exactly when it reads >= 4.5:1 on
+# what it sits on (the backdrop composited from the page through every HTML ancestor's background), and flipped to a
+# mode ink that reads >= 4.5:1 there otherwise; a report saved with the withdrawn keepReportColours renders the same.
+INK_ON_JS = """([sel, nth]) => { const e = document.querySelectorAll('#host ' + sel)[nth || 0]; if (!e) return null;
+  const P = s => { const m = /rgba?\\(([^)]+)\\)/.exec(s || ''); if (!m) return null; const v = m[1].split(/[\\s,\\/]+/).filter(Boolean).map(Number);
+    return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+  const over = (t, u) => [0, 1, 2].map(i => t[i] * t[3] + u[i] * (1 - t[3])).concat([1]);
+  let acc = P(getComputedStyle(document.body).backgroundColor); const chain = [];
+  for (let x = e; x && x !== document.body; x = x.parentElement) { if (x instanceof SVGElement) continue;
+    const c = P(getComputedStyle(x).backgroundColor); if (c && c[3] > 0) chain.push(c); }
+  for (let i = chain.length - 1; i >= 0; i--) acc = over(chain[i], acc);
+  return { color: getComputedStyle(e).color, on: acc.slice(0, 3).map(Math.round) }; }"""
+
+
+def css_rgb(c):
+    m = COLOURS.get(c) or 'rgb(%d, %d, %d)' % tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
+    return m, rgb_of(m)
+
+
+@case('K01', 'forced Dark / Neon / Light: a set colour (rule or static, hex or name) at every text ink site is painted as set exactly when it reads >= 4.5:1 on what it sits on, else flipped to a mode ink that reads (shared forcedInk, desk7 ruling); a legacy saved keepReportColours false / true changes nothing')
 def k01(rig):
-    bad, n = [], 0
+    bad, n, kept, flipped, tally = [], 0, 0, 0, {}
     for site, _mode, sel, nth, build in sites():
         for mname, codex in MODES.items():
-            for c, want in COLOURS.items():
+            for c in list(COLOURS) + ['#101018', '#f4f4f4']:
+                want, want_rgb = css_rgb(c)
                 fixture, objects = build(c)
+                seen = []
                 for legacy in (None, False, True):
                     cx = dict(codex) if legacy is None else dict(codex, keepReportColours=legacy)
                     rig.mount(fixture, merge(objects, {'codexTheme': cx}), vp='wide')
-                    got = ink(rig, sel, nth)
+                    got = rig.ev(INK_ON_JS, [sel, nth])
                     n += 1
-                    if got != want:
-                        bad.append(f'{site} {mname} {c} legacyKeep={legacy}: {got}')
-    tally = {}
-    for b in bad:
-        key = b.split(' dark')[0].split(' neon')[0].split(' light')[0]
-        mode = 'dark' if ' dark ' in b else 'neon' if ' neon ' in b else 'light'
-        tally.setdefault(key, {}).setdefault(mode, 0)
-        tally[key][mode] += 1
-    check(not bad, f'{len(bad)}/{n} renders replaced the set colour; per site/mode (of 18): {tally}; first: {bad[:3]}')
-    return f'{n} renders ({len(sites())} sites x 3 modes x 6 colours x legacy Keep absent/false/true): the set colour is painted'
+                    if got is None:
+                        bad.append(f'{site} {mname} {c}: no element')
+                        continue
+                    seen.append(got['color'])
+                    on = tuple(got['on'])
+                    should_keep = contrast(want_rgb, on) >= 4.5
+                    is_kept = got['color'] == want
+                    if should_keep != is_kept:
+                        bad.append(f'{site} {mname} {c} legacyKeep={legacy}: painted {got["color"]} on rgb{on}; {c} reads '
+                                   f'{contrast(want_rgb, on):.2f}:1 there, want {"kept" if should_keep else "flipped"}')
+                    elif not is_kept and contrast(rgb_of(got['color']), on) < 4.5:
+                        bad.append(f'{site} {mname} {c} legacyKeep={legacy}: flipped to {got["color"]} at {contrast(rgb_of(got["color"]), on):.2f}:1 on rgb{on}')
+                    else:
+                        kept += int(is_kept)
+                        flipped += int(not is_kept)
+                        tally.setdefault(site, [0, 0])[0 if is_kept else 1] += 1
+                if len(set(seen)) > 1:
+                    bad.append(f'{site} {mname} {c}: a legacy saved keepReportColours changed the ink {seen}')
+    check(not bad and kept and flipped, f'{len(bad)}/{n} renders wrong (kept {kept}, flipped {flipped}; both must be non-zero); first: {bad[:3]}')
+    return (f'{n} renders ({len(sites())} sites x 3 modes x 8 colours x legacy Keep absent/false/true): {kept} kept as set, '
+            f'{flipped} flipped to a readable mode ink; per site [kept, flipped] {tally}')
 
 
 @case('K02', 'untouched defaults keep the mode ink (legacy saved keepReportColours changes nothing), high contrast wins, Automatic unchanged, a differing instance rule is kept')

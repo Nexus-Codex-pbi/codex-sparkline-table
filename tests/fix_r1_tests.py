@@ -369,8 +369,11 @@ def row_inks(rig, fixture, objects, theme='light'):
     return got
 
 
-@case('F3a', 'forced Dark, white row fill by rule, a static #ffff00 Text / Measure Text colour: painted as set in Dark and Automatic, with a legacy saved keepReportColours absent, false or true (fix round 3, R3e)')
+@case('F3a', 'forced Dark, white row fill by rule, a static #ffff00 Text / Measure Text colour: judged by the shared forcedInk against that row fill (yellow on white reads 1.07:1, so it flips to a mode ink that reads >= 4.5:1 on the fill); Automatic paints it as set; a legacy saved keepReportColours absent, false or true changes nothing (coordinator ruling desk7)')
 def f3a(rig):
+    # desk7 ruling: the standing forcedInk rule (owner 2026-11-23) replaces fix round 3's "painted as set in Dark".
+    # The judge is the row's own fill (white here), not the dark card: on the card #ffff00 reads ~17:1 and would be
+    # kept, so a flip proves the ink is judged on the fill it sits on.
     fx = per_row({'Bravo': {'tableSettings': {'rowColor': '#ffffff'}}})
     out = []
     for prop in ('textColor', 'measureTextColor'):
@@ -378,9 +381,16 @@ def f3a(rig):
         for mode, keep in (('dark', None), ('dark', True), ('dark', False), ('auto', None), ('auto', False), ('auto', True)):
             objs = {'codexTheme': {'mode': mode} if keep is None else {'mode': mode, 'keepReportColours': keep},
                     'tableSettings': {prop: {'solid': {'color': '#ffff00'}}, 'bandTintValue': False}}
-            ink = row_inks(rig, fx, objs)['Bravo'][part]
-            check(ink == 'rgb(255, 255, 0)', f'{prop} {mode} keep {keep}: {ink}, want rgb(255, 255, 0)')
-            out.append(f'{prop} {mode}/keep {keep}: {ink}')
+            row = row_inks(rig, fx, objs)['Bravo']
+            ink, fill = row[part], row['fill']
+            check(fill == 'rgb(255, 255, 255)', f'{prop} {mode} keep {keep}: Bravo row fill {fill}, want the rule fill rgb(255, 255, 255)')
+            if mode == 'auto':
+                check(ink == 'rgb(255, 255, 0)', f'{prop} {mode} keep {keep}: {ink}, want rgb(255, 255, 0) as set')
+            else:
+                ratio = contrast(over(rgb(ink), rgb(fill)), rgb(fill))
+                check(ink != 'rgb(255, 255, 0)', f'{prop} {mode} keep {keep}: painted #ffff00 as set on the white row fill (1.07:1), want the mode ink')
+                check(ratio >= 4.5, f'{prop} {mode} keep {keep}: flipped to {ink} at {ratio:.2f}:1 on the row fill, want >= 4.5')
+            out.append(f'{prop} {mode}/keep {keep}: {ink} on {fill}')
     return '; '.join(out)
 
 
@@ -435,17 +445,36 @@ def norm(c):
     return '#%02x%02x%02x' % tuple(int(round(x)) for x in v[:3])
 
 
-@case('F3c', 'R2: a saved colour equal to its pane default counts as set (forced Dark: kept as saved; absent: the mode colour)')
+@case('F3c', 'R2: a saved colour equal to its pane default counts as set, judged by the shared forcedInk (forced Dark: a saved #333333 Text colour is judged on its row and flips there, a saved row fill is kept as saved; forced Light: the saved #333333 reads on its row and is kept)')
 def f3c(rig):
+    # desk7 ruling: a saved default counts as SET and goes through forcedInk (kept where it reads >= 4.5:1 on its row
+    # fill, else the mode ink). Fills (Row / Alternate Row Color) are chrome painted as saved (fxbg K05).
     out = []
-    keep = {'codexTheme': {'mode': 'dark'}}
-    absent = row_inks(rig, FIX, keep)
-    for prop, value, part, team in (('textColor', '#333333', 'label', 'Alpha'), ('rowColor', '#ffffff', 'fill', 'Alpha'),
-                                    ('alternateRowColor', '#faf9f5', 'fill', 'Bravo')):
-        saved = row_inks(rig, FIX, merge(keep, {'tableSettings': {prop: {'solid': {'color': value}}}}))
-        check(saved[team][part] == hex_rgb(value), f'{prop} saved {value}: {saved[team][part]}')
-        check(absent[team][part] != hex_rgb(value), f'{prop} absent already paints {value}: the case cannot see R2')
-        out.append(f'{prop}: saved {saved[team][part]} vs absent {absent[team][part]}')
+    for mode in ('dark', 'light'):
+        keep = {'codexTheme': {'mode': mode}}
+        absent = row_inks(rig, FIX, keep)
+        rows = (('textColor', '#333333', 'label', 'Alpha'),) + ((('rowColor', '#ffffff', 'fill', 'Alpha'),
+                                                                 ('alternateRowColor', '#faf9f5', 'fill', 'Bravo')) if mode == 'dark' else ())
+        for prop, value, part, team in rows:
+            saved = row_inks(rig, FIX, merge(keep, {'tableSettings': {prop: {'solid': {'color': value}}}}))
+            got = saved[team][part]
+            if part == 'fill':
+                check(got == hex_rgb(value), f'{mode} {prop} saved {value}: {got}')
+                check(absent[team][part] != hex_rgb(value), f'{mode} {prop} absent already paints {value}: the case cannot see R2')
+            else:
+                fill = saved[team]['fill']
+                reads = contrast(rgb(value), over(rgb(fill), rgb(saved[team]['card']))) >= 4.5
+                if reads:
+                    check(got == hex_rgb(value), f'{mode} {prop} saved {value} reads on {fill}: painted {got}, want it kept as set')
+                    # (desk7 run: forced Light's own row ink is #333333 too, so here saved and absent paint alike; the
+                    # Row / Alternate Row fills above are the parts that tell saved from absent)
+                else:
+                    check(got != hex_rgb(value), f'{mode} {prop} saved {value} on {fill}: painted as set, want the mode ink (forcedInk)')
+                    ratio = contrast(over(rgb(got), rgb(fill)), over(rgb(fill), rgb(saved[team]['card'])))
+                    check(ratio >= 4.5, f'{mode} {prop} saved {value}: flipped to {got} at {ratio:.2f}:1, want >= 4.5')
+                out.append(f'{mode} {prop}: saved {got} on {fill} ({"kept" if reads else "flipped"}) vs absent {absent[team][part]}')
+                continue
+            out.append(f'{mode} {prop}: saved {got} vs absent {absent[team][part]}')
     return '; '.join(out)
 
 

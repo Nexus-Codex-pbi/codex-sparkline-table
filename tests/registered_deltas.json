@@ -724,7 +724,8 @@
     "widths-sort__light__narrow"
    ],
    "keys": [
-    "^shared2:table[ +]"
+    "^shared2:table[ +]",
+    "^fxbg:table/"
    ],
    "lines": [
     "^<col style=\"width: [\\d.]+%;\">$",
@@ -796,7 +797,8 @@
    "scope": "listed",
    "cases": [],
    "keys": [
-    "^shared2:table[ +]"
+    "^shared2:table[ +]",
+    "^fxbg:table/"
    ],
    "lines": [
     "^<div class=\"st-table-body\"( style=\"height: [\\d.]+px; flex: 0 0 auto;\")?>$"

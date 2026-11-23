@@ -237,3 +237,20 @@ are not registered (sweep 2 report).
   `dom_lines_explained` apply the dom-props masks; `explain` combines the dom-lines groups that cover a key; T1 carries
   the shared2 key; `U1-body-height-not-set` names U1's body line (the whole-row height is no longer written).
 
+
+## desk7 (2026-11-24): coordinator rulings
+
+- **fxbg K01 rewritten to the forcedInk rule** (as KPI Wall K01 was). Under forced Dark / Neon / Light a set title,
+  header, row label or value ink (six colours plus #101018 and #f4f4f4, static or by rule) is painted as set exactly
+  when it reads >= 4.5:1 on what it sits on (the page composited through every HTML ancestor's background), and
+  flipped to a mode ink that reads >= 4.5:1 there otherwise; both outcomes must occur; a legacy saved
+  keepReportColours false / true renders the same ink as absent.
+- **fix_r1 F3a: forcedInk judged against the fx row fill.** #ffff00 on a white row fill by rule reads 1.07:1, so under
+  forced Dark it flips to a mode ink that reads >= 4.5:1 on that fill (on the dark card it would read and be kept, so
+  the flip proves the row fill is the judge); Automatic paints it as set.
+- **fix_r1 F3c: a saved default counts as set, judged by forcedInk.** Forced Dark: a saved #333333 Text colour is judged
+  on its row and flips; forced Light: it reads and is kept (forced Light's own row ink is #333333 as well, so
+  only the saved Row / Alternate Row fills, painted as saved, tell saved from absent).
+- **fxbg K03 compares through legacy_view.explain, as shared2 does:** the registered dom-lines groups
+  `T1-column-holds-its-measured-minimum` and `U1-body-height-not-set` carry the `^fxbg:table/` key as well as the
+  shared2 key, so K03's Table cases are explained by the same registered changes.
