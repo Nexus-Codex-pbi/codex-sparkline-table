@@ -95,7 +95,9 @@ def pill_for(ratio):
         return ('▲ >+' if up else '▼ <−') + '1.8E+310%'
     pct = mag * 100
     if pct < 10 ** 21:
-        return head + '{:.1f}%'.format(float(mag) * 100)
+        body = '{:.1f}'.format(float(mag) * 100)
+        # sweep 2 (registered SW5, owner ruling 2026-11-23): a change that prints as zero reads as a true zero
+        return '0.0%' if body == '0.0' else head + body + '%'
     m, e = '{:.1e}'.format(float(mag)).split('e')
     return f'{head}{m}E+{int(e) + 2}%'
 

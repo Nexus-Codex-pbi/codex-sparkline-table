@@ -11,6 +11,10 @@ Cases (each run under host locale en-US and de-DE; the page's browser locale sta
   D02  (sweep 2) a change past the double range puts the comparator before the sign: "▲ >+1.8E+310%" and
        "▼ <−1.8E+310%" (",8" in de-DE), pill and tooltip (2e61eff read "▲ +>1.8E+310%" and "▼ −>1.8E+310%"). D01's
        'Past' expectation moved with it.
+  D03  (sweep 2, owner ruling 2026-11-23, as Now vs Then) a change that prints as zero (+0.004%, -0.004%) reads
+       "0.0%" / "0,0%" with no arrow and no sign, and its pill has the true zero's neutral style (no band fill, the
+       row text ink), light and dark; +0.1% / -0.1% keep arrow, sign and band pill (control). 2e61eff read
+       "▲ +0.0%" / "▼ −0.0%" in a band-tinted pill.
   N01  a numeric Row Category, numeric Text field and numeric Sparkline Category with NO format string print as
        Power BI's General (formatModelNumber with no format): 1234.56789 -> "1234.568" / "1234,568" in the cell,
        the row tooltip, the Trend header title and the Period / Latest category tooltip lines (0af0328: String(),
@@ -95,6 +99,19 @@ PAST_FIX = {
 }
 PAST_EXPECT = {'en-US': {'PastUp': '▲ >+1.8E+310%', 'PastDown': '▼ <−1.8E+310%'},
                'de-DE': {'PastUp': '▲ >+1,8E+310%', 'PastDown': '▼ <−1,8E+310%'}}
+
+# ─── D03: a change that prints as zero reads and looks as a true zero (sweep 2) ─────────────────────
+ZERO_TEAMS = {'Flat': [50, 50], 'TinyUp': [10000, 10000.4], 'TinyDown': [10000, 9999.6], 'Small': [1000, 1001],
+              'SmallDown': [1000, 999]}
+ZERO_FIX = {
+    'columns': DELTA_FIX['columns'],
+    'rows': [{'team': t, 'month': m, 'rev': v} for t, vals in ZERO_TEAMS.items() for m, v in zip(['Jan', 'Feb'], vals)],
+}
+ZERO_EXPECT = {'en-US': {'Flat': '0.0%', 'TinyUp': '0.0%', 'TinyDown': '0.0%', 'Small': '▲ +0.1%', 'SmallDown': '▼ −0.1%'},
+               'de-DE': {'Flat': '0,0%', 'TinyUp': '0,0%', 'TinyDown': '0,0%', 'Small': '▲ +0,1%', 'SmallDown': '▼ −0,1%'}}
+PILL_STYLE = """() => Array.from(document.querySelectorAll('tbody tr')).map(t => {
+  const p = t.cells[t.cells.length - 1].querySelector('span');
+  return [t.cells[0].textContent.trim(), p ? [p.style.backgroundColor, p.style.color, p.style.boxShadow] : null]; })"""
 
 CASES = []
 
@@ -208,6 +225,22 @@ def d01(b, bundle):
 @case('D02', 'a change past the double range reads comparator then sign: ▲ >+1.8E+310% and ▼ <−1.8E+310%')
 def d02(b, bundle):
     return '; '.join(delta_case(b, bundle, loc, fixture=PAST_FIX, expect=PAST_EXPECT) for loc in ('en-US', 'de-DE'))
+
+
+@case('D03', 'a change that prints as zero has no arrow, no sign and the neutral pill of a true zero')
+def d03(b, bundle):
+    out = []
+    for loc in ('en-US', 'de-DE'):
+        out.append(delta_case(b, bundle, loc, fixture=ZERO_FIX, expect=ZERO_EXPECT))
+        for theme in ('light', 'dark'):
+            p = Page(b, bundle, ZERO_FIX, loc, theme=theme)
+            st = dict(p.page.evaluate(PILL_STYLE))
+            p.close()
+            for k in ('TinyUp', 'TinyDown'):
+                check(st[k] == st['Flat'], f'{loc} {theme}: {k} pill style {st[k]} != the true zero pill {st["Flat"]}')
+            for k in ('Small', 'SmallDown'):  # control: a printed change keeps its band pill
+                check(st[k][0] and st[k] != st['Flat'], f'{loc} {theme}: {k} pill style {st[k]} lost its band')
+    return '; '.join(out) + f"; light/dark tiny pills == zero pill {st['Flat']}"
 
 
 @case('N01', 'numeric Row Category / Text field / Sparkline Category with no format print as General')

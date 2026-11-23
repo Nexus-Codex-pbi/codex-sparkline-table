@@ -147,9 +147,20 @@ function deltaText(ratio: number, locale?: string): string {
     // "▼ <−1.8E+310%" (it read "▲ +>1.8E+310%" and "▼ −>1.8E+310%").
     if (!Number.isFinite(mag)) return `${up ? "▲ >+" : "▼ <−"}${digits(1.8, "0.0")}E+310%`;
     const pct = mag * 100;
+    // Sweep 2 (owner ruling 2026-11-23, registered; as Now vs Then): a change that prints as zero reads exactly as a
+    // true zero, "0.0%", with no arrow and no sign, whatever the raw ratio's sign.
+    if (deltaPrintsZero(ratio)) return `${digits(0, "0.0")}%`;
     if (Number.isFinite(pct) && pct < 1e21) return `${head}${digits(pct, "0.0")}%`;
     // the ratio's own digits in 0.0E+0, its exponent raised by 2 (x 100 would overflow from 1.8E+306)
     return `${head}${digits(mag, "0.0E+0").replace(/E\+(\d+)$/, (_, e: string) => `E+${Number(e) + 2}`)}%`;
+}
+
+/** Whether the Δ pill prints this ratio as zero ("0.0%"): a true zero, or a change under 0.05% that one decimal
+ *  rounds away. Decided on Latin digits (en-US), never on a localized glyph; the rounding is the same in every locale. */
+function deltaPrintsZero(ratio: number): boolean {
+    if (ratio === 0) return true;
+    const pct = Math.abs(ratio) * 100;
+    return Number.isFinite(pct) && pct < 1e21 && !/[1-9]/.test(formatModelNumber(pct, "0.0", "en-US"));
 }
 
 let colourProbe: CanvasRenderingContext2D | null | undefined;
@@ -1712,7 +1723,9 @@ export class Visual implements IVisual {
                 deltaTd.className = "measure-cell";
                 deltaTd.style.color = textColor;
                 if (deltaRatio != null) {
-                    const up = deltaRatio >= 0;
+                    // Sweep 2 (owner ruling 2026-11-23): a change that prints as zero takes the neutral pill an exact
+                    // zero row has (no band tint, no band halo), whatever the raw ratio's sign.
+                    const pillBand = deltaPrintsZero(deltaRatio) ? null : rowBandColor;
                     const pill = document.createElement("span");
                     pill.textContent = deltaText(deltaRatio, this.host?.locale);
                     pill.style.display = "inline-flex";
@@ -1726,10 +1739,10 @@ export class Visual implements IVisual {
                         pill.style.color = this.hcForeground;
                         pill.style.border = `1px solid ${this.hcForeground}`;
                     } else {
-                        pill.style.color = rowBandColor
-                            ? readableInk(rowBandColor, compositeOver(rowBandColor, 85, rowSurface))
+                        pill.style.color = pillBand
+                            ? readableInk(pillBand, compositeOver(pillBand, 85, rowSurface))
                             : textColor;
-                        if (rowBandColor) pill.style.backgroundColor = toRgba(rowBandColor, 85);
+                        if (pillBand) pill.style.backgroundColor = toRgba(pillBand, 85);
                         // Neon (#819) — the Δ pill is a CHIP, one of this
                         // visual's primary marks, so it flares. Rule 1: the
                         // band colour is SEMANTIC (rising green / flat amber /
@@ -1738,7 +1751,7 @@ export class Visual implements IVisual {
                         // the verdict's own hue in every scope.
                         // Its 11px text is body text and never glows.
                         if (codex.neon) {
-                            pill.style.boxShadow = neonShadow(rowBandColor ?? textColor, codex.glow);
+                            pill.style.boxShadow = neonShadow(pillBand ?? textColor, codex.glow);
                         }
                     }
                     deltaTd.appendChild(pill);
