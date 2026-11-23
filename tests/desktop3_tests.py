@@ -28,6 +28,7 @@ Cases:
            (C01, C02), explicit Row and Alternate Row colours (C06); a pane Text / Measure Text colour the author
            set is painted as set in every mode (C05, fix round 3 R3e); an fx text colour the author set is kept
            (C03); rows without an fx or explicit fill are unchanged (C04).
+  H01      desk9: the Trend header is never a single letter plus the ellipsis ("Trend" or "Trend…", never "T…").
   R01-R02  fix round 3 (R3e, Keep report colours removed): a low-contrast text and header colour is painted as set
            in Dark and in Light, and a legacy saved keepReportColours (false or true) changes nothing, also with
            default colours.
@@ -678,6 +679,48 @@ def r02(b, bundle):
         check(res[False] == res[None] and res[True] == res[None], f'{mode}: {res}')
         out.append(f"{mode} identical ({res[True]['label']})")
     return '; '.join(out)
+
+
+# ─── desk9: the Trend header floor (coordinator ruling 2026-11-24) ─────────────────────────────────────────
+# The sideways bar stays (ruled 2026-11-20: every column reachable); the Trend column never narrows below its header
+# word plus the ellipsis, measured from the header's own rendered font: the header reads "Trend" or "Trend…", never
+# "T…". What the header shows is read off the page: the whole text when it is not cut, else the longest prefix whose
+# text plus "…" fits the th's content box (Chrome's text-overflow: ellipsis).
+TREND_HEAD_JS = r"""() => {
+  const th = document.querySelector('.st-table-head th.sparkline-cell');
+  if (!th || !th.getClientRects().length || getComputedStyle(th).display === 'none') return { shown: false };
+  const s = getComputedStyle(th), px = v => parseFloat(v) || 0;
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+  const raw = (th.textContent || '').trim(), text = s.textTransform === 'uppercase' ? raw.toUpperCase() : raw;
+  const inner = th.clientWidth - px(s.paddingLeft) - px(s.paddingRight);
+  const word = text.split(/\s+/)[0];
+  let visible = text;
+  if (th.scrollWidth > th.clientWidth + 0.5) {
+    let n = 0; while (n < text.length && ctx.measureText(text.slice(0, n + 1) + '…').width <= inner + 0.5) n++;
+    visible = text.slice(0, n) + '…';
+  }
+  return { shown: true, text, word, visible, inner: Math.round(inner * 10) / 10, overflow: s.textOverflow };
+}"""
+
+
+@case('H01', 'the Trend header is never a single letter plus the ellipsis: owner shape, Table, 400x250 and 320x200, light and dark, title on and off: the header shows its word whole ("Trend" or "Trend…")')
+def h01(b, bundle):
+    seen = []
+    for w, h in ((400, 250), (320, 200)):
+        for theme in ('light', 'dark'):
+            for title in (True, False):
+                p = Page(b, bundle, FIX, TITLE if title else {}, w, h, theme)
+                try:
+                    g = p.page.evaluate(TREND_HEAD_JS)
+                finally:
+                    p.close()
+                what = f'{w}x{h} {theme} title={int(title)}'
+                check(g['shown'], f'{what}: the Trend column shows ({g})')
+                check(g['visible'] == g['text'] or g['visible'].startswith(g['word']),
+                      f'{what}: header shows {g["visible"]!r}, want {g["word"]!r} whole ({g})')
+                seen.append(f'{w}x{h} {theme} t{int(title)} {g["visible"]!r}')
+    return '; '.join(seen)
 
 
 def main():

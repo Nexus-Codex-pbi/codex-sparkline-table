@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Table: on narrow cards the Trend column no longer narrows below its header word plus the ellipsis, so its header reads "Trend" or "Trend…" (it could read "T…" at 400x250 and 320x200); the table scrolls sideways a little sooner, and every column stays reachable.
 - In Codex Theme Dark, Light and Neon, a title, header, row label or value colour you set that would be dark on a dark card or light on a light card now switches to the mode's readable ink (it was drawn as set and could not be read); a colour that still reads is kept as set, and sparkline, band and conditional-formatting colours are unchanged.
 - When the table has more rows than fit, the last row in view is now partly shown as the cue to scroll (it stopped at a whole row and left a blank strip).
 - Table: the Δ change pill is no longer cut off on mid-sized cards (certified 1.0.0.24 cut it at card widths from about 552 to 800 px); each column is now at least as wide as its content, and the width left over is shared among the other columns in proportion. On narrow cards the Trend (sparkline) column gives way first, down to 48 px, so the text columns and the Δ pill stay in view; the table scrolls sideways only below that.

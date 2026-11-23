@@ -254,3 +254,15 @@ are not registered (sweep 2 report).
 - **fxbg K03 compares through legacy_view.explain, as shared2 does:** the registered dom-lines groups
   `T1-column-holds-its-measured-minimum` and `U1-body-height-not-set` carry the `^fxbg:table/` key as well as the
   shared2 key, so K03's Table cases are explained by the same registered changes.
+
+## desk9 (2026-11-24): coordinator ruling, the Trend header floor
+
+- **Ruling: the sideways bar stays** (ruled 2026-11-20: every column reachable), **and the Trend column never shrinks
+  below its header word plus the ellipsis**: the header reads "Trend" or "Trend…", never "T…". The floor is measured
+  from the header's own rendered font (canvas measure of the header's first word plus "…", plus the cell padding and
+  the 4 px every text column gets), not a hard-coded width; the sparkline cells keep their 48 px floor (33527c8), the
+  column takes the larger. desktop3 H01 (owner shape, Table, 400x250 and 320x200, light/dark, title on/off) reads what
+  the header shows off the page: at 1547004 it fails ("320x200 light title=1: header shows 'TR…', want 'TREND' whole");
+  at the fix every render shows "TREND · …" (400x250) or "TREND …" (320x200). Mutant (ad hoc, a built copy with
+  `if (spark) return SPARK_MIN_COLUMN_PX;` for the header too): H01 fails as at 1547004. On the forced-ink 'multi'
+  scene the Trend column grows 48 -> 78 px and the body's sideways scroll width 413 -> 443 px at both sizes.

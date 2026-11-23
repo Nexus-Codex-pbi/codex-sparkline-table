@@ -1957,11 +1957,16 @@ export class Visual implements IVisual {
                     // The Trend column is the flexible one (coordinator ruling, T1): the text columns hold their
                     // measured minimum and the sparkline takes what is left, down to a readable 48 px; its header
                     // ellipsises like any other. Only below that floor does the table scroll sideways.
-                    if (cell.classList.contains("sparkline-cell")) return SPARK_MIN_COLUMN_PX;
+                    // desk9 (coordinator ruling): the Trend column never narrows below its header word plus the
+                    // ellipsis, measured in the header's own rendered font: the header reads "Trend" or "Trend…",
+                    // never "T…".
+                    const spark = cell.classList.contains("sparkline-cell");
+                    if (spark && cell.tagName !== "TH") return SPARK_MIN_COLUMN_PX;
                     const textElement = cell.querySelector("span") ?? cell;
                     const style = getComputedStyle(textElement);
                     if (measureContext) measureContext.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-                    const text = style.textTransform === "uppercase" ? textElement.textContent.toUpperCase() : textElement.textContent;
+                    const shown = spark ? `${(textElement.textContent ?? "").trim().split(/\s+/)[0] ?? ""}…` : textElement.textContent;
+                    const text = style.textTransform === "uppercase" ? shown.toUpperCase() : shown;
                     const textWidth = measureContext?.measureText(text).width ?? text.length * fontSize;
                     const cellStyle = getComputedStyle(cell);
                     const padding = parseFloat(cellStyle.paddingLeft) + parseFloat(cellStyle.paddingRight)
