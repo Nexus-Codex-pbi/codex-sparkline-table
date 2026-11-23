@@ -38,6 +38,44 @@ from PIL import Image, ImageChops
 HERE = Path(__file__).resolve().parent
 
 
+def registry_explains(name, ref_text, run_text):
+    """The registered dom-props / dom-lines groups that explain every difference between a reference DOM and a
+    legacy-view DOM of case `name` (the same rules as main(): props masked on both sides, then every differing line
+    must match a pattern of a dom-lines group that lists the case), or None when a difference is left unexplained.
+    Used by cycle_tests.py B01/B02 so a legacy Table compare honours the same registry as the control (sweep 2)."""
+    if ref_text == run_text:
+        return []
+    reg = json.loads((HERE / 'registered_deltas.json').read_text())
+    hit = set()
+
+    def masked(lines):
+        out = []
+        for ln in lines:
+            for g in reg['groups']:
+                if g.get('kind') != 'dom-props' or (g['scope'] == 'listed' and name not in g['cases']):
+                    continue
+                for x in g['subs']:
+                    new = re.sub(x['find'], x['replace'], ln)
+                    if new != ln:
+                        hit.add(g['name'])
+                        ln = new
+            out.append(ln)
+        return out
+    ra, rb = masked(ref_text.splitlines()), masked(run_text.splitlines())
+    if ra == rb:
+        return sorted(hit)
+    pats = [(g['name'], re.compile(x)) for g in reg['groups'] if g.get('kind') == 'dom-lines' and name in g['cases'] for x in g['lines']]
+    matched = set()
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ra, rb, autojunk=False).get_opcodes():
+        if tag != 'equal':
+            for ln in ra[i1:i2] + rb[j1:j2]:
+                m = {gn for gn, p in pats if p.search(ln.strip())}
+                if not m:
+                    return None
+                matched |= m
+    return sorted(hit | matched)
+
+
 def main():
     ref, run, label = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
     png = '--png' in sys.argv

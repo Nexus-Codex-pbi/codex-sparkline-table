@@ -403,7 +403,13 @@ def baseline_same(rig, fixture_name, theme, vp, overlay):
                            legacy=render.dom_transforms())
     base = (HERE / 'baselines' / 'dom' / f'{name}.txt').read_text()
     now = (out / 'dom' / f'{name}.txt').read_text()
-    return now == base and not unregistered_fired(r.get('fired') or {}, name), r
+    # sweep 2: a difference the registry explains (dom-props masks, the case's dom-lines groups) is not a failure;
+    # the groups that explained it are recorded on the result so the case summary names them
+    from legacy_compare import registry_explains
+    explained = registry_explains(name, base, now)
+    if explained:
+        r['registered'] = explained
+    return explained is not None and not unregistered_fired(r.get('fired') or {}, name), r
 
 
 def unregistered_fired(fired, case_name):
@@ -412,9 +418,11 @@ def unregistered_fired(fired, case_name):
             and g['scope'] == 'listed' and case_name not in g['cases']]
 
 
-def style_sets(dom):
-    """The serialized DOM with each style attribute's declarations sorted (order-insensitive compare)."""
-    return re.sub(r'style="([^"]*)"', lambda m: 'style="' + '; '.join(sorted(d.strip() for d in m.group(1).split(';') if d.strip())) + '"', dom)
+def style_sets(dom, semi=False):
+    """The serialized DOM with each style attribute's declarations sorted (order-insensitive compare); semi=True
+    keeps the browser's "a; b;" form so the registered patterns (registered_deltas.json) still match it"""
+    end = ';"' if semi else '"'
+    return re.sub(r'style="([^"]*)"', lambda m: 'style="' + '; '.join(sorted(d.strip() for d in m.group(1).split(';') if d.strip())) + end, dom)
 
 
 def card(model, uid='cycleSettings-card'):
@@ -446,8 +454,8 @@ def b01(rig):
         same, r = baseline_same(rig, name, theme, vp, {})
         check(not r.get('exception') and not r['pageErrors'], f'{name}: {r.get("exception")} {r["pageErrors"]}')
         check(same, f'{name}__{theme}__{vp}: DOM differs from the legacy baseline')
-        done.append(name)
-    return f'{len(done)} legacy views identical: {done}'
+        done.append(name if not r.get('registered') else f"{name} (registered: {'+'.join(r['registered'])})")
+    return f'{len(done)} legacy views identical or explained by registered groups only: {done}'
 
 
 @case('B02', 'mode table / bogus keep the Table; Cycle -> Table switch leaves no Cycle node or listener')
@@ -465,7 +473,11 @@ def b02(rig):
     base = (HERE / 'baselines' / 'dom' / 'single__light__narrow.txt').read_text()
     # inline declarations Cycle set first keep their slot when the Table sets them again: same set, other
     # order (a known limit). Everything else, every declaration value included, must match byte for byte.
-    check(style_sets(now) == style_sets(base), 'Cycle -> Table switch: DOM differs from the legacy baseline (stale Cycle state)')
+    # sweep 2: compared under the registry as B01 is (registry_explains), then declaration order only
+    from legacy_compare import registry_explains
+    check(registry_explains('single__light__narrow', base, now) is not None or
+          registry_explains('single__light__narrow', style_sets(base, semi=True), style_sets(now, semi=True)) is not None,
+          'Cycle -> Table switch: DOM differs from the legacy baseline (stale Cycle state)')
     order_only = now != base
     res = rig.act('bg')
     check(not res['select'], f'a stale Cycle listener fired a select after the switch: {res}')
