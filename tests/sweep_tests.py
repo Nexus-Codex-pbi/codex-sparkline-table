@@ -7,7 +7,10 @@ formatter (src/shared/numberFormat.ts) with the REPORT locale (host.locale), nev
 Cases (each run under host locale en-US and de-DE; the page's browser locale stays en-US, and X02 swaps them):
   D01  the Δ pill and its tooltip line: one decimal, the locale's decimal mark, one arrow and one sign, zero as
        "0.0%", a percentage from 1E+21 in the exponent form 0.0E+0 from the ratio's own digits, a ratio past the
-       double range as ">1.8E+310%" (certified 0af0328 printed "." under de-DE: toFixed and a hand-built exponent).
+       double range as ">+1.8E+310%" (sweep 2) (certified 0af0328 printed "." under de-DE: toFixed and a hand-built exponent).
+  D02  (sweep 2) a change past the double range puts the comparator before the sign: "▲ >+1.8E+310%" and
+       "▼ <−1.8E+310%" (",8" in de-DE), pill and tooltip (2e61eff read "▲ +>1.8E+310%" and "▼ −>1.8E+310%"). D01's
+       'Past' expectation moved with it.
   N01  a numeric Row Category, numeric Text field and numeric Sparkline Category with NO format string print as
        Power BI's General (formatModelNumber with no format): 1234.56789 -> "1234.568" / "1234,568" in the cell,
        the row tooltip, the Trend header title and the Period / Latest category tooltip lines (0af0328: String(),
@@ -51,9 +54,9 @@ DELTA_FIX = {
 }
 DELTA_EXPECT = {
     'en-US': {'Up': '▲ +12.3%', 'Down': '▼ −25.0%', 'Flat': '0.0%', 'Huge': '▲ +1.0E+22%',
-              'Big': '▲ +1.0E+310%', 'Past': '▲ +>1.8E+310%'},
+              'Big': '▲ +1.0E+310%', 'Past': '▲ >+1.8E+310%'},
     'de-DE': {'Up': '▲ +12,3%', 'Down': '▼ −25,0%', 'Flat': '0,0%', 'Huge': '▲ +1,0E+22%',
-              'Big': '▲ +1,0E+310%', 'Past': '▲ +>1,8E+310%'},
+              'Big': '▲ +1,0E+310%', 'Past': '▲ >+1,8E+310%'},
 }
 
 # ─── N01: numeric captions with no format string ────────────────────────────────────────────────────
@@ -83,6 +86,15 @@ OVER_FIX = {
 }
 OVER_EXPECT = {'en-US': {'Over': '> 1.8E+308', 'Under': '< −1.8E+308'},
                'de-DE': {'Over': '> 1,8E+308', 'Under': '< −1,8E+308'}}
+
+# ─── D02: the comparator before the sign past the double range, both sides (sweep 2) ────────────────
+PAST_FIX = {
+    'columns': DELTA_FIX['columns'],
+    'rows': [{'team': t, 'month': m, 'rev': v} for t, vals in (('PastUp', [1e-300, 1e10]), ('PastDown', [1e-300, -1e10]))
+             for m, v in zip(['Jan', 'Feb'], vals)],
+}
+PAST_EXPECT = {'en-US': {'PastUp': '▲ >+1.8E+310%', 'PastDown': '▼ <−1.8E+310%'},
+               'de-DE': {'PastUp': '▲ >+1,8E+310%', 'PastDown': '▼ <−1,8E+310%'}}
 
 CASES = []
 
@@ -129,8 +141,8 @@ class Page:
         self.ctx.close()
 
 
-def delta_case(b, bundle, locale, browser_locale='en-US'):
-    p = Page(b, bundle, DELTA_FIX, locale, browser_locale)
+def delta_case(b, bundle, locale, browser_locale='en-US', fixture=None, expect=None):
+    p = Page(b, bundle, fixture or DELTA_FIX, locale, browser_locale)
     rows = p.cells()
     got, tips = {}, {}
     for i, r in enumerate(rows):
@@ -139,7 +151,7 @@ def delta_case(b, bundle, locale, browser_locale='en-US'):
     errors = p.errors
     p.close()
     check(not errors, f'page errors {errors}')
-    want = DELTA_EXPECT[locale]
+    want = (expect or DELTA_EXPECT)[locale]
     bad = {k: (got.get(k), tips.get(k), v) for k, v in want.items() if got.get(k) != v or tips.get(k) != v}
     check(not bad, f'{locale}: pill/tooltip vs expected {bad}')
     return f"{locale} pills {[got[k] for k in want]}"
@@ -191,6 +203,11 @@ def o01(b, bundle):
 @case('D01', 'the delta pill and its tooltip line print through the shared formatter in the report locale')
 def d01(b, bundle):
     return '; '.join(delta_case(b, bundle, loc) for loc in ('en-US', 'de-DE'))
+
+
+@case('D02', 'a change past the double range reads comparator then sign: ▲ >+1.8E+310% and ▼ <−1.8E+310%')
+def d02(b, bundle):
+    return '; '.join(delta_case(b, bundle, loc, fixture=PAST_FIX, expect=PAST_EXPECT) for loc in ('en-US', 'de-DE'))
 
 
 @case('N01', 'numeric Row Category / Text field / Sparkline Category with no format print as General')

@@ -91,7 +91,8 @@ def pill_for(ratio):
     head = ('▲ +' if up else '▼ −')
     mag = abs(ratio)
     if mag > MAX:
-        return head + '>1.8E+310%'
+        # sweep 2 (registered SW4): the comparator comes before the sign
+        return ('▲ >+' if up else '▼ <−') + '1.8E+310%'
     pct = mag * 100
     if pct < 10 ** 21:
         return head + '{:.1f}%'.format(float(mag) * 100)

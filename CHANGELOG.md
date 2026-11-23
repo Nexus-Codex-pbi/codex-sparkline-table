@@ -7,3 +7,4 @@
 - The Δ change pill and its tooltip line follow the report's language: a comma-decimal report reads "▲ +12,3%" (it printed "▲ +12.3%" whatever the report locale), including very large changes in exponent form ("▲ +1,0E+22%").
 - A number used as a Row Category, Text field or Sparkline Category with no format string now prints as Power BI prints it (General, in the report's language): 1234.56789 reads "1234.568" ("1234,568" in a comma-decimal report) in the cell, the row tooltip, the Trend header and screen-reader text, where it printed every raw digit.
 - A measure total too large to print follows the report's language: a comma-decimal report reads "> 1,8E+308" (it printed "> 1.8E+308" whatever the report locale), in the cell and the row tooltip.
+- A change too large to print reads with the comparison first: "▲ >+1.8E+310%" and "▼ <−1.8E+310%" (it read "▲ +>1.8E+310%"), in the Δ pill and its tooltip line.

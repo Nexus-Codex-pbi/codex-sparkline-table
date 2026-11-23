@@ -143,7 +143,9 @@ function deltaText(ratio: number, locale?: string): string {
     const up = ratio >= 0;
     const head = `${up ? "\u25b2" : "\u25bc"} ${up ? "+" : "\u2212"}`;
     const mag = Math.abs(ratio);
-    if (!Number.isFinite(mag)) return `${head}>${digits(1.8, "0.0")}E+310%`;
+    // Sweep 2 (2026-11-23, registered): the comparator comes before the sign, "▲ >+1.8E+310%" and
+    // "▼ <−1.8E+310%" (it read "▲ +>1.8E+310%" and "▼ −>1.8E+310%").
+    if (!Number.isFinite(mag)) return `${up ? "▲ >+" : "▼ <−"}${digits(1.8, "0.0")}E+310%`;
     const pct = mag * 100;
     if (Number.isFinite(pct) && pct < 1e21) return `${head}${digits(pct, "0.0")}%`;
     // the ratio's own digits in 0.0E+0, its exponent raised by 2 (x 100 would overflow from 1.8E+306)
