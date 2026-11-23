@@ -74,6 +74,17 @@
  *  `KEEP_AUTHOR_CURRENCY_DECIMALS` holds the one exception: an author's own
  *  decimal count (`$#,0`, `C0`) is kept outside display units.
  *
+ *  DISPLAY UNITS (owner rulings 2026-11-22), expected texts in
+ *  `numberFormat.sweep.compact.json`:
+ *    - units-compact-currency: `formatModelNumberInUnitsCompact`, for text
+ *      inside a plot, drops a currency value's trailing fraction zeros under
+ *      display units ("$500K", "$12.5K", "$1.58M"); everything else prints
+ *      as `formatModelNumberInUnits`.
+ *    - units-one-unit: under display units the display unit is the only
+ *      unit; the format's own scaling commas and unit literal are dropped
+ *      (`#,0.00,,"M"` reads "1.58M" under M, never "MM"). Outside display
+ *      units such a format prints as the reference prints it ("1,580,000M").
+ *
  *  LOCALES. The suite ships in English: en-US, en-GB, en-AU, en-CA, en-NZ and
  *  en-IE are the supported cultures, and the ones whose standard strings are
  *  checked against the reference. The decimal point and the thousands
@@ -162,29 +173,51 @@ export function formatModelNumber(n: number, format: string | null | undefined, 
  *  after the number stays outside it ("($1.23M)", "1.23M €"). A currency
  *  format prints 2 decimals here (owner rule 2026-11-22), even where the
  *  pattern asks for none: the author's count was for unscaled units. Other
- *  formats keep their own decimals. Scaling commas in the format still scale;
- *  a caller that applies its own divisor passes a format without them.
+ *  formats keep their own decimals. The display unit is the only unit: the
+ *  format's own scaling commas and unit literal are dropped (`#,0.00,,"M"`
+ *  prints 1,580,000 under M as "1.58M", not "1.58M,,M"; see withoutOwnUnits).
  *  `divisor` 1 with no suffix, a divisor that is not a positive finite number,
  *  or a non-finite value prints exactly as `formatModelNumber`.
  */
 export function formatModelNumberInUnits(n: number, format: string | null | undefined, divisor: number, suffix: string, locale?: string): string {
+    return inUnits(n, format, divisor, suffix, locale, false);
+}
+
+/**
+ *  `formatModelNumberInUnits` for text inside a plot (axis ticks, data
+ *  labels), where width is scarce (owner rule 2026-11-22, "drop the decimals
+ *  inside the chart only under K/M/B"): under display units a currency value
+ *  drops trailing fraction zeros, keeping at most 2 decimals ("$500K",
+ *  "$12.5K", "$1.58M", "($18K)"). Every other output, and every output with
+ *  no display units, is exactly `formatModelNumberInUnits`. Tooltips, cards
+ *  and screen-reader text keep `formatModelNumberInUnits` (2 decimals).
+ */
+export function formatModelNumberInUnitsCompact(n: number, format: string | null | undefined, divisor: number, suffix: string, locale?: string): string {
+    return inUnits(n, format, divisor, suffix, locale, true);
+}
+
+function inUnits(n: number, format: string | null | undefined, divisor: number, suffix: string, locale: string | undefined, compact: boolean): string {
     if (typeof n !== "number" || !isFinite(n) || !(divisor > 0) || !isFinite(divisor) || (divisor === 1 && !suffix)) {
         return formatModelNumber(n, format, locale);
     }
-    return formatCore(n / divisor, format, locale, suffix || "");
+    return formatCore(n / divisor, format, locale, suffix || "", compact);
 }
 
-/** `units` undefined: no display units. A string (possibly empty): under display units, with that suffix. */
-function formatCore(n: number, format: string | null | undefined, locale: string | undefined, units: string | undefined): string {
+/**
+ *  `units` undefined: no display units. A string (possibly empty): under display units, with that suffix.
+ *  `compact` (display units only): a currency value drops trailing fraction zeros.
+ */
+function formatCore(n: number, format: string | null | undefined, locale: string | undefined, units: string | undefined, compact = false): string {
     if (typeof n !== "number") return String(n);
     if (!isFinite(n)) return isNaN(n) ? "NaN" : n > 0 ? "+Infinity" : "-Infinity";
     const unit = units || "";
+    const trim = compact && units !== undefined;
     // The predefined name "Currency" prints as C does (owner rule 2026-11-22).
-    if (format && CURRENCY_NAME.test(format)) return standardNumber(n, "C", locale, units);
+    if (format && CURRENCY_NAME.test(format)) return standardNumber(n, "C", locale, units, trim);
     // No format, or the name of a predefined format, which is not a pattern.
     if (!format || NAMED_FORMAT.test(format)) return plainNumber(n, locale) + unit;
     if (STANDARD_FORMAT.test(format)) {
-        const text = standardNumber(n, format, locale, units);
+        const text = standardNumber(n, format, locale, units, trim);
         return unit && format.charAt(0).toUpperCase() !== "C" ? afterLastDigit(text, unit) : text;
     }
 
@@ -203,9 +236,43 @@ function formatCore(n: number, format: string | null | undefined, locale: string
     let symbols = symbolsOf(section);
     const exponent = SCIENTIFIC_FORMAT.exec(symbols.map((s) => (s.lit ? "\uE100" : s.c)).join(""));
     if (exponent) return scientificSection(value, symbols, exponent.index, locale) + unit;
-    if ((units !== undefined || !KEEP_AUTHOR_CURRENCY_DECIMALS) && isCurrencySection(symbols)) symbols = withTwoDecimals(symbols);
+    if (units !== undefined) symbols = withoutOwnUnits(symbols, unit);
+    if ((units !== undefined || !KEEP_AUTHOR_CURRENCY_DECIMALS) && isCurrencySection(symbols)) symbols = withTwoDecimals(symbols, trim ? "#" : "0");
     if (unit) symbols = withSuffix(symbols, unit);
     return customSection(value, symbols, locale);
+}
+
+/** A literal that names a unit of scale (spaces trimmed). Lowercase m, b and t stay: metres, bytes, tonnes. */
+const UNIT_LITERAL = /^(?:K|k|M|B|T|MM|bn|Bn|BN|mn|Mn|MN|tn|Tn)$/;
+
+/**
+ *  Under display units the display unit is the only unit (owner report
+ *  2026-11-22: `#,0,,"M"` printed "1.58MM"): every raw comma, and every
+ *  literal whose text is a unit (UNIT_LITERAL, or the display-unit suffix
+ *  itself), standing after the digits (right of the last integer digit
+ *  placeholder and before the point, or right of the last digit
+ *  placeholder) is dropped. Thousands-separator commas, a comma between
+ *  decimal digits, other literals and locale-tag symbols stay. Outside
+ *  display units nothing changes: `#,0,,"M"` prints "1,580,000M" as the
+ *  reference and Desktop's table do.
+ */
+function withoutOwnUnits(symbols: FormatSymbol[], suffix: string): FormatSymbol[] {
+    const dot = symbols.findIndex((s) => !s.lit && s.c === ".");
+    const end = dot < 0 ? symbols.length : dot;
+    let lastWhole = -1;
+    let lastAny = -1;
+    symbols.forEach((s, i) => {
+        if (!isPlaceholder(s)) return;
+        lastAny = i;
+        if (i < end) lastWhole = i;
+    });
+    const named = suffix.trim();
+    return symbols.filter((s, i) => {
+        if (i <= lastWhole || (i > end && i < lastAny)) return true;
+        if (!s.lit) return s.c !== ",";
+        const text = s.c.trim();
+        return s.currency === true || text === "" || !(UNIT_LITERAL.test(text) || text === named);
+    });
 }
 
 /** A currency section: a currency sign outside the digit placeholders, or a locale tag with a symbol. */
@@ -213,10 +280,13 @@ function isCurrencySection(symbols: FormatSymbol[]): boolean {
     return symbols.some((s) => s.currency === true || (!isPlaceholder(s) && CURRENCY_MARK.test(s.c)));
 }
 
-/** The section with exactly two decimal places: `$#,0` \u2192 `$#,0.00`, `$#,0.###` \u2192 `$#,0.00`; literals kept. */
-function withTwoDecimals(symbols: FormatSymbol[]): FormatSymbol[] {
+/**
+ *  The section with exactly two decimal places: `$#,0` \u2192 `$#,0.00`, `$#,0.###` \u2192 `$#,0.00`; literals kept.
+ *  `digit` "#" (compact): two optional places, `$#,0.##`, so trailing zeros and a bare point drop.
+ */
+function withTwoDecimals(symbols: FormatSymbol[], digit: "0" | "#" = "0"): FormatSymbol[] {
     const isDot = (s: FormatSymbol): boolean => !s.lit && s.c === ".";
-    const two: FormatSymbol[] = [{ c: "0", lit: false }, { c: "0", lit: false }];
+    const two: FormatSymbol[] = [{ c: digit, lit: false }, { c: digit, lit: false }];
     const dot = symbols.findIndex(isDot);
     if (dot >= 0) {
         let end = symbols.length;
@@ -407,7 +477,7 @@ const CURRENCY: { [locale: string]: { symbol: string; parenthesised: boolean } }
  *  exponent with three exponent digits, G general, R round-trip, X
  *  hexadecimal. Any other letter prints the host's own text for the number.
  */
-function standardNumber(n: number, format: string, locale?: string, units?: string): string {
+function standardNumber(n: number, format: string, locale?: string, units?: string, compact = false): string {
     const letter = format.charAt(0);
     const given = format.length > 1 ? parseInt(format.slice(1), 10) : undefined;
     const places = given === undefined ? 2 : given;
@@ -426,7 +496,10 @@ function standardNumber(n: number, format: string, locale?: string, units?: stri
                 const culture = (locale !== undefined && Object.prototype.hasOwnProperty.call(CURRENCY, locale) && CURRENCY[locale]) || CURRENCY["en-US"];
                 // 2 decimals unless the author gave a count (and the exception keeps it); always 2 under display units.
                 const currencyPlaces = given === undefined || units !== undefined || !KEEP_AUTHOR_CURRENCY_DECIMALS ? 2 : given;
-                const body = culture.symbol + localised(roundedStandard(abs, currencyPlaces, false), marks, true) + (units || "");
+                let digits = roundedStandard(abs, currencyPlaces, false);
+                // Compact (display units only): trailing fraction zeros drop ("500.00" -> "500", "12.50" -> "12.5").
+                if (compact) digits = digits.replace(/\.0+$|(\.\d*?)0+$/, "$1");
+                const body = culture.symbol + localised(digits, marks, true) + (units || "");
                 if (!negative(body)) return body;
                 return culture.parenthesised ? `(${body})` : "-" + body;
             }
