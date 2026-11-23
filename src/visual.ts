@@ -2088,7 +2088,8 @@ export class Visual implements IVisual {
      *  - when the box cannot hold the header plus one whole row (plus the body's horizontal scrollbar when the
      *    columns are wider than the card), the table steps down in this order: the title goes, then the header,
      *    then the whole grid (nothing is drawn rather than a part row);
-     *  - when the rows overflow, the body is sized to a whole number of rows, so no row is cut at the card edge. */
+     *  - when the rows overflow, the body fills the room to the card's inner bottom edge and the last row in view
+     *    is partly cut, the cue that there is more (owner rule 2026-11-24, registered U1). */
     private fitTableBody(host: HTMLElement, grid: HTMLElement, headWrap: HTMLElement, bodyWrap: HTMLElement,
                          table: HTMLTableElement, syncHead: () => void,
                          columns: { mins: number[]; shedOrder: number[]; shedTo: (keep: boolean[]) => void }): void {
@@ -2098,8 +2099,6 @@ export class Visual implements IVisual {
         const inner = host.clientHeight - (parseFloat(hostStyle.paddingTop) || 0) - (parseFloat(hostStyle.paddingBottom) || 0);
         const innerW = host.clientWidth - (parseFloat(hostStyle.paddingLeft) || 0) - (parseFloat(hostStyle.paddingRight) || 0);
         syncHead();
-        // the body's horizontal scrollbar, when the columns are wider than the card (there is no body border)
-        const hBar = () => bodyWrap.offsetHeight - bodyWrap.clientHeight;
         const message = bodyWrap.querySelector(".st-body-message") as HTMLElement | null;
         // fix round 1 (review Medium 5, see fitEmptyState): with no rows there is nothing to scroll to sideways, so
         // columns wider than the card draw no horizontal bar under the message
@@ -2249,50 +2248,10 @@ export class Visual implements IVisual {
             const lastBottom = rows[rows.length - 1].getBoundingClientRect().bottom - box.top;
             if (lastBottom <= box.height - chosen.hb + 0.5) bodyWrap.style.overflowY = "hidden";
         }
-        if (rows.length > 0 && bodyWrap.scrollHeight > bodyWrap.clientHeight + 0.5 && bodyWrap.style.overflowY !== "hidden") {
-            const view = bodyWrap.clientHeight;
-            const top = bodyWrap.getBoundingClientRect().top;
-            let whole = 0;
-            for (const row of rows) {
-                const bottom = row.getBoundingClientRect().bottom - top;
-                if (bottom > view + 0.5) break;
-                whole = bottom;
-            }
-            if (whole > 0) {
-                // fix round 1 (review Medium 8): the exact bottom of the last whole row (it was floored, which cut
-                // the row by the fraction when rows sit on half pixels)
-                // The table's box ends half a collapsed grid line (0.5 px) below its last row, and the scroll range
-                // counts it: the view takes that overhang too, so the furthest scroll is a row top (the line's lower
-                // half shows under the last whole row, as it does under the last row of the table)
-                const lastRow = rows[rows.length - 1].getBoundingClientRect().bottom;
-                let overhang = Math.max(0, Math.min(1, table.getBoundingClientRect().bottom - lastRow));
-                // the view never grows past the room it has: when the last whole row ends at its very bottom, the
-                // overhang takes only what is left (a whole row is never given up for it; that left a row's height
-                // unused while rows were hidden, desktop3 Z01)
-                const room = bodyWrap.getBoundingClientRect().height - hBar();
-                overhang = Math.max(0, Math.min(overhang, room - whole));
-                bodyWrap.style.height = `${Math.round((whole + overhang) * 64) / 64 + hBar()}px`;
-                bodyWrap.style.flex = "none";
-                // fix round 1 (review Medium 8): the LAST resting position starts on a row as well. The furthest
-                // scroll is content height minus the view; when that is not a row's top (the row snap point, below
-                // the 1 px it shares with the header), the first row in view at End is cut. A spacer after the table
-                // moves the furthest scroll to the first row top at or past it.
-                // fractional sizes throughout (scrollHeight and clientHeight are rounded)
-                const viewH = bodyWrap.getBoundingClientRect().height - hBar();
-                const pull = -(parseFloat(getComputedStyle(table).marginTop) || 0);
-                const tops = rows.map(row => row.getBoundingClientRect().top - top + bodyWrap.scrollTop + pull);
-                const natural = table.getBoundingClientRect().bottom - top + bodyWrap.scrollTop - viewH;
-                const from = tops.find(t => t >= natural - 0.5);
-                const extra = from === undefined ? 0 : Math.round((from - natural) * 64) / 64;
-                if (extra >= 0.5) {
-                    const spacer = document.createElement("div");
-                    spacer.className = "st-end-spacer";
-                    spacer.setAttribute("aria-hidden", "true");
-                    spacer.style.height = `${extra}px`;
-                    bodyWrap.appendChild(spacer);
-                }
-            }
-        }
+        // Owner rule 2026-11-24 (registered U1): when the rows overflow, the body keeps the whole room down to the
+        // card's inner bottom edge and the last row in view is partly cut, as in Power BI's own table: that cut row
+        // is the cue there is more. The body is no longer sized to a whole number of rows (fix round 1's F7, from
+        // 7818336), which stopped at the last whole row and left a blank strip under it; there is no row snap.
         // fix round 1 (review Medium 5): the no-rows message is whole or shortened (full text in its tooltip)
         if (message && rows.length === 0) this.fitEmptyState(message, message.textContent ?? "", "No data", bodyWrap);
         syncHead();

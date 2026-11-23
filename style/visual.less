@@ -195,12 +195,10 @@
     flex: 0 1 auto;
     min-height: 0;
     overflow: auto;
-    // a scroll lands on a row boundary, so the top row is never cut mid-glyph after a scroll (fix round 1,
-    // review Medium 8: mandatory, so a wheel or arrow step can never rest between two rows)
-    scroll-snap-type: y mandatory;
-    // the snap point is the row's first pixel BELOW the 1 px it shares with the header's border (the pull-up
-    // below), exactly where row 1 sits at rest; --st-pull is 0 when the header is hidden
-    tbody tr { scroll-snap-align: start; scroll-margin-top: calc(-1 * var(--st-pull, 1px)); }
+    // owner rule 2026-11-24 (registered U1): no whole-row scroll snap. The body scrolls freely, as Power BI's own
+    // table does, and the last row in view is partly cut as the cue there is more. A focused row still scrolls
+    // whole into view, below the 1 px it shares with the header's border (--st-pull is 0 when the header is hidden)
+    tbody tr { scroll-margin-top: calc(-1 * var(--st-pull, 1px)); }
     // With one table, table-layout:fixed took the column widths from the colgroup and the header row, so the
     // spark cell's width:100% below never applied. The body table's first row is a body row, where it would
     // override the colgroup: keep the colgroup in charge, exactly as the single table laid out.

@@ -562,7 +562,8 @@
    "kind": "behaviour",
    "gate": "tests/fix_r1_tests.py F7 (22 resting positions at 3 sizes, planted +2 px caught)",
    "customer": "When the Table scrolls, the first and last rows in view are always whole: after the wheel, PageDown / PageUp, the arrow keys, Home and End, including at the very end of the list.",
-   "reason": "Fix round 1, fix 7 (review Medium 8). Row snapping is mandatory and lands on the row's first pixel below the shared header border; the body height is the exact bottom of the last whole row plus the table's 0.5 px collapsed-border overhang (it was floored, cutting half-pixel rows, and the furthest scroll stopped 1 px past a row top). A spacer after the table is added only when rows of uneven height leave the furthest scroll off a row top. c98f87e: 'first row cut 31.0 px, last 1.0 px' after one wheel step. No legacy fixture scrolls (control absent: 0 unexplained)."
+   "reason": "Fix round 1, fix 7 (review Medium 8). Row snapping is mandatory and lands on the row's first pixel below the shared header border; the body height is the exact bottom of the last whole row plus the table's 0.5 px collapsed-border overhang (it was floored, cutting half-pixel rows, and the furthest scroll stopped 1 px past a row top). A spacer after the table is added only when rows of uneven height leave the furthest scroll off a row top. c98f87e: 'first row cut 31.0 px, last 1.0 px' after one wheel step. No legacy fixture scrolls (control absent: 0 unexplained).",
+   "supersededBy": "U1-last-row-in-view-partly-cut (owner rule 2026-11-24: no whole-row scroll snap)"
   },
   {
    "name": "F7-body-height-not-floored",
@@ -580,7 +581,8 @@
    "customer": "(F7) A scrolling table body is sized to whole rows at every resting position; its height can now be a fraction of a pixel instead of being rounded down.",
    "reason": "Fix round 1, fix 7 (60af882): bodyWrap height = round((whole + overhang) * 64) / 64 + bar instead of floor(whole) + bar, so a body whose rows are fractional keeps the last row whole. Only the body box height line may differ; every row, cell and spark must equal d725a56.",
    "condition": "Table whose body scrolls vertically and whose row pitch is fractional (shared2 S06 Table at 240 x 160).",
-   "releaseNote": "(covered by F7)"
+   "releaseNote": "(covered by F7)",
+   "supersededBy": "U1-last-row-in-view-partly-cut (owner rule 2026-11-24: no whole-row scroll snap)"
   },
   {
    "name": "F9-one-divisor",
@@ -763,6 +765,26 @@
    "customer": "",
    "reason": "Sweep 2 (2026-11-23). The source writes color-mix(in srgb, C N%, transparent); the Chrome that recorded tests/baselines serialised it as written, the current Chrome adds the complement ('transparent 45%' after 55%). Same CSS, same paint; a DOM serialisation difference only (coordinator: a DOM-only color-mix diff is not a defect). Only the trailing percentage after 'transparent' inside a color-mix() is masked.",
    "ownerReview": "Not a product change (test environment)."
+  },
+  {
+   "name": "U1-last-row-in-view-partly-cut",
+   "kind": "behaviour",
+   "introduced": "this commit (undoes the whole-row body height of 7818336 / 60af882)",
+   "gate": "tests/cue_tests.py U01 (fixture many: dark 1024 x 560, 400 x 250, 600 x 300, 760 x 400; light at the three smaller sizes; mutant: the whole-row body height restored is caught at every size)",
+   "pngClass": {
+    "name": "U1-scroll-cue-cut-row",
+    "cases": [
+     "many__dark__wide",
+     "many__light__wide",
+     "many__hc__wide"
+    ],
+    "region": "the band of the partly cut last row in view and the bottom-right corner accent over it, from the body's last whole row down to the card's inner bottom",
+    "note": "PNG bisect (2026-11-24): 7818336^ renders many__{dark,light}__wide identical to tests/baselines; 7818336 stops the body at the last whole row (rows 00-15, blank strip under it). With U1 the cut row 16 is drawn to the card bottom as on main. The other wide PNG differences in the control are NOT this class: the sparkline-column differences bisect to 249b609 (F4 marks)."
+   },
+   "customer": "When the table has more rows than fit, the last row in view is now partly shown as the cue to scroll (it stopped at a whole row and left a blank strip).",
+   "reason": "Owner rule 2026-11-24: no whole-row scroll snap; when rows overflow the body scrolls and the last row in view is partly cut, as in Power BI's own table. fitTableBody no longer sets the body height to the last whole row (plus overhang) or appends the end spacer, and the body's scroll-snap-type is removed, so the body keeps the room down to the card's inner bottom edge. A focused row still scrolls whole into view (scroll-margin-top kept). Supersedes F7 (whole rows at every resting position).",
+   "releaseNote": "When the table has more rows than fit, the last row in view is now partly shown as the cue to scroll (it stopped at a whole row and left a blank strip).",
+   "ownerReview": "Owner rule 2026-11-24 (relayed by the coordinator); the owner checks it in Desktop."
   }
  ]
 }
