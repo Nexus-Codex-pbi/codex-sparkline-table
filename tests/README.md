@@ -230,4 +230,10 @@ are not registered (sweep 2 report).
   partly cut and the body reaches the card's inner bottom (no blank strip, < 2 px); F7 keeps its header-offset walk
   and End still shows the last row whole; a planted whole-row body is caught. T8 allows a cut under 1.5 px (it
   reads as whole; first T8 run caught 2 such renders, standards 300x200 many body 95 px and quirks 120x80 single).
+- **padding P02/P03 and shared2 S01, S03-S06 (failing at 46f0eaa and 344cc1b): harness gaps, not product changes.**
+  Bisect (shared2 S01): 424a987^ PASS, 424a987 FAIL on the `<col>` width line (T1, registered for the control by
+  case name only); 33527c8^ / 33527c8: S03 PASS / FAIL on the `<table>` min-width (T1b, registered as dom-props in
+  1a23088, honoured only by legacy_compare.py). Fixed in the harness: `legacy_view.explain` and padding's
+  `dom_lines_explained` apply the dom-props masks; `explain` combines the dom-lines groups that cover a key; T1 carries
+  the shared2 key; `U1-body-height-not-set` names U1's body line (the whole-row height is no longer written).
 

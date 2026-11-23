@@ -317,7 +317,11 @@ def dom_lines_explained(label, a, b):
         return False
     case = '__'.join(parts[1:4])
     reg = json.loads((HERE / 'registered_deltas.json').read_text())
-    ra, rb = a.splitlines(), b.splitlines()
+    # desk5: the registered dom-props value masks (T1b's table min-width, 33527c8) apply first, as under control.sh
+    import legacy_view
+    ra, rb = legacy_view.mask_props(a.splitlines(), PRE_SHA)[0], legacy_view.mask_props(b.splitlines(), PRE_SHA)[0]
+    if ra == rb:
+        return True
     for g in reg['groups']:
         if g.get('kind') != 'dom-lines' or case not in g.get('cases', []):
             continue

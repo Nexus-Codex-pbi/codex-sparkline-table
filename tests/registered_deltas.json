@@ -723,7 +723,9 @@
     "widths-sort__dark__narrow",
     "widths-sort__light__narrow"
    ],
-   "keys": [],
+   "keys": [
+    "^shared2:table[ +]"
+   ],
    "lines": [
     "^<col style=\"width: [\\d.]+%;\">$",
     "^<svg class=\"sparkline-svg\" height=\"[\\d.]+\" preserveAspectRatio=\"none\"( style=\"[^\"]*\")? viewBox=\"[^\"]*\" width=\"[^\"]*\">$",
@@ -734,7 +736,8 @@
    "customer": "Every Table column is at least as wide as its widest content (the header, the values, the Δ pill), so the Δ pill is never cut off at the card edge; the width left over is shared among the other columns in proportion to their usual (or resized) widths. Certified 1.0.0.24 gave Δ a fixed 10% and cut its pill at card widths from about 552 to 800 px.",
    "reason": "Certified bug (65abcf8 identical): the Δ column took a 10% share whatever its pill needed, so between 552 and 800 px (owner sample height 233) the pill ran past its cell and the card edge (fix_spt pill sweep 400..1000 step 8: 51 of 76 renders with a clipped pill, 196 pills, before; 0 after). Column width = max(percent share, measured minimum) of the table's real width; the rest is shared in proportion; no column below its minimum = the shares exactly as before. In the legacy set it moves the 42 narrow cases (all wide cases identical); render at this head vs at 8459c38: every moved DOM is identical once x/y/cx/cy/width/height/d/viewBox and col widths are masked (no text, no colour changes).",
    "condition": "Table mode, a card wide enough to hold every column (no horizontal scrollbar) but where a column's percent share is narrower than its content.",
-   "releaseNote": "The Δ change pill is no longer cut off on mid-sized cards; each column is at least as wide as its content."
+   "releaseNote": "The Δ change pill is no longer cut off on mid-sized cards; each column is at least as wide as its content.",
+   "keysNote": "desk5: shared2's Table renders at 552 x 233 and the S06 sizes sit in T1's pill range; shared2 S01 / S04-S06 compare d725a56 (before 424a987) through the legacy view and failed on the <col> width line alone once T1b's min-width was masked."
   },
   {
    "name": "T1b-table-min-width-follows-the-trend-minimum",
@@ -785,6 +788,22 @@
    "reason": "Owner rule 2026-11-24: no whole-row scroll snap; when rows overflow the body scrolls and the last row in view is partly cut, as in Power BI's own table. fitTableBody no longer sets the body height to the last whole row (plus overhang) or appends the end spacer, and the body's scroll-snap-type is removed, so the body keeps the room down to the card's inner bottom edge. A focused row still scrolls whole into view (scroll-margin-top kept). Supersedes F7 (whole rows at every resting position).",
    "releaseNote": "When the table has more rows than fit, the last row in view is now partly shown as the cue to scroll (it stopped at a whole row and left a blank strip).",
    "ownerReview": "Owner rule 2026-11-24 (relayed by the coordinator); the owner checks it in Desktop."
+  },
+  {
+   "name": "U1-body-height-not-set",
+   "kind": "dom-lines",
+   "introduced": "344cc1b",
+   "scope": "listed",
+   "cases": [],
+   "keys": [
+    "^shared2:table[ +]"
+   ],
+   "lines": [
+    "^<div class=\"st-table-body\"( style=\"height: [\\d.]+px; flex: 0 0 auto;\")?>$"
+   ],
+   "customer": "(U1) When the table has more rows than fit, the last row in view is partly shown as the cue to scroll.",
+   "reason": "desk5: U1 (344cc1b) no longer writes the whole-row body height, so the body line loses its inline style; shared2 S06 (Table at 240 x 160, d725a56 reference) found it once T1's column widths and T1b's min-width were registered for shared2. Only the body box line may differ.",
+   "ownerReview": "Owner rule 2026-11-24 (U1); this names its DOM line."
   }
  ]
 }

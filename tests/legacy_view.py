@@ -56,7 +56,8 @@ def groups_since(base=None, kinds=('dom', 'dom-lines')):
     for g in registry()['groups']:
         if g.get('kind') not in kinds:
             continue
-        if base and g.get('introduced') and _in_build(g['introduced'], base):
+        # an 'introduced' that is not a commit (ENV-chrome-color-mix-serialisation: the browser) applies to every base
+        if base and re.fullmatch(r'[0-9a-f]{7,40}', g.get('introduced') or '') and _in_build(g['introduced'], base):
             continue
         out.append(g)
     return out
@@ -125,13 +126,31 @@ def apply_masks(lines, masks):
     return out
 
 
+def mask_props(lines, base=None):
+    """desk5: the registered 'dom-props' value masks (T1b's table min-width, the Chrome color-mix serialisation), as
+    tests/legacy_compare.py applies them under control.sh; only groups whose change is not in `base`. Returns
+    (masked lines, names of the groups that fired)."""
+    subs = [(g['name'], re.compile(x['find']), x['replace']) for g in groups_since(base, ('dom-props',)) for x in g['subs']]
+    out, hit = [], set()
+    for ln in lines:
+        for name, rx, rep in subs:
+            new = rx.sub(rep, ln)
+            if new != ln:
+                hit.add(name)
+                ln = new
+        out.append(ln)
+    return out, hit
+
+
 def explain(ref, got, key, base=None):
     """Compare a reference DOM with the head's legacy-view DOM for the case `key` ('<suite>:<label>').
     Returns (verdict, group, detail): ('identical', None, ''), ('explained', group name, ''), or
     ('unexplained', None, first offending lines)."""
     if ref == got:
         return 'identical', None, ''
-    ra, rb = ref.splitlines(), got.splitlines()
+    (ra, ha), (rb, hb) = mask_props(ref.splitlines(), base), mask_props(got.splitlines(), base)
+    if ra == rb:
+        return 'explained', '+'.join(sorted(ha | hb)), ''
     first_bad = None
     for g in groups_since(base, ('dom-lines',)):
         if not any(re.search(k, key) for k in g.get('keys', [])):
@@ -142,6 +161,17 @@ def explain(ref, got, key, base=None):
         if not bad:
             return 'explained', g['name'], ''
         first_bad = first_bad or (g['name'], bad)
+    # desk5: a case several registered groups cover (T1's column widths and F7's body height at 240 x 160) is
+    # explained when every differing line matches one of them, as tests/legacy_compare.py combines covering groups
+    cover = [g for g in groups_since(base, ('dom-lines',)) if any(re.search(k, key) for k in g.get('keys', []))]
+    if len(cover) > 1:
+        ma, mb = ra, rb
+        for g in cover:
+            mb = apply_swaps(mb, g.get('swaps', []))
+        for g in cover:
+            ma, mb = apply_masks(ma, g.get('masks', [])), apply_masks(mb, g.get('masks', []))
+        if not _bad_lines(ma, mb, [re.compile(x) for g in cover for x in g.get('lines', [])]):
+            return 'explained', '+'.join(g['name'] for g in cover), ''
     if first_bad is None:
         first_bad = (None, _bad_lines(ra, rb, []))
     name, bad = first_bad
