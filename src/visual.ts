@@ -695,7 +695,8 @@ export class Visual implements IVisual {
             for (let i = 0; i < numRows; i++) {
                 // fix round 2 (item D): a number prints in its column's format string (String() ignored it)
                 const rowRaw = rowCatColumn.values[i];
-                const rowCat = typeof rowRaw === "number" && rowCatColumn.source.format
+                // class sweep (registered SW2): with no format string a number prints as Power BI's General
+                const rowCat = typeof rowRaw === "number"
                     ? this.categoryLabel(rowRaw, rowCatColumn.source.format) : String(rowRaw ?? "");
                 const rowKey = categoryKey(rowCatColumn.values[i]);
 
@@ -747,7 +748,7 @@ export class Visual implements IVisual {
                 const takeText = (raw: powerbi.PrimitiveValue, format?: string) => {
                     if (pos >= row.textBucketPos[tIdx]) {
                         row.textValues[tIdx] = raw == null ? null
-                            : typeof raw === "number" && format ? this.categoryLabel(raw, format) : String(raw);
+                            : typeof raw === "number" ? this.categoryLabel(raw, format) : String(raw);
                         row.textBucketPos[tIdx] = pos;
                     }
                 };
@@ -2307,9 +2308,12 @@ export class Visual implements IVisual {
      *  00:00:00 GMT+1000 (…)" — generating a 1155px header string inside a
      *  329px column. Rendered in the HOST's locale instead. */
     /** fix round 2 (item D): a number with a format string on its column prints through formatModelNumber, as
-     *  Power BI prints it; a number on an unformatted column, text and booleans print as before (String). */
+     *  Power BI prints it; text and booleans print as before (String).
+     *  Class sweep (2026-11-23, registered SW2): a number on an unformatted column prints through formatModelNumber
+     *  with no format string (Power BI's General: 1234.56789 -> "1234.568", "1234,568" in a comma-decimal report),
+     *  in the report locale, never String(). Identity keys stay raw (categoryKey). */
     private categoryLabel(raw: powerbi.PrimitiveValue, format?: string): string {
-        if (typeof raw === "number" && format) return formatModelNumber(raw, format, this.host?.locale || undefined);
+        if (typeof raw === "number") return formatModelNumber(raw, format || undefined, this.host?.locale || undefined);
         if (raw instanceof Date) {
             const locale = this.host?.locale;
             try {

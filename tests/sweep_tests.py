@@ -145,8 +145,7 @@ def num_case(b, bundle, locale, browser_locale='en-US'):
     want = NUM_EXPECT[locale]
     ids = [r[0] for r in rows]
     check(ids == want['ids'], f'{locale}: row cells {ids} != {want["ids"]}')
-    codes = [r[3] if len(r) > 3 else None for r in rows]
-    # column order: label, value, trend, Code, Ratio, delta (text columns after the trend)
+    # the Code and Ratio cells, wherever the text columns sit in the row
     texts = [[c for c in r if c in want['codes'] or c == want['ratio']] for r in rows]
     check([t[:1] for t in texts] == [[c] for c in want['codes']], f'{locale}: Code cells {rows}')
     check(all(want['ratio'] in r for r in rows), f'{locale}: Ratio cells (format 0.0, control) {rows}')
@@ -155,7 +154,6 @@ def num_case(b, bundle, locale, browser_locale='en-US'):
     check(tip.get('Ratio') == want['ratio'], f'{locale}: tooltip Ratio {tip.get("Ratio")!r}')
     check(tip.get('Period') == want['period'], f'{locale}: tooltip Period {tip.get("Period")!r}')
     check(tip.get('Latest category') == want['latest'], f'{locale}: tooltip Latest category {tip.get("Latest category")!r}')
-    del codes
     return f"{locale} rows {ids}, Code {tip.get('Code')!r}, Period {tip.get('Period')!r}"
 
 
