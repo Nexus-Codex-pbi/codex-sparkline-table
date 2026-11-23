@@ -316,6 +316,42 @@ def s08(b, bundle):
     return '; '.join(out)
 
 
+@case('S11', 'a bookmark restore (the Desktop class of Variance Waterfall 25aa359): ids rebuilt from saved selectors, equal to the rows\' ids but with another getKey() text, select exactly that Table row and that Cycle point, from the callback and after an update with no click (desk5)')
+def s11(b, bundle):
+    p = Page(b, bundle, FIX, {})
+    p.row('Bravo').click()
+    keys = p.receipts()['selectCalls'][-1]['keys']
+    p.page.evaluate("() => ST.instances.host.onSelect([])")
+    p.page.evaluate('ST.settle()')
+    cleared = {r['name']: r for r in p.rows()}
+    p.page.evaluate("k => ST.instances.host.onRestore(k)", keys)
+    p.page.evaluate('ST.settle()')
+    after_cb = {r['name']: r for r in p.rows()}
+    p.page.evaluate("() => ST.updateVisual('host', {})")
+    p.page.evaluate('ST.settle()')
+    after_up = {r['name']: r for r in p.rows()}
+    p.close()
+    check(dims(cleared, set()), f'Table cleared before the restore: {cleared}')
+    check(dims(after_cb, {'Bravo'}), f'Table after the restore callback: {after_cb}')
+    check(dims(after_up, {'Bravo'}), f'Table after an update with no click: {after_up}')
+    p = CyclePage(b, bundle)
+    p.page.locator('#host .st-cycle-point').nth(0).click()
+    ckeys = p.receipts()['selectCalls'][-1]['keys']
+    p.page.evaluate("() => ST.instances.host.onSelect([])")
+    p.page.evaluate('ST.settle()')
+    p.page.evaluate("k => ST.instances.host.onRestore(k)", ckeys)
+    p.page.evaluate('ST.settle()')
+    st_cb = p.state()
+    p.page.evaluate("() => ST.updateVisual('host', {})")
+    p.page.evaluate('ST.settle()')
+    st_up = p.state()
+    p.close()
+    for when, st in (('after the restore callback', st_cb), ('after an update with no click', st_up)):
+        pressed = sum(1 for pn in st for pt in pn['points'] if pt['pressed'] == 'true')
+        check(pressed == 1 and any(pn['op'] == '0.45' for pn in st), f'Cycle {when}: {pressed} pressed; {st[:2]}')
+    return f'Table: Bravo ({len(keys)} ids, restored with another getKey text) held after the callback and an update; Cycle: 1 point pressed, other panels dim, both times'
+
+
 @case('S09', 'the context menu works on empty space and padding (Table and Cycle): one call with the empty identity (R3f)')
 def s09(b, bundle):
     out = []

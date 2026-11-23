@@ -68,12 +68,16 @@ const ST_HARNESS_SENTINEL = "ST_HARNESS_SENTINEL_9c31";
         // composite (row category + bucket) identity is distinguishable from a row-only one, and an
         // identity built from a display index instead of the raw index reads wrong. constantIdentity makes
         // every key the same, for the negative control only.
+        const canonOf = o => (o.canon !== undefined ? o.canon : o.getKey());
         const makeIdentity = (parts, measure) => {
             const key = constant ? 'const' : (measure ? `measure:${measure}` : parts.map(p => `${p.q}#${p.i}`).join('&'));
+            // `canon` is the identity; getKey() is only its serialised text. equals() compares identities, so a restored
+            // id (hostRestores, below) whose getKey() text differs still equals the row's own id, as in Desktop
+            // (the bookmark class of Variance Waterfall 25aa359 / Annotated Trend 8fb45c8).
             return {
-                parts, getKey: () => key,
-                equals: o => !!o && o.getKey() === key,
-                includes: o => !!o && o.getKey() === key,
+                parts, canon: key, getKey: () => key,
+                equals: o => !!o && canonOf(o) === key,
+                includes: o => !!o && canonOf(o) === key,
                 hasIdentity: () => true,
                 getSelector: () => ({ data: parts.map(p => ({ index: p.i })) }),
                 getSelectorsByColumn: () => ({}),
@@ -94,7 +98,7 @@ const ST_HARNESS_SENTINEL = "ST_HARNESS_SENTINEL_9c31";
         // fix round 3 (R3f): the host's selection can be preset (config.selectedKeys: what a fresh visual reads from
         // the selection manager) and pushed through the registered callback (inst.onSelect); select() with multi adds
         // to the selection, as the host does, and a plain select() replaces it
-        const stub = key => ({ getKey: () => key, equals: o => !!o && o.getKey() === key, includes: o => !!o && o.getKey() === key });
+        const stub = key => ({ canon: key, getKey: () => key, equals: o => !!o && canonOf(o) === key, includes: o => !!o && canonOf(o) === key });
         let current = (config.selectedKeys || []).map(stub);
         let onSelect = null;
         const selection = {
@@ -109,6 +113,9 @@ const ST_HARNESS_SENTINEL = "ST_HARNESS_SENTINEL_9c31";
             showContextMenu: (id, pos) => { receipts.contextMenus.push({ keys: id && id.getKey ? [id.getKey()] : [], empty: !(id && id.getKey), pos }); return Promise.resolve(); },
             registerOnSelectCallback: cb => { onSelect = cb; }, hasSelection: () => current.length > 0,
             hostSelects: keys => { current = keys.map(stub); if (onSelect) onSelect(current); },
+            // a bookmark restore in Desktop: ids rebuilt from the saved selectors, EQUAL to the rows' ids with a
+            // different getKey() text; they go to the callback and stay for getSelectionIds() on the next update
+            hostRestores: keys => { current = keys.map(k => Object.assign(stub(k), { getKey: () => `restored|${k}` })); if (onSelect) onSelect(current); },
         };
         const hc = !!config.highContrast;
         const page = config.pageBackground || '#ffffff';
@@ -184,6 +191,7 @@ const ST_HARNESS_SENTINEL = "ST_HARNESS_SENTINEL_9c31";
         const inst = { root, receipts, visual, config, host };
         // fix round 3 (R3f): the host changes the selection (a bookmark, another visual): the registered callback runs
         inst.onSelect = keys => host.createSelectionManager().hostSelects(keys);
+        inst.onRestore = keys => host.createSelectionManager().hostRestores(keys);
         instances[hostId] = inst;
         inst.options = optionsFor(config);
         visual.update(inst.options);

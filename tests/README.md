@@ -219,4 +219,9 @@ are not registered (sweep 2 report).
   band and fx data colours do not come through it. Case `fxbg_tests.py` K06 (#101018 under Dark and #f4f4f4 under
   Light flip at every site; #ff8c00 under Dark stays; a sparkline #101018 stays); mutant `text-ink-verbatim`.
   fxbg K01 ("every set colour painted as set") is moved by this on purpose: listed for a ruling, not re-fixed.
+- **Bookmark restore (desktop2_tests.py S11).** Checked, no fix needed: `applySelection` already matches a held id
+  with `equals()` (`own.equals(id) || id.includes?.(own)`), and the getKey dedupe (~src 2996) runs on the visual's
+  own row ids, never on restored ones. `host.js` identities carry `canon` (equals compares it) and
+  `inst.onRestore(keys)` plays the Desktop form (same identity, another `getKey()` text) through the registered
+  callback. S11 passes at 344cc1b and at head (Table row and Cycle point, after the callback and after an update).
 
