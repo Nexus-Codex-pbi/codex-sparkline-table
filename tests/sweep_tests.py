@@ -12,6 +12,8 @@ Cases (each run under host locale en-US and de-DE; the page's browser locale sta
        Power BI's General (formatModelNumber with no format): 1234.56789 -> "1234.568" / "1234,568" in the cell,
        the row tooltip, the Trend header title and the Period / Latest category tooltip lines (0af0328: String(),
        "1234.56789" in both locales). A numeric Text field WITH a format ("0.0") prints as before (control).
+  O01  (sweep 2) a measure total beyond the double range: "> 1.8E+308" / "< −1.8E+308" in en-US and "> 1,8E+308" /
+       "< −1,8E+308" in de-DE, cell and row tooltip (2e61eff printed "1.8" in every locale).
   X02  host locale en-US on a de-DE browser: the en-US marks (the browser locale never leaks in).
 Expected texts are literals (the General outputs are the shared formatter's documented no-format rule, owner
 ruling 2026-11-23), never computed from the production module.
@@ -72,6 +74,15 @@ NUM_EXPECT = {
     'de-DE': {'ids': ['1234,568', '2024'], 'codes': ['4321,988', '7'], 'ratio': '77,8', 'period': '1001,5 – 1002,25',
               'latest': '1002,25', 'header': '1001,5–1002,25'},
 }
+
+# ─── O01: a total beyond the double range (sweep 2) ─────────────────────────────────────────────────
+OVER_FIX = {
+    'columns': DELTA_FIX['columns'],
+    'rows': [{'team': t, 'month': m, 'rev': v} for t, vals in (('Over', [1e308, 1e308]), ('Under', [-1e308, -1e308]))
+             for m, v in zip(['Jan', 'Feb'], vals)],
+}
+OVER_EXPECT = {'en-US': {'Over': '> 1.8E+308', 'Under': '< −1.8E+308'},
+               'de-DE': {'Over': '> 1,8E+308', 'Under': '< −1,8E+308'}}
 
 CASES = []
 
@@ -155,6 +166,26 @@ def num_case(b, bundle, locale, browser_locale='en-US'):
     check(tip.get('Period') == want['period'], f'{locale}: tooltip Period {tip.get("Period")!r}')
     check(tip.get('Latest category') == want['latest'], f'{locale}: tooltip Latest category {tip.get("Latest category")!r}')
     return f"{locale} rows {ids}, Code {tip.get('Code')!r}, Period {tip.get('Period')!r}"
+
+
+def over_case(b, bundle, locale):
+    p = Page(b, bundle, OVER_FIX, locale)
+    rows = p.cells()
+    tips = [p.tooltip(i) for i in range(len(rows))]
+    errors = p.errors
+    p.close()
+    check(not errors, f'page errors {errors}')
+    want = OVER_EXPECT[locale]
+    got = {r[0]: next((c for c in r[1:] if 'E+308' in c), None) for r in rows}
+    tip = {r[0]: t.get('Revenue') for r, t in zip(rows, tips)}
+    bad = {k: (got.get(k), tip.get(k), v) for k, v in want.items() if got.get(k) != v or tip.get(k) != v}
+    check(not bad, f'{locale}: total cell/tooltip vs expected {bad}')
+    return f"{locale} totals {[got[k] for k in want]}"
+
+
+@case('O01', 'a total beyond the double range prints its digits through the shared formatter in the report locale')
+def o01(b, bundle):
+    return '; '.join(over_case(b, bundle, loc) for loc in ('en-US', 'de-DE'))
 
 
 @case('D01', 'the delta pill and its tooltip line print through the shared formatter in the report locale')

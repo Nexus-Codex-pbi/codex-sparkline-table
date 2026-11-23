@@ -99,7 +99,12 @@ function trendDelta(values: (number | null)[]): { lastIndex: number; last: numbe
 
 /** Fix round 1 (review High 1): a finite total beyond the double range (the exact sum of finite readings can be)
  *  has one explicit presentation, never "Infinity" and never a blank. */
-const OUT_OF_RANGE_TEXT = (v: number): string => (v > 0 ? "> 1.8E+308" : "< \u22121.8E+308");
+const OUT_OF_RANGE_TEXT = (v: number, locale?: string): string => {
+    // Sweep 2 (2026-11-23, registered): the digits print through the shared formatter in the report locale
+    // (host.locale), so a comma-decimal report reads "> 1,8E+308" (it printed "> 1.8E+308" in every locale).
+    const digits = formatModelNumber(Number.MAX_VALUE, "0.0E+0", locale || undefined);
+    return v > 0 ? `> ${digits}` : `< \u2212${digits}`;
+};
 
 /** Fix round 1 (R4, one divisor): the number-scaling commas of a format (each unquoted comma immediately left of the
  *  decimal point, or closing the section, after a digit placeholder: `#,0,` and `0,,.0`), dropped from every
@@ -1848,7 +1853,7 @@ export class Visual implements IVisual {
                         { displayName: "Period", value: spkCatLabels.length
                             ? `${spkCatLabels[0]} – ${spkCatLabels[spkCatLabels.length - 1]}` : "\u2014" },
                         { displayName: "Latest", value: lastSpkVal == null ? "\u2014"
-                            : !Number.isFinite(lastSpkVal) ? OUT_OF_RANGE_TEXT(lastSpkVal) : formatModelNumber(lastSpkVal, sparklineMeasure.source.format, this.host.locale) },
+                            : !Number.isFinite(lastSpkVal) ? OUT_OF_RANGE_TEXT(lastSpkVal, this.host?.locale) : formatModelNumber(lastSpkVal, sparklineMeasure.source.format, this.host.locale) },
                         { displayName: "Latest category", value: bucketOrder[lastSpkIdx]?.label ?? "\u2014" },
                         { displayName: "Prior mean", value: spkBaseline == null ? "\u2014"
                             : formatModelNumber(spkBaseline, sparklineMeasure.source.format, this.host.locale) },
@@ -2339,7 +2344,7 @@ export class Visual implements IVisual {
      *  model symbols and the host locale still govern. */
     private formatMeasure(value: number, count: number, kind: string, modelFormat: string): string {
         if (count <= 0) return "—";
-        if (!Number.isFinite(value)) return OUT_OF_RANGE_TEXT(value);
+        if (!Number.isFinite(value)) return OUT_OF_RANGE_TEXT(value, this.host?.locale);
         const ts = this.formattingSettings.tableCardSettings as any;
         const rawUnits = String(ts.displayUnits?.value?.value ?? "auto");
         const rawDecimals = String(ts.decimalPlaces?.value?.value ?? "auto");
