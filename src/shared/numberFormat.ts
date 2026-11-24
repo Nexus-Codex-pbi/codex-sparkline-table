@@ -54,6 +54,12 @@
  *      prints its shortest decimal digits rounded half up to the requested
  *      places (standard-small-digits: the reference prints 0.00000015 as
  *      "1.00000005" under N8).
+ *    - decimal-text-rounding (owner's Desktop pass 2026-11-24): below 1e15 a
+ *      value rounds in the decimal text of its 15 significant digits, half
+ *      away from zero, not in the binary double (864.15 under `#,0.0` prints
+ *      "864.2"; the reference prints "864.1"). Custom sections, N, C, P, F.
+ *    - c-prints-number (same pass): a bare `C` or `c` prints as `0.00`
+ *      ("-431.00"); the reference prints "($431.00)".
  *  A non-finite value prints "NaN", "+Infinity" or "-Infinity" with no unit,
  *  as the reference does.
  *
@@ -142,6 +148,13 @@ const STANDARD_FORMAT = /^[a-z]\d{0,2}$/i;
 const NAMED_FORMAT = /^ *(general( number)?|currency|fixed|standard|percent|scientific|yes\/no|true\/false|on\/off) *$/i;
 const SCIENTIFIC_FORMAT = /e[+-]*[0#]+/i;
 const CURRENCY_NAME = /^ *currency *$/i;
+/**
+ *  What a bare `C` (or `c`) prints as (c-prints-number). MEASURED (owner, Power BI Desktop 2.159,
+ *  2026-11-24): a measure formatted "C" at -431 prints "-431.00" in the built-in Table, no symbol,
+ *  no brackets. INFERRED, not measured: no thousands separator (as with no format string), and the
+ *  same reading under display units. `C0`..`C99` and the name "Currency" are unchanged.
+ */
+const C_AS_PRINTED = "0.00";
 /** A currency sign in a custom section: $, the cent/pound/currency/yen signs and the Unicode currency block. */
 const CURRENCY_MARK = /[$¢-¥₠-⃏]/;
 
@@ -214,6 +227,8 @@ function formatCore(n: number, format: string | null | undefined, locale: string
     const trim = compact && units !== undefined;
     // The predefined name "Currency" prints as C does (owner rule 2026-11-22).
     if (format && CURRENCY_NAME.test(format)) return standardNumber(n, "C", locale, units, trim);
+    // A bare `C` prints as Power BI Desktop's table prints it: a number with 2 decimals, no symbol (c-prints-number).
+    if (format === "C" || format === "c") return formatCore(n, C_AS_PRINTED, locale, units, compact);
     // No format, or the name of a predefined format, which is not a pattern.
     if (!format || NAMED_FORMAT.test(format)) return plainNumber(n, locale) + unit;
     if (STANDARD_FORMAT.test(format)) {
@@ -426,11 +441,39 @@ function roundedText(whole: string, right: string, precision: number): string {
 }
 
 /**
- *  N, C and P (`percent`: the value two places up) round the way the reference
- *  does: `Math.round(x * 10^p) / 10^p`, then the shortest text of that double
- *  cut or zero-filled to `p` decimals. (So 0.995 is "1.00" under N2 while the
- *  custom pattern `0.00` prints "0.99": the two paths round differently in
- *  Power BI too.)
+ *  |x| below 1e15 as Power BI rounds it (decimal-text-rounding): the decimal text of its 15
+ *  significant digits (as Excel and .NET Framework show a double), `shift` places up (moved in the
+ *  text, so 0.0125 at two places up is exactly "1.25"), then rounded half away from zero at
+ *  `precision` decimals in that text. MEASURED (owner, Desktop 2.159, 2026-11-24): 864.15 under
+ *  "#,0.0" prints "864.2", and DAX FORMAT(864.15, "#,0.0") also "864.2"; the double is
+ *  864.1499999999999773 and the reference library prints "864.1". Plain digits, no sign.
+ */
+function decimalRounded(abs: number, shift: number, precision: number): string {
+    const digits = expandedText(Number(abs.toPrecision(15)));
+    let whole = digits.whole;
+    let right = digits.right;
+    if (shift > 0) {
+        right = right.padEnd(shift, "0");
+        whole += right.slice(0, shift);
+        right = right.slice(shift);
+    } else if (shift < 0) {
+        whole = whole.padStart(1 - shift, "0");
+        right = whole.slice(whole.length + shift) + right;
+        whole = whole.slice(0, whole.length + shift);
+    }
+    whole = whole.replace(/^0+(?=\d)/, "");
+    return roundedText(whole, right, Math.max(0, precision));
+}
+
+/** Below this magnitude a double has at most 15 integer digits and decimalRounded applies. */
+const DECIMAL_LIMIT: number = 1e15;
+
+/**
+ *  N, C and P (`percent`: the value two places up) round as custom patterns
+ *  do below 1e15 (decimal-text-rounding: 1.005 is "1.01" under N2 and under
+ *  `0.00`). From 1e15 up they round the way the reference does:
+ *  `Math.round(x * 10^p) / 10^p`, then the shortest text of that double cut or
+ *  zero-filled to `p` decimals.
  *
  *  Below 0.000001 the reference's text is wrong (it pads the exponent form on
  *  the wrong side: 1.5e-7 prints "1.00000005"), and a double cannot carry the
@@ -448,6 +491,7 @@ function roundedStandard(abs: number, precision: number, percent: boolean): stri
     if (digits.whole === "0" && digits.right.slice(0, 6) === "000000" && /[1-9]/.test(digits.right)) {
         return roundedText("0", digits.right, Math.max(0, precision));
     }
+    if ((percent ? abs * 100 : abs) < DECIMAL_LIMIT) return decimalRounded(abs, percent ? 2 : 0, precision);
     const x = percent ? abs * 100 : abs;
     const factor = Math.pow(10, precision);
     let rounded = Math.round(x * factor) / factor;
@@ -510,7 +554,7 @@ function standardNumber(n: number, format: string, locale?: string, units?: stri
             }
             case "F": {
                 // toFixed, as the reference; past 1e21 toFixed answers "1e+21", so the digits are written out.
-                const body = abs < 1e21 ? abs.toFixed(places) : expandedText(abs).whole + (places > 0 ? "." + "0".repeat(places) : "");
+                const body = abs < DECIMAL_LIMIT ? decimalRounded(abs, 0, places) : abs < 1e21 ? abs.toFixed(places) : expandedText(abs).whole + (places > 0 ? "." + "0".repeat(places) : "");
                 return point(negative(body) ? "-" + body : body);
             }
             case "D": {
@@ -715,7 +759,9 @@ function customSection(value: number, symbols: FormatSymbol[], locale?: string):
     if (!isFinite(scaled)) {
         text = shiftedDigits(value, scale, precision);
     } else {
-        text = fixedText(scaled, precision);
+        const shift = Math.round(Math.log(scale) / Math.LN10);
+        const decimal = Math.abs(value) < DECIMAL_LIMIT && Math.abs(scaled) < DECIMAL_LIMIT && Math.abs(Math.pow(10, shift) / scale - 1) < 1e-9;
+        text = decimal ? (value < 0 ? "-" : "") + decimalRounded(Math.abs(value), shift, precision) : fixedText(scaled, precision);
         const rounded = parseFloat(text);
         if (isFinite(rounded)) text = fixedText(rounded, precision);
     }
