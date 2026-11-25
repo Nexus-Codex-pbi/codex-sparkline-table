@@ -11,7 +11,8 @@
     "pbiviz": "pbiviz",
     "start": "pbiviz start",
     "package": "pbiviz package",
-    "lint": "npx eslint ."
+    "lint": "npx eslint .",
+    "eslint": "npx eslint . --ext .js,.jsx,.ts,.tsx"
   },
   "dependencies": {
     "@types/d3": "7.4.3",
@@ -21,7 +22,7 @@
     "d3-scale": "^4.0.2",
     "d3-selection": "^3.0.0",
     "d3-shape": "^3.2.0",
-    "powerbi-visuals-api": "5.11.0",
+    "powerbi-visuals-api": "5.11.2",
     "powerbi-visuals-utils-colorutils": "^6.0.6",
     "powerbi-visuals-utils-dataviewutils": "^7.0.0",
     "powerbi-visuals-utils-formattingmodel": "^6.0.4"
@@ -34,9 +35,13 @@
     "@typescript-eslint/eslint-plugin": "^8.8.0",
     "eslint": "^10.8.0",
     "eslint-plugin-powerbi-visuals": "^1.0.0",
-    "typescript": "5.5.4"
+    "typescript": "5.5.4",
+    "powerbi-visuals-tools": "7.2.1"
   },
   "overrides": {
-    "minimatch": "^11.0.8"
+    "minimatch": "^11.0.8",
+    "sockjs": {
+      "uuid": "11.1.1"
+    }
   }
 }
