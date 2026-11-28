@@ -397,6 +397,8 @@ export class Visual implements IVisual {
     // row aggregates many raw categorical rows — the Plan 07 aggregated-row
     // gotcha), applied to the numeric value-column TEXT colour.
     private measureTextColorHelper: ColorHelper | null = null;
+    // Desktop 2026-11-28 wildcard constant: the row-uniform text inks found for one dataView (see wildcardConstantInk).
+    private wildcardInkCache: { dataView: powerbi.DataView | null; inks: Map<string, string> } = { dataView: null, inks: new Map() };
 
     // Corner-bracket card signature (01-18 Task 3) — attached to
     // `this.target` (never cleared) rather than `this.container` (which
@@ -892,8 +894,10 @@ export class Visual implements IVisual {
             // Both offered fx but were read once, so a rule never reached a row. Same per-row shape as Sparkline
             // Color above: the wildcard selector lets a rule match each data row (its result arrives in
             // rowCatColumn.objects[raw index]), altConstantSelector stays undefined so a swatch pick persists
-            // card-level. A per-row object exists only when a rule produced it, so it is painted as the report set
-            // it, under every Codex mode (the forced-mode guards are for untouched and swatch colours).
+            // card-level. A per-row object is NOT proof a rule ran: Power BI Desktop (2026-11-28) saves a constant
+            // swatch for a wildcard slice as per-instance objects only, the same colour on every row. A per-row colour
+            // is painted as the report set it under every Codex mode, except Text Color when every row carries the
+            // same one in a forced mode: that is the author's constant and takes the swatch guard (wildcardConstantInk).
             // Fix round 1 (review Medium 3b): Alternate Row Color and Dot Color advertised fx (ConstantOrRule) without a
             // selector, so a rule could not reach a row; they get the same wildcard selector and per-row resolution.
             for (const slice of [tblSettings.rowColor, tblSettings.textColor, tblSettings.alternateRowColor, spkSettings.dotColor]) {
@@ -1527,6 +1531,20 @@ export class Visual implements IVisual {
             // each fills its cell's ACTUAL width — the flex Trend column.
             const sparkQueue: Array<{ td: HTMLElement; values: (number | null)[]; color: string; band: string | null; glowHex: string; dot: string | null; surface: string }> = [];
 
+            // Desktop 2026-11-28 wildcard constant: Desktop saved a constant Text Color / Measure Text Color swatch as the
+            // same per-instance colour on every row and nothing in metadata.objects. Under a forced mode that colour is the
+            // author's constant, so it is guarded like a saved swatch (adaptiveInk, set) instead of painted verbatim as an
+            // fx result; rows that differ, or a row without the property, stay a real rule. Automatic and high contrast
+            // never take this path ("" leaves every expression below as it was).
+            const wcText = this.isHighContrast ? "" : this.wildcardConstantInk(dataView, rows, "textColor", codex,
+                row => rowFxColour(rowCatColumn.objects?.[row.firstRawIndex], "textColor"));
+            const wcMeasure = this.isHighContrast ? "" : this.wildcardConstantInk(dataView, rows, "measureTextColor", codex, row => {
+                const objects = rowCatColumn.objects?.[row.firstRawIndex];
+                if ((objects as any)?.tableSettings?.measureTextColor === undefined) return null;
+                return colourHex(this.measureTextColorHelper?.getColorForMeasure(objects, "measureTextColor"),
+                    tblSettings.measureTextColor.value.value);
+            });
+
             for (let r = 0; r < rows.length; r++) {
                 const row = rows[r];
                 const tr = document.createElement("tr");
@@ -1543,7 +1561,7 @@ export class Visual implements IVisual {
                 // fx (findings 5, 6): a rule result for this row wins over the parity fill and the ink ladder
                 const rowObjects = rowCatColumn.objects?.[row.firstRawIndex];
                 const fxRowFill = this.isHighContrast ? null : rowFxColour(rowObjects, "rowColor");
-                const fxText = this.isHighContrast ? null : rowFxColour(rowObjects, "textColor");
+                const fxText = this.isHighContrast || wcText ? null : rowFxColour(rowObjects, "textColor");
                 // fix round 1 (3b): an Alternate Row Color rule colours its own row when that row is an alternate row
                 const fxAltFill = this.isHighContrast || r % 2 !== 1 ? null : rowFxColour(rowObjects, "alternateRowColor");
                 const rowBaseColor = fxRowFill ?? fxAltFill ?? (r % 2 === 1 ? altRowColor : rowColor);
@@ -1559,13 +1577,13 @@ export class Visual implements IVisual {
                     || (r % 2 === 1 ? altRowSet : rowUserSet));
                 // Fix round 1 (review Medium 3a): the chosen-fill adjustment applies to DEFAULT inks only (B4); an ink
                 // the author set is drawn as set in every mode outside high contrast (adaptiveInk; fix round 3, R3e).
-                const textSet = tableSet("textColor");
-                const measureSet = tableSet("measureTextColor");
+                const textSet = !!wcText || tableSet("textColor");
+                const measureSet = !!wcMeasure || tableSet("measureTextColor");
                 const onChosenFill = (ink: string, set: boolean) => chosenFill && !set ? readableInk(ink, rowSurface) : ink;
                 const textColor = this.isHighContrast ? this.hcForeground
-                    : (fxText ?? onChosenFill(adaptiveInk(tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk, textSet), textSet));
+                    : (fxText ?? onChosenFill(adaptiveInk(wcText || tblSettings.textColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk, textSet), textSet));
                 const measureTextColor = this.isHighContrast ? this.hcForeground
-                    : onChosenFill(adaptiveInk(tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk, measureSet), measureSet);
+                    : onChosenFill(adaptiveInk(wcMeasure || tblSettings.measureTextColor.value.value, "#333333", rowSurface, codex, keepInks, hostInk, measureSet), measureSet);
                 tr.style.color = textColor;
                 const rowRestingBg = this.isHighContrast
                     ? rowBaseColor
@@ -1655,7 +1673,11 @@ export class Visual implements IVisual {
                 const rawMeasureTextColor = hasMeasureTextColorOverride
                     ? colourHex(this.measureTextColorHelper?.getColorForMeasure(rowInstanceObjects, "measureTextColor"), measureTextPaneHex)
                     : measureTextPaneHex;
-                const measureTextIsFx = isFxResolved(rawMeasureTextColor, measureTextPaneHex);
+                // Desktop 2026-11-28 wildcard constant: a row-uniform colour is the author's swatch, not a rule, so it is
+                // not painted raw: measureTextColor above already guarded it. It still counts as a per-row override for
+                // Band-Tint Value Column below (band tint stays off, as it does in Automatic, which must not move), so
+                // the band decision never depends on the Codex mode.
+                const measureTextIsFx = !wcMeasure && isFxResolved(rawMeasureTextColor, measureTextPaneHex);
                 const resolvedMeasureTextColor = this.isHighContrast
                     ? this.hcForeground
                     : (measureTextIsFx ? rawMeasureTextColor : measureTextColor);
@@ -3333,6 +3355,30 @@ export class Visual implements IVisual {
     /** True when the resolver replaced Automatic's fill with the Dark card (rule 1 fired at this call site). */
     private static followsReportTheme(r: ResolvedCodexTheme, p: CodexThemeInput): boolean {
         return r.mode === "auto" && p.autoBgIsUnset === true && r.bgHex !== p.autoBgHex;
+    }
+
+    /** Desktop 2026-11-28 wildcard constant (audit of release 1.0.0.25, a236da1): Power BI Desktop saves a CONSTANT
+     *  Text Color / Measure Text Color swatch for these wildcard-selector slices only as per-instance objects, so
+     *  metadata.objects carries nothing, tableSet() reads "untouched", and every row arrives with the same colour,
+     *  which the fx path painted verbatim (#F5F5F5 on forced Light, #101018 on forced Dark, ~1:1). A colour identical
+     *  on every row (case-insensitive) is the author's constant, not a rule: under a forced mode it takes the swatch
+     *  guard. "" when the mode is Automatic, the property is saved in metadata.objects (the swatch path already guards
+     *  it), any row lacks the property, or the rows differ. Cached per dataView. */
+    private wildcardConstantInk(dataView: powerbi.DataView, rows: RowData[], property: "textColor" | "measureTextColor",
+        codex: ResolvedCodexTheme, resolve: (row: RowData) => string | null): string {
+        if (codex.mode === "auto" || rows.length === 0) return "";
+        if ((dataView.metadata?.objects?.tableSettings as Record<string, unknown> | undefined)?.[property] !== undefined) return "";
+        if (this.wildcardInkCache.dataView !== dataView) this.wildcardInkCache = { dataView, inks: new Map() };
+        const hit = this.wildcardInkCache.inks.get(property);
+        if (hit !== undefined) return hit;
+        let common = "";
+        for (const row of rows) {
+            const c = resolve(row);
+            if (!c || (common && c.toLowerCase() !== common.toLowerCase())) { common = ""; break; }
+            common = c;
+        }
+        this.wildcardInkCache.inks.set(property, common);
+        return common;
     }
 
     private onPage(r: ResolvedCodexTheme, p: CodexThemeInput): ResolvedCodexTheme {
