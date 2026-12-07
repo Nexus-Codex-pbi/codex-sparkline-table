@@ -8,7 +8,7 @@
 //
 // Pair with the capabilities object:
 //   "cardSignature": { properties: show(bool), style(enumeration),
-//                      autoColor(bool), color(fill) }
+//                      autoColor(bool), color(fill), thickness(integer) }
 // Under high contrast the system colour always wins (the ONE shared HC
 // rule) — resolveCardSignature enforces that; visuals should not add
 // their own HC branches around it.
@@ -24,6 +24,18 @@ const ConstantOrRule = powerbi.VisualEnumerationInstanceKinds.ConstantOrRule;
 
 import FormattingSettingsCard = formattingSettings.SimpleCard;
 import FormattingSettingsSlice = formattingSettings.Slice;
+
+export const CARD_SIGNATURE_THICKNESS_DEFAULT = 4;
+export const CARD_SIGNATURE_THICKNESS_MIN = 1;
+export const CARD_SIGNATURE_THICKNESS_MAX = 8;
+
+/** The pane's Thickness, clamped to its validator range (a saved report or an
+ *  fx-free typed value can sit outside it). */
+export function cardSignatureThickness(sig: CardSignatureSettings | undefined): number {
+    const v = sig ? Number(sig.thickness.value) : CARD_SIGNATURE_THICKNESS_DEFAULT;
+    if (!Number.isFinite(v)) return CARD_SIGNATURE_THICKNESS_DEFAULT;
+    return Math.max(CARD_SIGNATURE_THICKNESS_MIN, Math.min(CARD_SIGNATURE_THICKNESS_MAX, Math.round(v)));
+}
 
 export class CardSignatureSettings extends FormattingSettingsCard {
     show = new formattingSettings.ToggleSwitch({
@@ -71,6 +83,19 @@ export class CardSignatureSettings extends FormattingSettingsCard {
         value: 10
     });
 
+    // Stroke width of the accent (Neil, 2026-12-05: "Could we have a thickness
+    // setting?"). Arm length stays uniform across the suite, so it has no setting.
+    thickness = new formattingSettings.NumUpDown({
+        name: "thickness",
+        displayName: "Thickness",
+        description: "Width of the corner accent stroke (px)",
+        value: CARD_SIGNATURE_THICKNESS_DEFAULT,
+        options: {
+            minValue: { type: powerbi.visuals.ValidatorType.Min, value: CARD_SIGNATURE_THICKNESS_MIN },
+            maxValue: { type: powerbi.visuals.ValidatorType.Max, value: CARD_SIGNATURE_THICKNESS_MAX }
+        }
+    });
+
     name: string = "cardSignature";
     displayName: string = "Corner Accents";
     topLevelSlice = this.show;
@@ -79,7 +104,8 @@ export class CardSignatureSettings extends FormattingSettingsCard {
         this.mirrorCorners,
         this.autoColor,
         this.color,
-        this.cornerRadius
+        this.cornerRadius,
+        this.thickness
     ];
 }
 
@@ -152,6 +178,7 @@ export function applyCardSignature(
         // …and the renderer itself drops gradients/shine/glow under HC, so
         // Flat Bar / Glass Tube stay on the system colour (astra pass three).
         highContrast: !!p.hcActive,
+        thickness: cardSignatureThickness(sig),
         mirror: sig ? sig.mirrorCorners.value : p.mirror,
         cardRadius: (sig && sig.cornerRadius.value !== 10)
             ? Math.max(0, Math.min(24, sig.cornerRadius.value))

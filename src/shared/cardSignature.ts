@@ -73,24 +73,11 @@ function glowFilter(hex: string, glowMix: number): string {
     return glowMix > 0 ? `drop-shadow(0 0 6px color-mix(in srgb, ${hex} ${glowMix}%, transparent))` : "none";
 }
 
-// Downward-only scaling (owner decision 2026-11-20): `size` is the ceiling, not
-// the size. On a card whose shorter inner side is under size / ARM_RATIO the arm
-// shrinks in proportion to that side, down to MIN_ARM; it never grows, and the
-// stroke thickness does not change. A card at or above the threshold gets the
-// same inline style as before, so its DOM is unchanged. There is no pane setting.
-const ARM_RATIO = 1 / 3;
-const MIN_ARM = 12;
-
-/** The arm length for this card: `size`, or less on a small laid-out card. An
- *  accent whose parent is not laid out yet keeps the full size. */
-function armFor(el: HTMLElement, opts: ResolvedOptions): number {
-    const parent = el.parentElement;
-    if (!parent) return opts.size;
-    const w = parent.clientWidth;
-    const h = parent.clientHeight;
-    if (!(w > 0 && h > 0)) return opts.size;
-    return Math.min(opts.size, Math.max(MIN_ARM, Math.floor(Math.min(w, h) * ARM_RATIO)));
-}
+// Uniform arm (Neil, 2026-12-05: "thickness only as long as the length is uniform
+// for all"): every visual draws the same `size` arm on every card, so corners
+// match across a report. The 2026-11-20 downward-only shrink is removed. Only
+// the overflow guards below (capToRoot / hideIfNoRoom) act, and only when the
+// card itself is smaller than the accent. Stroke width is the pane's Thickness.
 
 function clearChildren(el: HTMLElement): void {
     while (el.firstChild) el.removeChild(el.firstChild);
@@ -100,8 +87,7 @@ function styleBracket(el: HTMLElement, corner: "tl" | "br", bandHex: string, opt
     clearChildren(el);
     const hc = opts.highContrast;
     const color = opts.muted && !hc ? opts.mutedColor : bandHex;
-    // A flat bar runs the card's full height and has no arm to scale.
-    const arm = opts.variant === "flatBar" ? opts.size : armFor(el, opts);
+    const arm = opts.size;
 
     el.style.position = "absolute";
     el.style.pointerEvents = "none";
@@ -111,6 +97,7 @@ function styleBracket(el: HTMLElement, corner: "tl" | "br", bandHex: string, opt
     el.style.width = `${arm}px`;
     el.style.height = `${arm}px`;
     el.style.maxWidth = el.style.maxHeight = "";
+    el.style.boxSizing = "";
     el.style.opacity = opts.muted && !hc ? "0.4" : "1";
     el.style.filter = opts.muted || hc ? "none" : glowFilter(color, opts.glowMix);
     el.style.borderRadius = "0";
@@ -199,15 +186,17 @@ function styleBracket(el: HTMLElement, corner: "tl" | "br", bandHex: string, opt
         return;
     }
 
-    // The L's stroke is a border, so a content-box accent is size + thickness
-    // across; a visual whose stylesheet makes it border-box (KPI Card,
-    // Progress Bar Card) keeps the stroke inside `size`. Either way the
-    // painted box is capped at the root's inner box: it shrinks instead of
+    // The L's stroke is a border. It is drawn border-box in every visual so the
+    // painted arm is exactly `size` whatever the Thickness (Neil 2026-12-05:
+    // "thickness only as long as the length is uniform for all"); before, a
+    // content-box visual painted size + thickness and a border-box one (KPI
+    // Card, Progress Bar Card) painted size. The painted box is capped at the root's inner box: it shrinks instead of
     // overflowing (shared-code round 1: Zone Gauge 90 x 60 with an 8 px border
     // scrolled the document 15/19 px). An accent that already fits is
     // unchanged, inline style included: the cap is written only on an axis
     // where the accent is larger than the root's inner box, so saved reports
     // whose accent fitted keep an identical DOM.
+    el.style.boxSizing = "border-box";
     const stroke = isBorderBox(el) ? 0 : opts.thickness;
     capToRoot(el, arm + stroke, arm + stroke, stroke ? `calc(100% - ${stroke}px)` : "100%");
 
@@ -272,7 +261,7 @@ export function makeCornerBrackets(
 
     const topLeft = document.createElement("div");
     topLeft.className = "codex-card-signature codex-card-signature-tl";
-    // Append BEFORE styling: the small-card arm, the cap and the no-room hide
+    // Append BEFORE styling: the cap and the no-room hide
     // all read the parent's size, and an element with no parent keeps the full
     // size. A visual that rebuilds the accent on every render (and never calls
     // update) would otherwise never shrink it.

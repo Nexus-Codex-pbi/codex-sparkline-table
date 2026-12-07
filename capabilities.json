@@ -640,6 +640,10 @@
             "numeric": true
           }
         },
+        "thickness": {
+          "displayName": "Thickness",
+          "type": { "integer": true }
+        },
         "mirrorCorners": {
           "displayName": "Both Corners",
           "type": {
