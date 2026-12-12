@@ -1,6 +1,7 @@
 "use strict";
 
 import powerbi from "powerbi-visuals-api";
+import { limitRows, rowLimitFor } from "./rowLimit";
 import { FormattingSettingsService, formattingSettings } from "powerbi-visuals-utils-formattingmodel";
 import { scaleLinear } from "d3-scale";
 import { line, area, curveMonotoneX } from "d3-shape";
@@ -351,7 +352,8 @@ interface RowData {
     sparkSums: number[];            // per-bucket sum of the sparkline measure
     sparkCounts: number[];          // per-bucket count of non-null readings
     measureObs: number[][];         // fix round 1: observed readings per measure, summed exactly once
-    sparkObs: number[][];           // fix round 1: observed readings per bucket, summed exactly once
+    sparkObs: Map<number, number[]>; // fix round 1: observed readings per bucket, summed exactly once (1180.2.4: sparse)
+    sparkSparse: Array<[number, number]>; // 1180.2.4: [bucket, exact sum] of observed buckets only, in bucket order
     sparklineValues: (number | null)[]; // one entry per bucket; null = a genuine GAP
     selectionId: ISelectionId | null;
     // Desktop fix round 2 (finding 12): the view carries one data row per Row Category x Sparkline Category, and
@@ -736,10 +738,13 @@ export class Visual implements IVisual {
                         measureCounts: new Array(tableMeasures.length).fill(0),
                         textValues: new Array(textColCount).fill(null),
                         textBucketPos: new Array(textColCount).fill(-1),
-                        sparkSums: new Array(bucketCount).fill(0),
-                        sparkCounts: new Array(bucketCount).fill(0),
+                        // 1180.2.4 Many Rows: no per-bucket arrays per row while grouping (rows x buckets reached
+                        // 30,000 x 30,000); readings are kept sparse and only drawn rows get full-length series.
+                        sparkSums: [],
+                        sparkCounts: [],
                         measureObs: tableMeasures.map(() => []),
-                        sparkObs: Array.from({ length: bucketCount }, () => []),
+                        sparkObs: new Map<number, number[]>(),
+                        sparkSparse: [],
                         sparklineValues: [],
                         selectionId,
                         selectionIds: [],
@@ -789,8 +794,9 @@ export class Visual implements IVisual {
                 // zero, so "no reading" and "an observed zero" stay distinct.
                 const sv = sparklineMeasure.values[i] as number;
                 if (pos >= 0 && typeof sv === "number" && Number.isFinite(sv)) {
-                    row.sparkObs[pos].push(sv);
-                    row.sparkCounts[pos]++;
+                    let obs = row.sparkObs.get(pos);
+                    if (!obs) row.sparkObs.set(pos, obs = []);
+                    obs.push(sv);
                 }
             }
 
@@ -803,17 +809,20 @@ export class Visual implements IVisual {
                     row.measureValues[m] = obs.length === 0 ? 0
                         : measureFormat[m] === "percent" ? stableMean(obs) as number : exactSum(obs);
                 }
-                row.sparkSums = row.sparkObs.map(obs => (obs.length ? exactSum(obs) : 0));
+                row.sparkSparse = Array.from(row.sparkObs.entries())
+                    .sort((a, b) => a[0] - b[0])
+                    .map(([pos, obs]): [number, number] => [pos, exactSum(obs)]);
                 row.measureObs = [];
-                row.sparkObs = [];
+                row.sparkObs = new Map<number, number[]>();
                 // Resolve each bucket: an observed reading, or a genuine gap.
                 // The leading/trailing ZERO TRIM that used to run here is gone
                 // (§1) — it deleted real readings, so [10,20,0] plotted as the
                 // identical rising line as [0,10,20] and reported ▲ +100.0%
                 // when the series had in fact collapsed to zero.
-                row.sparklineValues = row.sparkSums.map(
-                    (sum, index) => (row.sparkCounts[index] > 0 ? sum : null)
-                );
+                // 1180.2.4: until the row limit below, sparklineValues holds the OBSERVED points only, in bucket
+                // order. lastObserved and trendDelta(...).ratio (the sort keys) read the same values from it as from
+                // the full series with its gaps; the full series is built for the drawn rows only.
+                row.sparklineValues = row.sparkSparse.map(entry => entry[1]);
             }
 
             // Build rows array preserving insertion order
@@ -848,6 +857,18 @@ export class Visual implements IVisual {
                 }
                 return sortDir * (aVal < bVal ? -1 : aVal > bVal ? 1 : 0) || a.firstRawIndex - b.firstRawIndex;
             });
+
+            // 1180.2.4 Many Rows (src/rowLimit.ts): only the first rows in display order are drawn, then each drawn row
+            // gets its full series (one entry per bucket; null = a genuine gap).
+            const limited = limitRows(rows, rowLimitFor(bucketCount));
+            rows = limited.rows;
+            const rowLimitNotice = limited.limited ? { shown: rows.length, total: limited.total } : null;
+            for (const row of rows) {
+                const series: (number | null)[] = new Array(bucketCount).fill(null);
+                for (const [pos, sum] of row.sparkSparse) series[pos] = sum;
+                row.sparklineValues = series;
+                row.sparkSums = series.map(v => v ?? 0);
+            }
 
             // ─── Conditional formatting (fx) wiring — Sparkline Colour (TRANS-04) ──
             // sparklineCardSettings.sparklineColor already carried a bare
@@ -1959,6 +1980,17 @@ export class Visual implements IVisual {
             this.listen(headWrap, "scroll", () => {
                 if (bodyWrap.scrollLeft !== headWrap.scrollLeft) bodyWrap.scrollLeft = headWrap.scrollLeft;
             });
+            // 1180.2.4 Many Rows: more rows were received than are drawn; say so under the rows.
+            if (rowLimitNotice) {
+                const count = (v: number): string => v.toLocaleString(this.host?.locale || undefined);
+                const message = document.createElement("div");
+                message.className = "st-body-message st-row-limit-notice";
+                message.textContent = this.cycleText("Visual_RowLimit", "Showing the first {0} of {1} rows.",
+                    count(rowLimitNotice.shown), count(rowLimitNotice.total));
+                message.style.color = this.isHighContrast ? this.hcForeground
+                    : adaptiveInk(tblSettings.textColor.value.value, "#333333", visibleBackground, codex, keepInks, hostInk);
+                bodyWrap.appendChild(message);
+            }
             // Finding 14: a filter that leaves no rows says so in the body, under the header it keeps.
             if (rows.length === 0) {
                 const message = document.createElement("div");

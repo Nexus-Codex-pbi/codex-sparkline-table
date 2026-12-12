@@ -1,4 +1,5 @@
 {
+    "Visual_RowLimit": "Showing the first {0} of {1} rows.",
     "Visual_Short_Description": "Data table with inline sparkline trend lines for compact trend visualization.",
     "Visual_Long_Description": "A table visual that displays categories, numeric measures, text columns, and inline sparkline charts showing trends over time.",
     "Visual_Header_Trend": "Trend",

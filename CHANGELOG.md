@@ -1,5 +1,8 @@
 # Codex Sparkline Table: release notes
 
+## 1.0.0.28 (local pre-fix, not submitted)
+- 1180.2.4 Many Rows: readings are grouped sparsely (no per-bucket arrays per row), at most 1,000 rows in display order are drawn (fewer when rows x buckets would pass 1,000,000), and a notice states "Showing the first N of M rows." 30,000 rows: first frame 0.8-1.8 s (1.0.0.27: 34.6 s with 12 buckets, >240 s with every row its own bucket).
+
 ## Unreleased
 
 - Table: on narrow cards the Trend column no longer narrows below its header word plus the ellipsis, so its header reads "Trend" or "Trend…" (it could read "T…" at 400x250 and 320x200); the table scrolls sideways a little sooner, and every column stays reachable.
