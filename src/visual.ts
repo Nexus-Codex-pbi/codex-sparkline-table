@@ -2,7 +2,8 @@
 
 import powerbi from "powerbi-visuals-api";
 import { limitRows, rowLimitFor } from "./rowLimit";
-import { FormattingSettingsService, formattingSettings } from "powerbi-visuals-utils-formattingmodel";
+import { formattingSettings } from "powerbi-visuals-utils-formattingmodel";
+import { PaneFormattingService } from "./paneLayout";
 import { scaleLinear } from "d3-scale";
 import { line, area, curveMonotoneX } from "d3-shape";
 import "./../style/visual.less";
@@ -377,7 +378,7 @@ export class Visual implements IVisual {
     private tooltipService: ITooltipService;
     private localizationManager: ILocalizationManager;
     private formattingSettings: VisualFormattingSettingsModel = new VisualFormattingSettingsModel();
-    private formattingSettingsService: FormattingSettingsService;
+    private formattingSettingsService: PaneFormattingService;
     private host: powerbi.extensibility.visual.IVisualHost;
     private isHighContrast: boolean = false;
     /** The no-room message's font size and muted ink for the current draw (set by the Table and Cycle renders). */
@@ -438,7 +439,7 @@ export class Visual implements IVisual {
             if (this.lastUpdateOptions) this.update(this.lastUpdateOptions);
 
         }, "sparkline-table");
-        this.formattingSettingsService = new FormattingSettingsService();
+        this.formattingSettingsService = new PaneFormattingService();
         this.target = options.element;
         this.host = options.host;
         this.eventService = options.host.eventService;

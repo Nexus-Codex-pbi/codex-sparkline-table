@@ -15,6 +15,7 @@ import { LicenceSettings } from "./shared/licenceSettings";
 import { textAlignFor, makeFontControl } from "./shared/textFormatting";
 import { CardSignatureSettings } from "./shared/cardSignatureSettings";
 import { BorderSettings } from "./shared/borderSettings";
+import { groupFromCard, PaneCard } from "./paneLayout";
 
 // TitleSettings + alignment helpers live in _shared/formatting/ (D-13,
 // D-14 — frozen v2 standard from Plan 10). Re-exported so visual.ts can
@@ -554,8 +555,22 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     // width tweaking was the worst offender; widths now auto-distribute). The
     // card + its properties stay declared elsewhere for saved-report safety.
     licence = new LicenceSettings();
-    cards = [this.titleSettings, this.cycleSettings, this.tableCardSettings, this.sparklineCardSettings, this.sortCardSettings, this.background,
-        this.codexTheme, this.cardSignature, this.visualBorder, this.contentPadding,
-        this.licence
-    ];
+    // Grouped Format pane (#1184 standard, required for every submission from 2026-12-18): Appearance (Theme first) >
+    // Chart settings > Licence. Pane-only: paneLayout.ts pins every slice to the capabilities object it has always
+    // lived on, so saved reports bind exactly as on 1.0.0.28 (tests/pane_pairs.cjs).
+    appearanceCard = new PaneCard("appearance", "Appearance", [
+        groupFromCard(this.codexTheme, { name: "appearanceTheme", displayName: "Theme" }),
+        groupFromCard(this.titleSettings, { name: "appearanceTitle", toggle: this.titleSettings.showTitle }),
+        groupFromCard(this.background, { name: "appearanceBackground" }),
+        groupFromCard(this.visualBorder, { name: "appearanceBorder" }),
+        groupFromCard(this.cardSignature, { name: "appearanceCornerAccents" }),
+        groupFromCard(this.contentPadding, { name: "appearancePadding" }),
+    ]);
+    chartSettingsCard = new PaneCard("chartSettings", "Chart settings", [
+        groupFromCard(this.cycleSettings, { name: "chartCycle" }),
+        groupFromCard(this.tableCardSettings, { name: "chartTable" }),
+        groupFromCard(this.sparklineCardSettings, { name: "chartSparkline" }),
+        groupFromCard(this.sortCardSettings, { name: "chartSort" }),
+    ]);
+    cards: formattingSettings.Cards[] = [this.appearanceCard, this.chartSettingsCard, this.licence];
 }
